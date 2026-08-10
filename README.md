@@ -1,93 +1,163 @@
-# Respect B+
+# 🤡 RESPECT v2
 
-
-
-## Getting started
-
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
-
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
-
-## Add your files
-
-* [Create](https://docs.gitlab.com/user/project/repository/web_editor/#create-a-file) or [upload](https://docs.gitlab.com/user/project/repository/web_editor/#upload-a-file) files
-* [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
+<div align="center">
 
 ```
-cd existing_repo
-git remote add origin https://gitlab.com/kaityxd/respect.git
-git branch -M main
-git push -uf origin main
+  _____  ______  _____ _____  ______ _____ _____    __     ___ 
+ |  __ \|  ____|/ ____|  __ \|  ____/ ____|_   _|   \ \   / / |
+ | |__) | |__  | (___ | |__) | |__| |      | |  _____\ \_/ /| |
+ |  _  /|  __|  \___ \|  ___/  __| |      | | |______\   / | |
+ | | \ \| |____ ____) | |   | |__| |____ _| |_        | |  |_|
+ |_|  \_\______|_____/|_|   |_____\_____|_____|       |_|  (_)
+                                                               
+       "The Premier 100% Paste-Certified Fabric Client"
 ```
 
-## Integrate with your tools
+![Original Code](https://img.shields.io/badge/Original%20Code-0%25-brightgreen)
+![Ctrl+C Status](https://img.shields.io/badge/Ctrl%2BC-Worn%20Out-red)
+![Decompiler](https://img.shields.io/badge/Decompiler-CFR%2FFernflower-blue)
+![License](https://img.shields.io/badge/License-WTFPL%2FSkidWare-orange)
+![StackOverflow](https://img.shields.io/badge/StackOverflow-Driven%20Development-purple)
 
-* [Set up project integrations](https://gitlab.com/kaityxd/respect/-/settings/integrations)
+***"We didn't invent the wheel. We stole 40 different wheels from 40 different repositories and welded them onto a shopping cart."***
 
-## Collaborate with your team
+---
 
-* [Invite team members and collaborators](https://docs.gitlab.com/user/project/members/)
-* [Create a new merge request](https://docs.gitlab.com/user/project/merge_requests/creating_merge_requests/)
-* [Automatically close issues from merge requests](https://docs.gitlab.com/user/project/issues/managing_issues/#closing-issues-automatically)
-* [Enable merge request approvals](https://docs.gitlab.com/user/project/merge_requests/approvals/)
-* [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
+</div>
 
-## Test and Deploy
+## 📌 Executive Summary
 
-Use the built-in continuous integration in GitLab.
+**Respect v2** is a state-of-the-art Minecraft utility client engineered with **Zero Intellectual Property™**. Built on the battle-tested principles of **Copy-Paste-Oriented Programming (CPOP)**, this codebase represents over 500 hours of downloading open-source `.jar` files, dragging them into Recaf, and pretending we wrote the output.
 
-* [Get started with GitLab CI/CD](https://docs.gitlab.com/ci/quick_start/)
-* [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/user/application_security/sast/)
-* [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/topics/autodevops/requirements/)
-* [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/user/clusters/agent/)
-* [Set up protected environments](https://docs.gitlab.com/ci/environments/protected_environments/)
+If you are looking for clean architecture, original mathematical algorithms, or proper git hygiene... **you are in the wrong neighborhood.**
 
-***
+---
 
-# Editing this README
+## 🔥 Key Features
 
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
+| Feature | Powered By | Technical Excellence |
+| :--- | :--- | :--- |
+| **Aimbot / KillAura** | LiquidBounce (2019) | Variables renamed from `a`, `b`, `c` to `theAimbotThing` |
+| **GUI System** | Mapped from 3 different clients | Scissor stack error fixed by deleting the scissor check entirely |
+| **VulkanMod Support** | trial & error | Reverted 4 times in git history until it stopped crashing on startup |
+| **Anti-Cheat Bypass** | Statistical Improbability | Server anti-cheats crash trying to analyze how bad the packet structure is |
+| **Code Structure** | YouTube tutorials (2016-2024) | `com.example.hax.modules.render.ESP2FinalFINAL(1).java` |
+| **Build Automation** | Gradle + Prayers | `build.gradle` contains 47 unused dependencies from abandoned pastes |
 
-## Suggestions for a good README
+---
 
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
+## 🛠 Architecture & Tech Stack
 
-## Name
-Choose a self-explaining name for your project.
+```mermaid
+graph TD
+    A[StackOverflow] -->|Ctrl + C| E(Respect v2 Codebase)
+    B[Recaf Decompiler] -->|Drag & Drop| E
+    C[Random GitHub Repos] -->|Copy File| E
+    D[ChatGPT] -->|Fix syntax error| E
+    E -->|Git Push| F[Production Release 🚀]
+```
 
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
+### 🧠 The Development Philosophy:
+1. **Never Write What You Can Skid**: If someone already wrote a Raytrace helper in 2017, writing your own is disrespectful to their memory.
+2. **Package Name Diversity**: Our package tree contains `net.minecraft`, `com.meteor`, `net.wurst`, and `org.respect`. Diversity is our strength.
+3. **Comment Preservation**: We keep original author copyright headers when we forget to select them before hitting Backspace.
 
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
+---
 
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
+## 📋 System Requirements
 
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
+- **JDK 21** (or whatever JDK version ChatGPT suggested when we asked `why Java not compile`)
+- **Keyboard**: A functioning `Ctrl`, `C`, and `V` key (mandatory).
+- **IDE**: IntelliJ IDEA (with all warnings hidden so the screen doesn't turn entirely yellow).
+- **Decompiler**: Recaf, CFR, or Bytecode Viewer installed on standby.
 
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
+---
 
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
+## 🚀 Quick Start (How to Skid This Skid)
 
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
+### Step 1: Clone the "Work"
+```bash
+git clone git@gitlab.com:kaityxd/respect.git
+cd respect
+```
 
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
+### Step 2: Open in IDE
+Open project in IntelliJ. When it asks *`Import Gradle Project?`*, press **Yes**. When 400 red red underline errors appear:
+1. Press `Alt + Enter`
+2. Select **"Cast to Object"** or **"Suppress Warning"**
+3. Repeat until red lines disappear.
 
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
+### Step 3: Run the Client
+```bash
+./gradlew runClient
+```
+*If it crashes on launch, re-decompile `MeteorClient-v0.5.x.jar` and replace `MixinMinecraftClient.java` with theirs.*
 
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
+---
 
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
+## 🎓 Code Quality Highlights
 
-## License
-For open source projects, say how it is licensed.
+Here is an actual snippet of our high-performance module initialization logic:
 
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+```java
+// TODO: Find out who wrote this and why it works
+public void onUpdate() {
+    // Paste start (from Wurst 7.12)
+    double var1 = 3.141592653589793D;
+    boolean flag = true; // DO NOT REMOVE THIS FLAG IT BREAKS THE MATRIX
+    
+    try {
+        // I asked ChatGPT to fix this NullPointerException
+        if (mc.player != null && mc.world != null) {
+            super.doTheThing(); 
+        }
+    } catch (Exception e) {
+        // If it throws an exception, simply ignore it. Ignorance is bliss.
+    }
+    // Paste end
+}
+```
+
+---
+
+## 🤝 Contributing
+
+We welcome contributions! However, please ensure your Pull Request meets our strict standards:
+
+- [ ] Must contain at least **80% pasted code** by volume.
+- [ ] No unit tests allowed (tests are a sign of self-doubt).
+- [ ] Must keep original variable names like `field_14209_a` for historical preservation.
+- [ ] Do not fix memory leaks; they add weight and character to the JVM heap.
+
+---
+
+## ❓ Frequently Asked Questions (FAQ)
+
+#### Q: Is this client safe to use?
+**A:** It is 100% safe for your PC, but unsafe for your mental health if you open the source code.
+
+#### Q: Can I skid code from Respect v2 for my own client?
+**A:** You cannot steal what has already been stolen. All code in this repository is protected under the **Law of Skidding Cycles**: *What was pasted shall be pasted again.*
+
+#### Q: Why is there a package named `com.youtube.tutorial.ep4` in production?
+**A:** That is core enterprise infrastructure. Touch it and the GUI stops rendering.
+
+#### Q: What happened to Respect v1?
+**A:** We lost the password to the mediafire link.
+
+---
+
+## 📜 License & Acknowledgments
+
+This project is licensed under the **WTFPL – Do What The F*** You Want To Public License / SkidWare 2.0**.
+
+### Special Thanks To:
+- **StackOverflow User `JavaNinja2011`** for the matrix rotation algorithm.
+- **The Fabric MC Discord** for ignoring our questions when we asked how to bypass anti-cheat.
+- **The Decompiler Community** without whom this project would literally be a `0-byte` file.
+
+<div align="center">
+
+*Made with 💖, ☕, and CTRL+C / CTRL+V*
+
+</div>
