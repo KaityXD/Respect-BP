@@ -151,46 +151,75 @@ public class ShieldStun extends Module {
         return autoMace != null && autoMace.isEnabled() && autoMace.getShieldMode() != AutoMace.ShieldMode.NONE;
     }
 
+    /** True while MaceSwap's Stun Slam is enabled — ShieldStun defers to it (avoids double-handling the same click). */
+    private boolean isMaceSwapHandlingShields() {
+        MaceSwap maceSwap = kat.respect.b2.module.ModuleManager.INSTANCE.getModule(MaceSwap.class);
+        return maceSwap != null && maceSwap.isEnabled() && maceSwap.isStunSlamEnabled();
+    }
+
+    /**
+     * Starts the CLICK-style shield break: swap to axe, hit, then follow ShieldStun's
+     * own settings (Swap Back / Stun). Returns true if the sequence started.
+     */
+    public boolean startShieldBreak(AttackEvent event, LivingEntity target) {
+        return startShieldBreak(event, target, true);
+    }
+
+    /**
+     * Same as above, but with {@code runSequence} false (used by MaceSwap's Stun Slam)
+     * only the break itself happens — the axe hit, then back to IDLE — so MaceSwap
+     * owns everything after the stun and ShieldStun's timers never interleave.
+     */
+    public boolean startShieldBreak(AttackEvent event, LivingEntity target, boolean runSequence) {
+        if (state != State.IDLE) return false;
+
+        if (target == null || !isTargetShielding(target) || !isShieldFacingPlayer(target)) return false;
+
+        ItemStack held = mc.player.getMainHandItem();
+        if (held.getItem() instanceof AxeItem) return false;
+
+        int foundAxe = findAxeSlot();
+        int currentSlot = PacketUtils.getSelectedSlot();
+        if (foundAxe == -1 || foundAxe == currentSlot) return false;
+
+        event.cancel();
+
+        this.targetEntity = target;
+        this.originalSlot = currentSlot;
+        this.axeSlot = foundAxe;
+
+        PacketUtils.setSelectedSlot(axeSlot);
+
+        if (mc.gameMode != null && targetEntity.isAlive()) {
+            mc.gameMode.attack(mc.player, targetEntity);
+            mc.player.swing(InteractionHand.MAIN_HAND);
+            lastAttackTime = System.currentTimeMillis();
+        }
+
+        if (runSequence) {
+            if (returnBack.getValue()) {
+                state = State.AWAITING_SWAP_BACK;
+                stateTimer = System.currentTimeMillis();
+            } else if (stun.getValue()) {
+                state = State.STUN_ATTACK;
+                stateTimer = System.currentTimeMillis();
+            } else {
+                resetState();
+            }
+        } else {
+            resetState();
+        }
+        return true;
+    }
+
     @EventHandler
     public void onAttack(AttackEvent event) {
         if (!isEnabled() || mc.player == null) return;
-        if (mode.getValue() != Mode.CLICK) return;
-        if (state != State.IDLE) return;
+        if (isMaceSwapHandlingShields()) return;
         if (isAutoMaceHandlingShields()) return;
+        if (mode.getValue() != Mode.CLICK) return;
 
-        LivingEntity target = event.getTarget();
-        if (target != null && isTargetShielding(target) && isShieldFacingPlayer(target)) {
-            ItemStack held = mc.player.getMainHandItem();
-            if (held.getItem() instanceof AxeItem) return;
-
-            int foundAxe = findAxeSlot();
-            int currentSlot = PacketUtils.getSelectedSlot();
-            if (foundAxe != -1 && foundAxe != currentSlot) {
-                event.cancel();
-
-                this.targetEntity = target;
-                this.originalSlot = currentSlot;
-                this.axeSlot = foundAxe;
-
-                PacketUtils.setSelectedSlot(axeSlot);
-
-                if (mc.gameMode != null && targetEntity.isAlive()) {
-                    mc.gameMode.attack(mc.player, targetEntity);
-                    mc.player.swing(InteractionHand.MAIN_HAND);
-                    lastAttackTime = System.currentTimeMillis();
-                }
-
-                if (returnBack.getValue()) {
-                    state = State.AWAITING_SWAP_BACK;
-                    stateTimer = System.currentTimeMillis();
-                } else if (stun.getValue()) {
-                    state = State.STUN_ATTACK;
-                    stateTimer = System.currentTimeMillis();
-                } else {
-                    resetState();
-                }
-            }
-        }
+        startShieldBreak(event, event.getTarget());
     }
 
     @EventHandler
@@ -264,6 +293,7 @@ public class ShieldStun extends Module {
     }
 
     private void handleNormalMode() {
+        if (isMaceSwapHandlingShields()) return;
         if (isAutoMaceHandlingShields()) return;
 
         LivingEntity target = null;

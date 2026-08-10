@@ -5,8 +5,10 @@ import kat.respect.b2.event.events.AttackEvent;
 import kat.respect.b2.event.events.TickEvent;
 import kat.respect.b2.module.Category;
 import kat.respect.b2.module.Module;
+import kat.respect.b2.module.ModuleManager;
 import kat.respect.b2.module.setting.BooleanSetting;
 import kat.respect.b2.module.setting.NumberSetting;
+import kat.respect.b2.module.setting.RangeSetting;
 import kat.respect.b2.util.PacketUtils;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.InteractionHand;
@@ -15,6 +17,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.ShieldItem;
+import net.minecraft.world.phys.AABB;
 
 public class MaceSwap extends Module {
 
@@ -22,14 +25,24 @@ public class MaceSwap extends Module {
     private final NumberSetting restoreDelay = new NumberSetting("Restore Delay", 0.0, 10.0, 0.0, 1.0);
     private final BooleanSetting prioritizeShield = new BooleanSetting("Prioritize Shield Disable", true);
     private final NumberSetting densityThreshold = new NumberSetting("Density Threshold", 0.0, 10.0, 1.5, 0.1);
+    private final BooleanSetting stunSlam = new BooleanSetting("Stun Slam", "Use ShieldStun (enable it) to break the shield, then follow up with a mace slam", false);
+    private final RangeSetting stunSlamDelay = new RangeSetting("Stun Slam Delay", 1.0, 10.0, 2.0, 2.0, 1.0);
 
     private boolean isSwapping = false;
     private int swapBackSlot = -1;
     private int restoreTimer = -1;
 
+    // Stun slam state — the axe break is driven by ShieldStun, this only adds the mace hit
+    private boolean slamInProgress = false;
+    private LivingEntity slamTarget = null;
+    private int slamOriginalSlot = -1;
+    private int slamTicksRemaining = 0;
+    private int slamRestoreSlot = -1;    // deferred slot restore (never change slots twice in a tick)
+
     public MaceSwap() {
         super("MaceSwap", "Swaps to Mace or Axe when attacking to apply Breach/Density or disable shields", Category.COMBAT);
-        addSettings(requireSword, restoreDelay, prioritizeShield, densityThreshold);
+        stunSlamDelay.setVisibility(() -> stunSlam.getValue());
+        addSettings(requireSword, restoreDelay, prioritizeShield, densityThreshold, stunSlam, stunSlamDelay);
     }
 
     @Override
@@ -37,10 +50,25 @@ public class MaceSwap extends Module {
         isSwapping = false;
         swapBackSlot = -1;
         restoreTimer = -1;
+        slamInProgress = false;
+        slamTarget = null;
+        slamOriginalSlot = -1;
+        slamTicksRemaining = 0;
+        slamRestoreSlot = -1;
     }
 
     @Override
     protected void onDisable() {
+        if (slamRestoreSlot != -1 && mc.player != null) {
+            PacketUtils.setSelectedSlot(slamRestoreSlot);
+        } else if (slamInProgress && slamOriginalSlot != -1 && mc.player != null) {
+            PacketUtils.setSelectedSlot(slamOriginalSlot);
+        }
+        slamInProgress = false;
+        slamTarget = null;
+        slamOriginalSlot = -1;
+        slamTicksRemaining = 0;
+        slamRestoreSlot = -1;
         if (swapBackSlot != -1 && mc.player != null) {
             PacketUtils.setSelectedSlot(swapBackSlot);
         }
@@ -50,10 +78,16 @@ public class MaceSwap extends Module {
 
     @EventHandler
     public void onAttack(AttackEvent event) {
-        if (!isEnabled() || mc.player == null || isSwapping) return;
+        if (!isEnabled() || mc.player == null || isSwapping || slamInProgress || slamRestoreSlot != -1) return;
 
         LivingEntity target = event.getTarget();
         int targetSlot = -1;
+
+        if (stunSlam.getValue() && target != null && isTargetShielding(target)) {
+            if (tryStunSlam(event, target)) {
+                return;
+            }
+        }
 
         if (prioritizeShield.getValue() && target != null && isTargetShielding(target)) {
             targetSlot = findAxeSlot();
@@ -98,6 +132,41 @@ public class MaceSwap extends Module {
     public void onTick(TickEvent event) {
         if (!event.isPre() || mc.player == null) return;
 
+        // Deferred slot restore from the slam — never change slots twice in one tick
+        if (slamRestoreSlot != -1) {
+            if (mc.screen == null) {
+                PacketUtils.setSelectedSlot(slamRestoreSlot);
+                slamRestoreSlot = -1;
+            }
+            return;
+        }
+
+        if (slamInProgress) {
+            if (mc.screen != null) return;
+
+            if (slamTarget == null || !slamTarget.isAlive()) {
+                finishSlam();
+                return;
+            }
+
+            if (slamTicksRemaining > 0) {
+                slamTicksRemaining--;
+                if (slamTicksRemaining > 0) {
+                    return; // hold tick — no packets at all
+                }
+            }
+
+            // Slam tick: swap to the mace and hit (one slot change + one attack, like a silent swap)
+            int maceSlot = findBestMaceSlot();
+            if (maceSlot != -1 && isTargetInReach(slamTarget) && mc.gameMode != null) {
+                PacketUtils.setSelectedSlot(maceSlot);
+                mc.gameMode.attack(mc.player, slamTarget);
+                mc.player.swing(InteractionHand.MAIN_HAND);
+            }
+            finishSlam();
+            return;
+        }
+
         if (swapBackSlot != -1) {
             if (restoreTimer > 0) {
                 restoreTimer--;
@@ -107,6 +176,52 @@ public class MaceSwap extends Module {
                 restoreTimer = -1;
             }
         }
+    }
+
+    /**
+     * Stun slam: ShieldStun does the axe shield-break synchronously on this tick
+     * (swap to axe + hit, no follow-up), then the mace hit lands Stun Slam Delay
+     * ticks later, counted from this attack tick — delay 2 = axe tick, then the
+     * mace hit the very next tick; delay 3 = one hold tick in between. The delay
+     * is randomized within the set range on each slam. The countdown can never
+     * finish on the trigger tick, and each tick carries at most one slot change
+     * and one attack, so the sequence stays packet-clean.
+     */
+    private boolean tryStunSlam(AttackEvent event, LivingEntity target) {
+        ShieldStun shieldStun = ModuleManager.INSTANCE.getModule(ShieldStun.class);
+        if (shieldStun == null || !shieldStun.isEnabled()) return false;
+
+        // Slam state goes up before the break so the break's own attack can't re-enter us
+        slamInProgress = true;
+        slamTarget = target;
+        slamOriginalSlot = PacketUtils.getSelectedSlot();
+        slamTicksRemaining = Math.max(2, stunSlamDelay.getRandomValueInt());
+
+        if (!shieldStun.startShieldBreak(event, target, false)) {
+            slamInProgress = false;
+            slamTarget = null;
+            slamOriginalSlot = -1;
+            slamTicksRemaining = 0;
+            return false;
+        }
+        return true;
+    }
+
+    private void finishSlam() {
+        slamRestoreSlot = slamOriginalSlot;
+        slamInProgress = false;
+        slamTarget = null;
+        slamOriginalSlot = -1;
+        slamTicksRemaining = 0;
+    }
+
+    public boolean isStunSlamEnabled() {
+        return stunSlam.getValue();
+    }
+
+    private boolean isTargetInReach(LivingEntity target) {
+        if (target == null || mc.player == null) return false;
+        return mc.player.getBoundingBox().inflate(3.0).intersects(target.getBoundingBox());
     }
 
     private boolean isTargetShielding(LivingEntity target) {
@@ -156,5 +271,12 @@ public class MaceSwap extends Module {
             }
         }
         return -1;
+    }
+
+    private int findBestMaceSlot() {
+        boolean useDensity = mc.player.fallDistance >= densityThreshold.getValue();
+        int primarySlot = useDensity ? findEnchantedMaceSlot("density") : findEnchantedMaceSlot("breach");
+        int secondarySlot = useDensity ? findEnchantedMaceSlot("breach") : findEnchantedMaceSlot("density");
+        return primarySlot != -1 ? primarySlot : (secondarySlot != -1 ? secondarySlot : findMaceSlot());
     }
 }
