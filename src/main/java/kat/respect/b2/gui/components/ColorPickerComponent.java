@@ -6,6 +6,7 @@ import kat.respect.b2.module.setting.ColorSetting;
 import net.minecraft.client.input.MouseButtonEvent;
 import org.lwjgl.nanovg.NVGColor;
 import org.lwjgl.nanovg.NVGPaint;
+import org.lwjgl.nanovg.NanoVG;
 
 import java.awt.Color;
 
@@ -88,8 +89,8 @@ public class ColorPickerComponent extends SettingComponent {
         int pickRGB = Color.HSBtoRGB(hue, sat, bright) & 0xFFFFFF;
 
         // --- 2D saturation/brightness square -------------------------------
-        NvgUtil.save(vg);
-        NvgUtil.intersectScissor(vg, sx, sbY, boxW, sbH);
+        NanoVG.nvgSave(vg);
+        NanoVG.nvgIntersectScissor(vg, sx, sbY, boxW, sbH);
 
         // Base: full saturation/brightness hue
         NvgUtil.setColor(col, 0xFF000000 | solidRGB);
@@ -109,7 +110,7 @@ public class ColorPickerComponent extends SettingComponent {
             c1.free();
             c2.free();
         }
-        NvgUtil.restore(vg);
+        NanoVG.nvgRestore(vg);
 
         // Border (sharp)
         NvgUtil.setColor(col, 0xFF2A2E44);
