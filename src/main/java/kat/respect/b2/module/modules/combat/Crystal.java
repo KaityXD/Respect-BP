@@ -1,0 +1,471 @@
+package kat.respect.b2.module.modules.combat;
+
+import java.util.List;
+import java.util.concurrent.ThreadLocalRandom;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.tags.ItemTags;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
+import net.minecraft.world.entity.monster.MagmaCube;
+import net.minecraft.world.entity.monster.Slime;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+import org.lwjgl.glfw.GLFW;
+import kat.respect.b2.event.EventHandler;
+import kat.respect.b2.event.events.ItemUseEvent;
+import kat.respect.b2.event.events.TickEvent;
+import kat.respect.b2.module.Category;
+import kat.respect.b2.module.Module;
+import kat.respect.b2.module.ModuleManager;
+import kat.respect.b2.module.setting.BooleanSetting;
+import kat.respect.b2.module.setting.KeySetting;
+import kat.respect.b2.module.setting.NumberSetting;
+import kat.respect.b2.util.KeyUtils;
+import kat.respect.b2.util.PacketUtils;
+
+public final class Crystal extends Module {
+
+    private final KeySetting activateKey = new KeySetting("Activate Key", GLFW.GLFW_MOUSE_BUTTON_RIGHT);
+
+    private final NumberSetting placeDelay = new NumberSetting(
+        "Place Delay",
+        "Delay between placements",
+        0,
+        0,
+        20,
+        1
+    );
+    private final NumberSetting breakDelay = new NumberSetting(
+        "Break Delay",
+        "Delay between breaks",
+        0,
+        0,
+        20,
+        1
+    );
+
+    private final NumberSetting placeChance = new NumberSetting(
+        "Place Chance",
+        "Randomization place chance",
+        100,
+        0,
+        100,
+        1
+    );
+    private final NumberSetting breakChance = new NumberSetting(
+        "Break Chance",
+        "Randomization break chance",
+        100,
+        0,
+        100,
+        1
+    );
+
+    private final BooleanSetting stopOnKill = new BooleanSetting(
+        "Stop on Kill",
+        "Won't crystal if a dead player is nearby",
+        false
+    );
+    private final BooleanSetting fakePunch = new BooleanSetting(
+        "Fake Punch",
+        "Hit blocks/entities if miss hitcrystal",
+        false
+    );
+    private final BooleanSetting clickSimulation = new BooleanSetting(
+        "Click Simulation",
+        "Makes CPS HUD count clicks",
+        false
+    );
+    private final BooleanSetting damageTick = new BooleanSetting(
+        "Damage Tick",
+        "Times crystals for perfect d-tap",
+        false
+    );
+    private final BooleanSetting antiWeakness = new BooleanSetting(
+        "Anti-Weakness",
+        "Silently switch to sword on weakness",
+        false
+    );
+
+    private final NumberSetting particleChance = new NumberSetting(
+        "Particle Chance",
+        "Block break particle chance",
+        20,
+        0,
+        100,
+        1
+    );
+
+    private int placeClock;
+    private int breakClock;
+    public boolean crystalling;
+
+    public Crystal() {
+        super("Crystal", "auto crystal goes brrrr", Category.COMBAT);
+        addSettings(
+            activateKey,
+            placeDelay,
+            breakDelay,
+            placeChance,
+            breakChance,
+            stopOnKill,
+            fakePunch,
+            clickSimulation,
+            damageTick,
+            antiWeakness,
+            particleChance
+        );
+    }
+
+    @Override
+    protected void onEnable() {
+        super.onEnable();
+        placeClock = 0;
+        breakClock = 0;
+        crystalling = false;
+    }
+
+    @Override
+    protected void onDisable() {
+        super.onDisable();
+        placeClock = 0;
+        breakClock = 0;
+        crystalling = false;
+    }
+
+    @EventHandler
+    public void onTick(TickEvent event) {
+        if (event.getPhase() != TickEvent.Phase.PRE) return;
+        doCrystalLogic(false);
+    }
+
+    public void doTickLogic() {
+        doCrystalLogic(true);
+    }
+
+    public void doCrystalLogic(boolean activeOverride) {
+        if (mc.player == null || mc.level == null || mc.screen != null) return;
+
+        boolean dontPlace = placeClock != 0;
+        boolean dontBreak = breakClock != 0;
+
+        if (stopOnKill.getValue() && isDeadBodyNearby()) return;
+
+        int randomInt = ThreadLocalRandom.current().nextInt(1, 101);
+
+        if (dontPlace) placeClock--;
+        if (dontBreak) breakClock--;
+
+        if (mc.player.isUsingItem()) return;
+
+        if (damageTick.getValue() && damageTickCheck()) return;
+
+        if (!activeOverride) {
+            if (activateKey.getValue() != GLFW.GLFW_KEY_UNKNOWN) {
+                boolean isPressed = KeyUtils.isKeyPressed(activateKey.getValue());
+                if (!isPressed) {
+                    placeClock = 0;
+                    breakClock = 0;
+                    crystalling = false;
+                    return;
+                } else {
+                    crystalling = true;
+                }
+            } else {
+                crystalling = true;
+            }
+        } else {
+            crystalling = true;
+        }
+
+        if (!mc.player.getMainHandItem().is(Items.END_CRYSTAL)) return;
+
+        HitResult target = mc.hitResult;
+        if (target == null) return;
+
+        if (target instanceof BlockHitResult hit) {
+            if (hit.getType() == HitResult.Type.BLOCK) {
+                BlockPos pos = hit.getBlockPos();
+                boolean isObsidian = mc.level
+                    .getBlockState(pos)
+                    .is(Blocks.OBSIDIAN);
+                boolean isBedrock = mc.level
+                    .getBlockState(pos)
+                    .is(Blocks.BEDROCK);
+
+                if (isObsidian || isBedrock) {
+                    boolean isLeftPressed = PacketUtils.isKeyPressed(GLFW.GLFW_MOUSE_BUTTON_LEFT) || mc.options.keyAttack.isDown();
+                    boolean isRightPressed = PacketUtils.isKeyPressed(GLFW.GLFW_MOUSE_BUTTON_RIGHT) || mc.options.keyUse.isDown();
+                    boolean isActivatePressed = KeyUtils.isKeyPressed(activateKey.getValue()) || activeOverride;
+
+                    Entity existingCrystal = getCrystalOnBlock(pos);
+                    if (existingCrystal != null) {
+                        if (isLookingAtEntityHitbox(existingCrystal)) {
+                            if ((isLeftPressed || isRightPressed || isActivatePressed) && !dontBreak && randomInt <= breakChance.getValue().intValue()) {
+                                breakCrystalEntity(existingCrystal);
+                                breakClock = breakDelay.getValue().intValue();
+                            }
+                        }
+                    } else if ((isRightPressed || isActivatePressed) && !dontPlace && randomInt <= placeChance.getValue().intValue()) {
+                        if (canPlaceCrystal(pos)) {
+                            placeBlock(hit);
+                            if (
+                                fakePunch.getValue() &&
+                                randomInt <= particleChance.getValue().intValue()
+                            ) {
+                                if (hit.getDirection() == Direction.UP) {
+                                    mc.player.swing(InteractionHand.MAIN_HAND);
+                                }
+                            }
+                            placeClock = placeDelay.getValue().intValue();
+                        }
+                    }
+                }
+
+                if (fakePunch.getValue()) {
+                    if (
+                        !dontBreak &&
+                        randomInt <= breakChance.getValue().intValue()
+                    ) {
+                        if (!isObsidian && !isBedrock) {
+                            mc.gameMode.startDestroyBlock(
+                                pos,
+                                hit.getDirection()
+                            );
+                            mc.player.swing(InteractionHand.MAIN_HAND);
+                            mc.gameMode.continueDestroyBlock(
+                                pos,
+                                hit.getDirection()
+                            );
+                            breakClock = breakDelay.getValue().intValue();
+                        }
+                    }
+                }
+            }
+
+            if (hit.getType() == HitResult.Type.MISS && fakePunch.getValue()) {
+                if (
+                    !dontBreak && randomInt <= breakChance.getValue().intValue()
+                ) {
+                    mc.player.swing(InteractionHand.MAIN_HAND);
+                    breakClock = breakDelay.getValue().intValue();
+                }
+            }
+        }
+
+        randomInt = ThreadLocalRandom.current().nextInt(1, 101);
+
+        if (target instanceof EntityHitResult entityHit) {
+            if (!dontBreak && randomInt <= breakChance.getValue().intValue()) {
+                Entity entity = entityHit.getEntity();
+                boolean validEntity =
+                    entity instanceof EndCrystal || entity instanceof Slime || entity instanceof MagmaCube;
+                if (!validEntity) return;
+                if (!hasLineOfSight(entity)) return;
+
+                breakCrystalEntity(entity);
+                breakClock = breakDelay.getValue().intValue();
+            }
+        }
+    }
+
+    @EventHandler
+    public void onItemUse(ItemUseEvent event) {
+        if (mc.player == null || mc.level == null) return;
+        if (mc.player.getMainHandItem().is(Items.END_CRYSTAL)) {
+            if (
+                mc.hitResult instanceof BlockHitResult hit &&
+                hit.getType() == HitResult.Type.BLOCK
+            ) {
+                BlockPos pos = hit.getBlockPos();
+                if (
+                    mc.level.getBlockState(pos).is(Blocks.OBSIDIAN) ||
+                    mc.level.getBlockState(pos).is(Blocks.BEDROCK)
+                ) {
+                    event.cancel();
+                }
+            }
+        }
+    }
+
+    public Entity getCrystalOnBlock(BlockPos pos) {
+        if (mc.level == null) return null;
+        BlockPos up = pos.above();
+        List<Entity> entities = mc.level.getEntities(
+            null,
+            new AABB(
+                up.getX(),
+                up.getY(),
+                up.getZ(),
+                up.getX() + 1.0,
+                up.getY() + 2.0,
+                up.getZ() + 1.0
+            )
+        );
+        for (Entity e : entities) {
+            if ((e instanceof EndCrystal || e instanceof Slime || e instanceof MagmaCube) && e.isAlive()) {
+                return e;
+            }
+        }
+        return null;
+    }
+
+    public boolean isLookingAtEntityHitbox(Entity entity) {
+        if (mc.player == null || mc.level == null || entity == null) return false;
+        Vec3 eyePos = mc.player.getEyePosition();
+        Vec3 lookVec = mc.player.getViewVector(1.0F);
+        Vec3 reachVec = eyePos.add(lookVec.scale(4.5));
+        AABB box = entity.getBoundingBox();
+        java.util.Optional<Vec3> clip = box.clip(eyePos, reachVec);
+        if (clip.isEmpty()) return false;
+
+        Vec3 hitVec = clip.get();
+
+        BlockHitResult blockHit = mc.level.clip(new ClipContext(
+            eyePos,
+            hitVec,
+            ClipContext.Block.COLLIDER,
+            ClipContext.Fluid.NONE,
+            mc.player
+        ));
+
+        if (blockHit.getType() != HitResult.Type.MISS) {
+            if (blockHit.getLocation().distanceToSqr(eyePos) < hitVec.distanceToSqr(eyePos) - 0.01) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    public boolean hasLineOfSight(Entity entity) {
+        if (mc.player == null || mc.level == null || entity == null) return false;
+
+        Vec3 eyePos = mc.player.getEyePosition();
+        Vec3 entityCenter = entity.getBoundingBox().getCenter();
+        Vec3 entityTop = new Vec3(entityCenter.x, entity.getBoundingBox().maxY - 0.1, entityCenter.z);
+        Vec3 entityBottom = new Vec3(entityCenter.x, entity.getBoundingBox().minY + 0.1, entityCenter.z);
+
+        return isPointVisible(eyePos, entityCenter) || isPointVisible(eyePos, entityTop) || isPointVisible(eyePos, entityBottom);
+    }
+
+    private boolean isPointVisible(Vec3 eyePos, Vec3 targetPos) {
+        BlockHitResult result = mc.level.clip(new ClipContext(
+            eyePos,
+            targetPos,
+            ClipContext.Block.COLLIDER,
+            ClipContext.Fluid.NONE,
+            mc.player
+        ));
+        return result.getType() == HitResult.Type.MISS || result.getLocation().distanceToSqr(eyePos) >= targetPos.distanceToSqr(eyePos) - 0.05;
+    }
+
+    private void breakCrystalEntity(Entity entity) {
+        if (entity == null || !entity.isAlive()) return;
+
+        int prevSlot = mc.player.getInventory().getSelectedSlot();
+        if (antiWeakness.getValue() && cantBreakCrystal()) {
+            selectSword();
+        }
+
+        hitEntity(entity);
+
+        CrystalOptimizer optimizer = ModuleManager.INSTANCE.getModule(CrystalOptimizer.class);
+        if (optimizer != null && optimizer.isEnabled()) {
+            optimizer.optimizeBreak(entity);
+        }
+
+        if (antiWeakness.getValue()) {
+            mc.player.getInventory().setSelectedSlot(prevSlot);
+        }
+    }
+
+    private boolean canPlaceCrystal(BlockPos pos) {
+        BlockPos up = pos.above();
+        if (!mc.level.getBlockState(up).isAir()) return false;
+        List<Entity> list = mc.level.getEntities(
+            null,
+            new AABB(
+                up.getX(),
+                up.getY(),
+                up.getZ(),
+                up.getX() + 1.0,
+                up.getY() + 2.0,
+                up.getZ() + 1.0
+            )
+        );
+        return list.isEmpty();
+    }
+
+    private boolean isDeadBodyNearby() {
+        return mc.level
+            .players()
+            .parallelStream()
+            .filter(e -> e != mc.player)
+            .filter(e -> e.distanceToSqr(mc.player) <= 36)
+            .anyMatch(LivingEntity::isDeadOrDying);
+    }
+
+    private boolean cantBreakCrystal() {
+        if (mc.player == null) return false;
+        MobEffectInstance weakness = mc.player.getEffect(MobEffects.WEAKNESS);
+        MobEffectInstance strength = mc.player.getEffect(MobEffects.STRENGTH);
+        return !(
+            weakness == null ||
+            (strength != null &&
+                strength.getAmplifier() > weakness.getAmplifier()) ||
+            isTool(mc.player.getMainHandItem())
+        );
+    }
+
+    private boolean isTool(ItemStack stack) {
+        if (stack.isEmpty()) return false;
+        return (
+            stack.is(ItemTags.SWORDS) ||
+            stack.is(ItemTags.AXES) ||
+            stack.is(ItemTags.PICKAXES) ||
+            stack.is(ItemTags.SHOVELS) ||
+            stack.is(ItemTags.HOES)
+        );
+    }
+
+    private boolean damageTickCheck() {
+        return mc.level
+            .players()
+            .parallelStream()
+            .filter(e -> e != mc.player)
+            .filter(e -> e.distanceToSqr(mc.player) < 36)
+            .filter(e -> e.getLastHurtByMob() == null)
+            .filter(e -> !e.onGround())
+            .anyMatch(e -> e.hurtTime >= 2);
+    }
+
+    private void selectSword() {
+        for (int i = 0; i < 9; i++) {
+            if (mc.player.getInventory().getItem(i).is(ItemTags.SWORDS)) {
+                PacketUtils.setSelectedSlot(i);
+                return;
+            }
+        }
+    }
+
+    private void placeBlock(BlockHitResult hit) {
+        PacketUtils.placeBlock(hit);
+    }
+
+    private void hitEntity(Entity entity) {
+        PacketUtils.attackEntity(entity);
+    }
+}

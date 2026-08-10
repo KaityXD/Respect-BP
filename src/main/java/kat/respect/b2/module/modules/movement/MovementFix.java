@@ -1,0 +1,136 @@
+package kat.respect.b2.module.modules.movement;
+
+import kat.respect.b2.module.Category;
+import kat.respect.b2.module.Module;
+import kat.respect.b2.module.ModuleManager;
+import kat.respect.b2.module.setting.BooleanSetting;
+import kat.respect.b2.module.setting.EnumSetting;
+import kat.respect.b2.util.RotationHandler;
+import net.minecraft.client.Minecraft;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.player.Input;
+
+/**
+ * Global move correction. Rotations are spoofed at packet level ({@code ConnectionMixin}), so the
+ * server sees a yaw the client never actually turned to. Left alone, the motion the client sends
+ * cannot be reproduced from the rotation the server got. This module owns the single global mode
+ * every rotation consumer (KillAura, AutoMace, ...) is corrected with.
+ */
+public class MovementFix extends Module {
+
+    /** Movement basis and key handling while a rotation is spoofed. */
+    public enum Mode {
+        /** No correction: keys and movement basis stay on the real yaw, server sees a mismatch. */
+        NONE,
+        /** Keys rotated by the yaw delta on top of the spoofed basis: you walk where you aimed. */
+        SILENT,
+        /** Raw keys on the spoofed basis: movement follows the rotation the server sees. */
+        STRICT
+    }
+
+    private static final float DEG_TO_RAD = 0.017453292f;
+
+    private static MovementFix instance;
+
+    private static Input rawInput = Input.EMPTY;
+    private static boolean inputRewritten = false;
+
+    private final EnumSetting<Mode> moveCorrection = new EnumSetting<>("Move Correction",
+            "NONE: no correction. SILENT: keep walking where you look. STRICT: movement follows the spoofed rotation.",
+            Mode.SILENT);
+    private final BooleanSetting sprintFix = new BooleanSetting("Sprint Fix",
+            "Keeps sprint alive when SILENT rewrites forward into a strafe.", true);
+
+    public MovementFix() {
+        super("MovementFix", "Corrects movement while rotations are spoofed.", Category.MISC);
+        addSettings(moveCorrection, sprintFix);
+        instance = this;
+        // On by default, otherwise every silent rotation desyncs movement out of the box.
+        setEnabled(true);
+    }
+
+    private static MovementFix get() {
+        if (instance == null && ModuleManager.INSTANCE != null) {
+            instance = ModuleManager.INSTANCE.getModule(MovementFix.class);
+        }
+        return instance;
+    }
+
+    /** The global move correction mode. NONE while the module is toggled off. */
+    public static Mode getMode() {
+        MovementFix fix = get();
+        return (fix == null || !fix.isEnabled()) ? Mode.NONE : fix.moveCorrection.getValue();
+    }
+
+    /** True while a rotation is spoofed and the global mode asks for correction. */
+    public static boolean isCorrecting() {
+        return getMode() != Mode.NONE && RotationHandler.isSilentActive();
+    }
+
+    /** Spoofed yaw minus the yaw the player is really facing. */
+    public static float getYawDelta() {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null) return 0.0f;
+        return RotationHandler.getAngleDifference(RotationHandler.getSilentYaw(), mc.player.getYRot());
+    }
+
+    /**
+     * Yaw every movement calculation should run on. While correcting this is the spoofed yaw, so
+     * the motion the client produces is the motion the server can rebuild from the packets it got.
+     */
+    public static float getMovementYaw(float vanillaYaw) {
+        return isCorrecting() ? RotationHandler.getSilentYaw() : vanillaYaw;
+    }
+
+    /**
+     * SILENT rotates the keys by the yaw delta. Together with the spoofed movement basis from
+     * {@link #getMovementYaw(float)} that cancels out to the direction the player intended,
+     * snapped to the eight directions vanilla can express. STRICT and NONE pass the keys through.
+     */
+    public static Input correctInput(Input original) {
+        rawInput = original;
+        inputRewritten = false;
+
+        if (getMode() != Mode.SILENT || !RotationHandler.isSilentActive()) return original;
+        if (Minecraft.getInstance().player == null) return original;
+
+        float rad = -getYawDelta() * DEG_TO_RAD;
+        float cos = Mth.cos(rad);
+        float sin = Mth.sin(rad);
+
+        float x = (original.left() ? 1.0f : 0.0f) - (original.right() ? 1.0f : 0.0f);
+        float z = (original.forward() ? 1.0f : 0.0f) - (original.backward() ? 1.0f : 0.0f);
+
+        int sideways = Math.round(x * cos - z * sin);
+        int forward = Math.round(z * cos + x * sin);
+
+        Input corrected = new Input(
+                forward > 0,
+                forward < 0,
+                sideways > 0,
+                sideways < 0,
+                original.jump(),
+                original.shift(),
+                original.sprint()
+        );
+
+        inputRewritten = !corrected.equals(original);
+        return corrected;
+    }
+
+    /** True when the sprint checks should read the raw keys instead of the rewritten ones. */
+    public static boolean shouldKeepSprint() {
+        MovementFix fix = get();
+        return fix != null && fix.isEnabled() && fix.sprintFix.getValue() && inputRewritten;
+    }
+
+    public static boolean rawHasForwardImpulse() {
+        return rawInput.forward() && !rawInput.backward();
+    }
+
+    @Override
+    protected void onDisable() {
+        rawInput = Input.EMPTY;
+        inputRewritten = false;
+    }
+}

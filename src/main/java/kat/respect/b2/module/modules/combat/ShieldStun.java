@@ -1,0 +1,332 @@
+package kat.respect.b2.module.modules.combat;
+
+import kat.respect.b2.module.Category;
+import kat.respect.b2.module.Module;
+import kat.respect.b2.module.setting.BooleanSetting;
+import kat.respect.b2.module.setting.EnumSetting;
+import kat.respect.b2.module.setting.NumberSetting;
+import kat.respect.b2.event.EventHandler;
+import kat.respect.b2.event.events.AttackEvent;
+import kat.respect.b2.event.events.TickEvent;
+import kat.respect.b2.util.PacketUtils;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.AxeItem;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ShieldItem;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.InteractionHand;
+
+import org.lwjgl.glfw.GLFW;
+
+public class ShieldStun extends Module {
+
+    public enum Mode {
+        CLICK,
+        NORMAL
+    }
+
+    private final EnumSetting<Mode> mode = new EnumSetting<>("Mode", "Trigger mode for breaking shields", Mode.CLICK);
+    
+    // Normal mode settings
+    private final NumberSetting reactionDelay = new NumberSetting("Reaction Delay", "Delay before reacting to target shield block (ms)", 0.0, 0.0, 500.0, 10.0);
+    private final NumberSetting attackDelay = new NumberSetting("Attack Delay", "Delay between attacks when holding axe (ms)", 0.0, 0.0, 500.0, 10.0);
+    private final BooleanSetting autoSwapToAxe = new BooleanSetting("Auto Swap", "Automatically swap to axe when target blocks", true);
+    private final NumberSetting initialDelay = new NumberSetting("Initial Swap Delay", "Delay before swapping to axe (ms)", 50.0, 0.0, 500.0, 10.0);
+    private final BooleanSetting unblockShield = new BooleanSetting("Unblock Own Shield", "Unblock offhand shield when target is blocking", true);
+
+    // Common / Swap back settings
+    private final BooleanSetting returnBack = new BooleanSetting("Swap Back", "Swap back to original weapon after attack", true);
+    private final NumberSetting swapBackDelay = new NumberSetting("Swap Back Delay", "Delay before swapping back to weapon (ms)", 100.0, 0.0, 500.0, 10.0);
+    private final BooleanSetting stun = new BooleanSetting("Stun", "Perform a follow-up attack after disabling the shield", false);
+    private final NumberSetting stunDelay = new NumberSetting("Stun Delay", "Delay before performing follow-up attack (ms)", 50.0, 0.0, 500.0, 10.0);
+
+    private static final Minecraft mc = Minecraft.getInstance();
+
+    private enum State {
+        IDLE,
+        SWAPPING_TO_AXE,
+        ATTACKING,
+        AWAITING_SWAP_BACK,
+        STUN_ATTACK
+    }
+
+    private State state = State.IDLE;
+    private long stateTimer = 0L;
+    private long reactionTimer = 0L;
+    private long lastAttackTime = 0L;
+    private boolean isTargetShieldingLastTick = false;
+
+    private LivingEntity targetEntity = null;
+    private int originalSlot = -1;
+    private int axeSlot = -1;
+    private boolean hasPlayerUnblocked = false;
+
+    public ShieldStun() {
+        super("ShieldStun", "Breaks enemy shields with an axe and stuns them", Category.COMBAT);
+
+        reactionDelay.setVisibility(() -> mode.getValue() == Mode.NORMAL);
+        attackDelay.setVisibility(() -> mode.getValue() == Mode.NORMAL);
+        autoSwapToAxe.setVisibility(() -> mode.getValue() == Mode.NORMAL);
+        initialDelay.setVisibility(() -> mode.getValue() == Mode.NORMAL && autoSwapToAxe.getValue());
+        unblockShield.setVisibility(() -> mode.getValue() == Mode.NORMAL);
+
+        swapBackDelay.setVisibility(() -> returnBack.getValue());
+        stunDelay.setVisibility(() -> stun.getValue());
+
+        addSettings(mode, reactionDelay, attackDelay, autoSwapToAxe, initialDelay, unblockShield, returnBack, swapBackDelay, stun, stunDelay);
+    }
+
+    @Override
+    protected void onDisable() {
+        if (hasPlayerUnblocked) {
+            reShield();
+        }
+        resetState();
+    }
+
+    private void resetState() {
+        if (originalSlot != -1 && mc.player != null && (state == State.SWAPPING_TO_AXE || state == State.ATTACKING || state == State.AWAITING_SWAP_BACK)) {
+            PacketUtils.setSelectedSlot(originalSlot);
+        }
+        state = State.IDLE;
+        targetEntity = null;
+        originalSlot = -1;
+        axeSlot = -1;
+        stateTimer = 0L;
+        reactionTimer = 0L;
+        isTargetShieldingLastTick = false;
+    }
+
+    private boolean isTargetShielding(LivingEntity target) {
+        if (target == null) return false;
+        if (target.isBlocking()) return true;
+        boolean hasShield = target.getMainHandItem().getItem() instanceof ShieldItem ||
+                             target.getOffhandItem().getItem() instanceof ShieldItem;
+        return hasShield && target.isUsingItem() && target.getUseItem().getItem() instanceof ShieldItem;
+    }
+
+    /**
+     * Checks if target's shield is facing towards the player (so it would block attacks).
+     * Uses LivingEntity#getDamageBlockedAmount logic.
+     */
+    private boolean isShieldFacingPlayer(LivingEntity target) {
+        if (mc.player == null || target == null) return false;
+
+        Vec3 playerPos = mc.player.getEyePosition();
+        Vec3 targetPos = target.position();
+
+        Vec3 toPlayer = playerPos.subtract(targetPos);
+        Vec3 toPlayerHorizontal = new Vec3(toPlayer.x, 0.0, toPlayer.z);
+        if (toPlayerHorizontal.lengthSqr() == 0.0) return false;
+        toPlayerHorizontal = toPlayerHorizontal.normalize();
+
+        Vec3 facing = target.calculateViewVector(0.0F, target.getYHeadRot());
+
+        double dot = facing.dot(toPlayerHorizontal);
+        return dot >= 0.0;
+    }
+
+    private boolean isPlayerShieldingOffhand() {
+        if (mc.player == null) return false;
+        ItemStack offhand = mc.player.getOffhandItem();
+        return offhand.getItem() instanceof ShieldItem && mc.player.isUsingItem();
+    }
+
+    private void reShield() {
+        if (mc.player == null || mc.level == null) return;
+        long window = mc.getWindow().handle();
+        if (window != 0L && GLFW.glfwGetMouseButton(window, GLFW.GLFW_MOUSE_BUTTON_RIGHT) == GLFW.GLFW_PRESS) {
+            if (mc.player.getOffhandItem().getItem() instanceof ShieldItem) {
+                mc.options.keyUse.setDown(true);
+            }
+        }
+        hasPlayerUnblocked = false;
+    }
+
+    private boolean isAutoMaceHandlingShields() {
+        AutoMace autoMace = kat.respect.b2.module.ModuleManager.INSTANCE.getModule(AutoMace.class);
+        return autoMace != null && autoMace.isEnabled() && autoMace.getShieldMode() != AutoMace.ShieldMode.NONE;
+    }
+
+    @EventHandler
+    public void onAttack(AttackEvent event) {
+        if (!isEnabled() || mc.player == null) return;
+        if (mode.getValue() != Mode.CLICK) return;
+        if (state != State.IDLE) return;
+        if (isAutoMaceHandlingShields()) return;
+
+        LivingEntity target = event.getTarget();
+        if (target != null && isTargetShielding(target) && isShieldFacingPlayer(target)) {
+            ItemStack held = mc.player.getMainHandItem();
+            if (held.getItem() instanceof AxeItem) return;
+
+            int foundAxe = findAxeSlot();
+            int currentSlot = PacketUtils.getSelectedSlot();
+            if (foundAxe != -1 && foundAxe != currentSlot) {
+                event.cancel();
+
+                this.targetEntity = target;
+                this.originalSlot = currentSlot;
+                this.axeSlot = foundAxe;
+
+                PacketUtils.setSelectedSlot(axeSlot);
+
+                if (mc.gameMode != null && targetEntity.isAlive()) {
+                    mc.gameMode.attack(mc.player, targetEntity);
+                    mc.player.swing(InteractionHand.MAIN_HAND);
+                    lastAttackTime = System.currentTimeMillis();
+                }
+
+                if (returnBack.getValue()) {
+                    state = State.AWAITING_SWAP_BACK;
+                    stateTimer = System.currentTimeMillis();
+                } else if (stun.getValue()) {
+                    state = State.STUN_ATTACK;
+                    stateTimer = System.currentTimeMillis();
+                } else {
+                    resetState();
+                }
+            }
+        }
+    }
+
+    @EventHandler
+    public void onTick(TickEvent event) {
+        if (event.getPhase() != TickEvent.Phase.PRE) return;
+        if (!isEnabled() || mc.player == null || mc.level == null) return;
+        if (mc.screen != null) return;
+
+        long elapsed = System.currentTimeMillis() - stateTimer;
+
+        switch (state) {
+            case SWAPPING_TO_AXE:
+                if (elapsed >= initialDelay.getValue().longValue()) {
+                    if (targetEntity != null && targetEntity.isAlive()) {
+                        if (mc.gameMode != null) {
+                            mc.gameMode.attack(mc.player, targetEntity);
+                            mc.player.swing(InteractionHand.MAIN_HAND);
+                            lastAttackTime = System.currentTimeMillis();
+                        }
+                        if (returnBack.getValue()) {
+                            state = State.AWAITING_SWAP_BACK;
+                            stateTimer = System.currentTimeMillis();
+                        } else if (stun.getValue()) {
+                            state = State.STUN_ATTACK;
+                            stateTimer = System.currentTimeMillis();
+                        } else {
+                            if (hasPlayerUnblocked) reShield();
+                            resetState();
+                        }
+                    } else {
+                        if (hasPlayerUnblocked) reShield();
+                        resetState();
+                    }
+                }
+                break;
+
+            case AWAITING_SWAP_BACK:
+                if (elapsed >= swapBackDelay.getValue().longValue()) {
+                    if (originalSlot != -1) {
+                        PacketUtils.setSelectedSlot(originalSlot);
+                    }
+                    if (hasPlayerUnblocked) {
+                        reShield();
+                    }
+                    if (stun.getValue() && targetEntity != null && targetEntity.isAlive()) {
+                        state = State.STUN_ATTACK;
+                        stateTimer = System.currentTimeMillis();
+                    } else {
+                        resetState();
+                    }
+                }
+                break;
+
+            case STUN_ATTACK:
+                if (elapsed >= stunDelay.getValue().longValue()) {
+                    if (targetEntity != null && targetEntity.isAlive() && mc.gameMode != null) {
+                        mc.gameMode.attack(mc.player, targetEntity);
+                        mc.player.swing(InteractionHand.MAIN_HAND);
+                    }
+                    if (hasPlayerUnblocked) reShield();
+                    resetState();
+                }
+                break;
+
+            case IDLE:
+                if (mode.getValue() == Mode.NORMAL) {
+                    handleNormalMode();
+                }
+                break;
+        }
+    }
+
+    private void handleNormalMode() {
+        if (isAutoMaceHandlingShields()) return;
+
+        LivingEntity target = null;
+        if (mc.hitResult instanceof EntityHitResult entityHit && entityHit.getEntity() instanceof LivingEntity living) {
+            target = living;
+        }
+
+        if (target != null && isTargetShielding(target) && isShieldFacingPlayer(target)) {
+            if (!isTargetShieldingLastTick) {
+                reactionTimer = System.currentTimeMillis();
+                isTargetShieldingLastTick = true;
+            }
+
+            if (System.currentTimeMillis() - reactionTimer < reactionDelay.getValue().longValue()) {
+                return;
+            }
+
+            if (unblockShield.getValue() && isPlayerShieldingOffhand()) {
+                mc.options.keyUse.setDown(false);
+                hasPlayerUnblocked = true;
+            }
+
+            boolean holdingAxe = mc.player.getMainHandItem().getItem() instanceof AxeItem;
+            if (holdingAxe) {
+                if (System.currentTimeMillis() - lastAttackTime >= attackDelay.getValue().longValue()) {
+                    if (mc.gameMode != null && target.isAlive()) {
+                        mc.gameMode.attack(mc.player, target);
+                        mc.player.swing(InteractionHand.MAIN_HAND);
+                        lastAttackTime = System.currentTimeMillis();
+                    }
+                }
+            } else if (autoSwapToAxe.getValue()) {
+                int foundAxe = findAxeSlot();
+                int currentSlot = PacketUtils.getSelectedSlot();
+                if (foundAxe != -1 && foundAxe != currentSlot) {
+                    this.targetEntity = target;
+                    this.originalSlot = currentSlot;
+                    this.axeSlot = foundAxe;
+
+                    PacketUtils.setSelectedSlot(axeSlot);
+                    state = State.SWAPPING_TO_AXE;
+                    stateTimer = System.currentTimeMillis();
+                }
+            }
+        } else {
+            if (isTargetShieldingLastTick) {
+                isTargetShieldingLastTick = false;
+                reactionTimer = 0L;
+                if (hasPlayerUnblocked) {
+                    reShield();
+                }
+            }
+        }
+    }
+
+    private int findAxeSlot() {
+        if (mc.player == null) return -1;
+        for (int i = 0; i < 9; i++) {
+            ItemStack stack = mc.player.getInventory().getItem(i);
+            if (!stack.isEmpty() && stack.getItem() instanceof AxeItem) {
+                return i;
+            }
+        }
+        return -1;
+    }
+}

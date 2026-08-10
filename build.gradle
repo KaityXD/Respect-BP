@@ -1,0 +1,77 @@
+plugins {
+    id 'net.fabricmc.fabric-loom' version "${loom_version}"
+    id 'org.jetbrains.kotlin.jvm' version "${kotlin_version}"
+}
+
+version = project.mod_version
+group = project.maven_group
+
+base {
+    archivesName = project.archives_base_name
+}
+
+repositories {
+    maven { name = 'Fabric'; url = 'https://maven.fabricmc.net/' }
+    mavenCentral()
+}
+
+loom {
+    mods {
+        "respect-b2" {
+            sourceSet sourceSets.main
+        }
+    }
+}
+
+dependencies {
+    // MC 26.1.2 ships unobfuscated official names — same setup as Starware, no mappings line
+    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+
+    // Kotlin
+    implementation "net.fabricmc:fabric-language-kotlin:1.13.0+kotlin.2.1.0"
+    include "net.fabricmc:fabric-language-kotlin:1.13.0+kotlin.2.1.0"
+
+    // NanoVG — bundled with natives for all platforms incl. mobile (PojavLauncher arm64/arm32)
+    implementation "org.lwjgl:lwjgl-nanovg:3.4.1"
+    include "org.lwjgl:lwjgl-nanovg:3.4.1"
+    implementation "org.lwjgl:lwjgl-nanovg:3.4.1:natives-windows"
+    include "org.lwjgl:lwjgl-nanovg:3.4.1:natives-windows"
+    implementation "org.lwjgl:lwjgl-nanovg:3.4.1:natives-linux"
+    include "org.lwjgl:lwjgl-nanovg:3.4.1:natives-linux"
+    implementation "org.lwjgl:lwjgl-nanovg:3.4.1:natives-linux-arm64"
+    include "org.lwjgl:lwjgl-nanovg:3.4.1:natives-linux-arm64"
+    implementation "org.lwjgl:lwjgl-nanovg:3.4.1:natives-linux-arm32"
+    include "org.lwjgl:lwjgl-nanovg:3.4.1:natives-linux-arm32"
+    implementation "org.lwjgl:lwjgl-nanovg:3.4.1:natives-macos"
+    include "org.lwjgl:lwjgl-nanovg:3.4.1:natives-macos"
+
+    // Config
+    implementation "com.google.code.gson:gson:2.10.1"
+    include "com.google.code.gson:gson:2.10.1"
+}
+
+// MC 26.1.2 requires Java 25 (same as Starware)
+tasks.withType(JavaCompile).configureEach {
+    it.options.release = 25
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_25
+    targetCompatibility = JavaVersion.VERSION_25
+    withSourcesJar()
+}
+
+tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
+    kotlinOptions {
+        jvmTarget = "22"
+    }
+}
+
+processResources {
+    inputs.property "version", project.version
+    filesMatching("fabric.mod.json") {
+        expand "version": project.version
+    }
+}

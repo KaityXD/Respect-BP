@@ -1,0 +1,18 @@
+# Gradle
+.gradle/
+build/
+bin/
+
+# Dev run directory (game downloads, configs)
+run/
+
+# Build logs
+build_output*.txt
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# Claude Code local settings
+.claude/settings.local.json

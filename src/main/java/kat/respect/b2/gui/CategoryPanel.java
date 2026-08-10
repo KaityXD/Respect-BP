@@ -1,0 +1,284 @@
+package kat.respect.b2.gui;
+
+import kat.respect.b2.module.Category;
+import kat.respect.b2.module.Module;
+import kat.respect.b2.module.ModuleManager;
+import kat.respect.b2.module.modules.client.ClickGUI;
+import net.minecraft.client.input.CharacterEvent;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import org.lwjgl.nanovg.NVGColor;
+import org.lwjgl.nanovg.NVGPaint;
+import org.lwjgl.nanovg.NanoVG;
+
+import java.util.ArrayList;
+import java.util.List;
+
+public class CategoryPanel {
+    private final Category category;
+    private int x;
+    private int y;
+    private final int width;
+    private boolean collapsed = false;
+    private boolean dragging = false;
+    private float dragOffsetX;
+    private float dragOffsetY;
+
+    private int scrollOffset = 0;
+
+    private final List<ModuleButton> buttons = new ArrayList<>();
+    private final String titleText;
+    private String cachedCounterTag = "[0/0]";
+
+    public CategoryPanel(Category category, int x, int y, int width) {
+        this.category = category;
+        this.x = x;
+        this.y = y;
+        this.width = width;
+        this.titleText = category.getDisplayName().toUpperCase();
+
+        rebuildButtons();
+    }
+
+    public void rebuildButtons() {
+        buttons.clear();
+        List<Module> mods = ModuleManager.INSTANCE.getByCategory(category);
+        for (Module mod : mods) {
+            buttons.add(new ModuleButton(mod));
+        }
+        updateCounterTag();
+    }
+
+    private void updateCounterTag() {
+        int enabled = 0;
+        int total = buttons.size();
+        for (int i = 0; i < total; i++) {
+            if (buttons.get(i).getModule().isEnabled()) enabled++;
+        }
+        cachedCounterTag = "[" + enabled + "/" + total + "]";
+    }
+
+    public Category getCategory() {
+        return category;
+    }
+
+    public int getX() {
+        return x;
+    }
+
+    public int getY() {
+        return y;
+    }
+
+    public void setX(int x) {
+        this.x = x;
+    }
+
+    public void setY(int y) {
+        this.y = y;
+    }
+
+    public void setCollapsed(boolean collapsed) {
+        this.collapsed = collapsed;
+    }
+
+    public int getWidth() {
+        return width;
+    }
+
+    public boolean isCollapsed() {
+        return collapsed;
+    }
+
+    public int getHeaderHeight() {
+        String hMode = ClickGUI.headerHeight.getValue();
+        if ("Standard (18px)".equals(hMode)) return 18;
+        if ("Tall (22px)".equals(hMode)) return 22;
+        return 15;
+    }
+
+    public boolean isHeaderHovered(int mouseX, int mouseY) {
+        return mouseX >= x && mouseX <= x + width && mouseY >= y && mouseY <= y + getHeaderHeight();
+    }
+
+    public int getTotalContentHeight() {
+        if (collapsed) return 0;
+        int h = 0;
+        int btnCount = buttons.size();
+        for (int i = 0; i < btnCount; i++) {
+            h += buttons.get(i).getHeight();
+        }
+        return h;
+    }
+
+    public void clampPosition(float screenW, float screenH) {
+        int headerH = getHeaderHeight();
+        if (x < 4) x = 4;
+        if (y < 4) y = 4;
+        if (x > screenW - width - 4) x = Math.max(4, (int) (screenW - width - 4));
+        if (y > screenH - headerH - 4) y = Math.max(4, (int) (screenH - headerH - 4));
+    }
+
+    public void renderNanoVG(long vg, NVGColor col, NVGPaint paint, float mouseX, float mouseY, int headerColor, int fontColor, int accentColor, String hoveredDescriptionOut[], float screenW, float screenH) {
+        if (dragging) {
+            x = (int) (mouseX - dragOffsetX);
+            y = (int) (mouseY - dragOffsetY);
+        }
+
+        clampPosition(screenW, screenH);
+        updateCounterTag();
+
+        int headerH = getHeaderHeight();
+        int contentH = getTotalContentHeight();
+        float panelH = headerH + contentH;
+        boolean headerHovered = isHeaderHovered((int) mouseX, (int) mouseY);
+
+        // Panel Body (#141414 background)
+        NvgUtil.setColor(col, 0xFF141414);
+        NvgUtil.fillRect(vg, col, x, y, width, panelH);
+
+        // Panel Outer Border (headerColor outline)
+        NvgUtil.setColor(col, headerColor | 0xFF000000);
+        NvgUtil.strokeRect(vg, col, x - 0.5f, y - 0.5f, width + 1f, panelH + 1f, 1f);
+
+        // Header Background (headerColor)
+        NvgUtil.setColor(col, headerHovered ? NvgUtil.brighten(headerColor | 0xFF000000, 0.15f) : (headerColor | 0xFF000000));
+        NvgUtil.fillRect(vg, col, x, y, width, headerH);
+
+        // Dynamic font size & Y offset based on header height
+        float fontSize = headerH >= 22 ? 11.0f : (headerH >= 18 ? 10.2f : 9.5f);
+        float textOffsetY = (headerH - fontSize) / 2f - 0.5f;
+
+        // Header Title (Left-aligned, Font Color)
+        NvgUtil.setColor(col, fontColor | 0xFF000000);
+        NvgUtil.drawText(vg, col, titleText, x + 5f, y + textOffsetY, fontSize, NvgUtil.ALIGN_LEFT_TOP);
+
+        // Toggleable Module Counter Tag [Count] (Right-aligned, cached string)
+        if (ClickGUI.showCounters.getValue()) {
+            NvgUtil.setColor(col, fontColor | 0xFF000000);
+            NvgUtil.drawText(vg, col, cachedCounterTag, x + width - 5f, y + textOffsetY, fontSize - 0.5f, NvgUtil.ALIGN_RIGHT_TOP);
+        }
+
+        // Module buttons rendering
+        if (!collapsed) {
+            NanoVG.nvgSave(vg);
+            float maxVisibleH = screenH - y - headerH - 4f;
+            if (maxVisibleH > 0) {
+                NanoVG.nvgIntersectScissor(vg, x, y + headerH, width, maxVisibleH);
+            }
+
+            int currentY = y + headerH + scrollOffset;
+            int btnCount = buttons.size();
+            for (int i = 0; i < btnCount; i++) {
+                ModuleButton button = buttons.get(i);
+                int buttonH = button.getHeight();
+                button.renderNanoVG(vg, col, paint, mouseX, mouseY, x, currentY, width, fontColor, accentColor);
+
+                if (button.isHeaderHovered((int) mouseX, (int) mouseY, x, currentY, width)) {
+                    hoveredDescriptionOut[0] = button.getModule().getDescription();
+                }
+
+                currentY += buttonH;
+            }
+
+            NanoVG.nvgRestore(vg);
+        }
+    }
+
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        int mouseX = (int) event.x();
+        int mouseY = (int) event.y();
+        int btn = event.buttonInfo().button();
+
+        if (isHeaderHovered(mouseX, mouseY)) {
+            if (btn == 0) { // Left Click -> Start Drag
+                dragging = true;
+                dragOffsetX = mouseX - x;
+                dragOffsetY = mouseY - y;
+                return true;
+            } else if (btn == 1) { // Right Click -> Collapse/Expand
+                collapsed = !collapsed;
+                return true;
+            }
+        }
+
+        if (!collapsed) {
+            int currentY = y + getHeaderHeight() + scrollOffset;
+            int btnCount = buttons.size();
+            for (int i = 0; i < btnCount; i++) {
+                ModuleButton button = buttons.get(i);
+                int buttonH = button.getHeight();
+                if (button.mouseClicked(event, x, currentY, width)) {
+                    return true;
+                }
+                currentY += buttonH;
+            }
+        }
+        return false;
+    }
+
+    public void mouseReleased(MouseButtonEvent event) {
+        dragging = false;
+        if (!collapsed) {
+            int currentY = y + getHeaderHeight() + scrollOffset;
+            int btnCount = buttons.size();
+            for (int i = 0; i < btnCount; i++) {
+                ModuleButton button = buttons.get(i);
+                int buttonH = button.getHeight();
+                button.mouseReleased(event, x, currentY, width);
+                currentY += buttonH;
+            }
+        }
+    }
+
+    public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
+        if (dragging) {
+            x += dragX;
+            y += dragY;
+            return true;
+        }
+        if (!collapsed) {
+            int currentY = y + getHeaderHeight() + scrollOffset;
+            int btnCount = buttons.size();
+            for (int i = 0; i < btnCount; i++) {
+                ModuleButton button = buttons.get(i);
+                int buttonH = button.getHeight();
+                if (button.mouseDragged(event, x, currentY, width, dragX, dragY)) return true;
+                currentY += buttonH;
+            }
+        }
+        return false;
+    }
+
+    public boolean mouseScrolled(int mouseX, int mouseY, double scrollAmount, double speedMultiplier) {
+        if (mouseX >= x && mouseX <= x + width && mouseY >= y) {
+            int headerH = getHeaderHeight();
+            int contentH = getTotalContentHeight();
+            int maxScroll = Math.max(0, contentH - 200);
+
+            scrollOffset += (int) (scrollAmount * 15 * speedMultiplier);
+            if (scrollOffset > 0) scrollOffset = 0;
+            if (scrollOffset < -maxScroll) scrollOffset = -maxScroll;
+            return true;
+        }
+        return false;
+    }
+
+    public boolean keyPressed(KeyEvent event) {
+        if (!collapsed) {
+            for (ModuleButton button : buttons) {
+                if (button.keyPressed(event)) return true;
+            }
+        }
+        return false;
+    }
+
+    public boolean charTyped(CharacterEvent event) {
+        if (!collapsed) {
+            for (ModuleButton button : buttons) {
+                if (button.charTyped(event)) return true;
+            }
+        }
+        return false;
+    }
+}

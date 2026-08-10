@@ -1,0 +1,107 @@
+package kat.respect.b2.command;
+
+import kat.respect.b2.config.ConfigManager;
+import kat.respect.b2.event.EventBus;
+import kat.respect.b2.event.EventHandler;
+import kat.respect.b2.event.events.PacketEvent;
+import kat.respect.b2.util.ChatUtils;
+import net.minecraft.network.protocol.game.ServerboundChatPacket;
+
+import java.util.List;
+
+public final class CommandManager {
+    public static final CommandManager INSTANCE = new CommandManager();
+
+    private CommandManager() {
+        EventBus.INSTANCE.subscribe(this);
+    }
+
+    public void init() {
+        // Registered to bus
+    }
+
+    @EventHandler
+    public void onPacketSend(PacketEvent event) {
+        if (event.getDirection() != PacketEvent.Direction.SEND) return;
+        if (!(event.getPacket() instanceof ServerboundChatPacket chatPacket)) return;
+
+        String message = chatPacket.message();
+        if (!message.startsWith(".")) return;
+
+        event.cancel();
+        handleCommand(message.substring(1).trim());
+    }
+
+    public void handleCommand(String input) {
+        if (input.isEmpty()) return;
+        String[] args = input.split("\\s+");
+        String cmd = args[0].toLowerCase();
+
+        if (cmd.equals("config") || cmd.equals("cfg") || cmd.equals("c")) {
+            handleConfigCommand(args);
+        } else if (cmd.equals("help")) {
+            ChatUtils.info("Commands:");
+            ChatUtils.info(" .config save <name> - Save config");
+            ChatUtils.info(" .config load <name> - Load config");
+            ChatUtils.info(" .config list - List all configs");
+            ChatUtils.info(" .config delete <name> - Delete config");
+        } else {
+            ChatUtils.error("Unknown command. Type .help for a list of commands.");
+        }
+    }
+
+    private void handleConfigCommand(String[] args) {
+        if (args.length < 2) {
+            ChatUtils.warn("Usage: .config <save|load|list|delete> [name]");
+            return;
+        }
+
+        String sub = args[1].toLowerCase();
+        switch (sub) {
+            case "save" -> {
+                if (args.length < 3) {
+                    ChatUtils.warn("Usage: .config save <name>");
+                    return;
+                }
+                String name = args[2];
+                ConfigManager.getInstance().saveConfig(name);
+                ChatUtils.info("Config saved: " + name);
+            }
+            case "load" -> {
+                if (args.length < 3) {
+                    ChatUtils.warn("Usage: .config load <name>");
+                    return;
+                }
+                String name = args[2];
+                boolean ok = ConfigManager.getInstance().loadConfig(name);
+                if (ok) {
+                    ChatUtils.info("Config loaded: " + name);
+                } else {
+                    ChatUtils.error("Config not found: " + name);
+                }
+            }
+            case "list" -> {
+                List<String> configs = ConfigManager.getInstance().listConfigs();
+                if (configs.isEmpty()) {
+                    ChatUtils.info("No saved configs found.");
+                } else {
+                    ChatUtils.info("Available configs (" + configs.size() + "): " + String.join(", ", configs));
+                }
+            }
+            case "delete", "del", "remove" -> {
+                if (args.length < 3) {
+                    ChatUtils.warn("Usage: .config delete <name>");
+                    return;
+                }
+                String name = args[2];
+                boolean ok = ConfigManager.getInstance().deleteConfig(name);
+                if (ok) {
+                    ChatUtils.info("Deleted config: " + name);
+                } else {
+                    ChatUtils.error("Config file not found to delete: " + name);
+                }
+            }
+            default -> ChatUtils.warn("Usage: .config <save|load|list|delete> [name]");
+        }
+    }
+}

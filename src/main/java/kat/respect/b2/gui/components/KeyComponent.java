@@ -1,0 +1,99 @@
+package kat.respect.b2.gui.components;
+
+import kat.respect.b2.gui.NvgUtil;
+import kat.respect.b2.gui.SettingComponent;
+import kat.respect.b2.module.setting.KeySetting;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import org.lwjgl.glfw.GLFW;
+import org.lwjgl.nanovg.NVGColor;
+import org.lwjgl.nanovg.NVGPaint;
+
+public class KeyComponent extends SettingComponent {
+    private static KeyComponent activeListener = null;
+
+    private boolean listening = false;
+
+    public KeyComponent(KeySetting setting, int x, int y, int width, int height) {
+        super(setting, x, y, width, 15);
+    }
+
+    @Override
+    public KeySetting getSetting() {
+        return (KeySetting) super.getSetting();
+    }
+
+    @Override
+    public int getHeight() {
+        return 15;
+    }
+
+    @Override
+    public void renderNanoVG(long vg, NVGColor col, NVGPaint paint, float mouseX, float mouseY, int fontColor, int accentColor) {
+        boolean hovered = isHovered(mouseX, mouseY);
+        KeySetting ks = getSetting();
+
+        if (hovered || listening) {
+            NvgUtil.setColor(col, 0xFF1B1B1B);
+            NvgUtil.fillRect(vg, col, x, y, width, height);
+        }
+
+        NvgUtil.setColor(col, fontColor | 0xFF000000);
+        NvgUtil.drawText(vg, col, ks.getName(), x + 10f, y + 2.0f, 9.0f, NvgUtil.ALIGN_LEFT_TOP);
+
+        String keyStr = listening ? "Listening..." : ks.getKeyName();
+        int valColor = listening ? 0xFFFFDD55 : (accentColor | 0xFF000000);
+        NvgUtil.setColor(col, valColor);
+        NvgUtil.drawText(vg, col, keyStr, x + width - 8f, y + 2.0f, 9.0f, NvgUtil.ALIGN_RIGHT_TOP);
+    }
+
+    private void beginListening() {
+        if (activeListener != null && activeListener != this) {
+            activeListener.listening = false;
+            activeListener.getSetting().setListening(false);
+        }
+        activeListener = this;
+        listening = true;
+        getSetting().setListening(true);
+    }
+
+    private void endListening() {
+        if (activeListener == this) activeListener = null;
+        listening = false;
+        getSetting().setListening(false);
+    }
+
+    @Override
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        if (listening) {
+            int button = event.buttonInfo().button();
+            getSetting().setValue(button);
+            endListening();
+            return true;
+        } else if (isHovered((float) event.x(), (float) event.y()) && event.buttonInfo().button() == 0) {
+            beginListening();
+            return true;
+        }
+        return false;
+    }
+
+    @Override
+    public boolean keyPressed(KeyEvent event) {
+        if (listening) {
+            int key = event.key();
+            if (key == GLFW.GLFW_KEY_ESCAPE) {
+                // ESC cancels binding - keep existing value
+                endListening();
+            } else if (key == GLFW.GLFW_KEY_BACKSPACE) {
+                // BACKSPACE unbinds / removes keybind
+                getSetting().setValue(GLFW.GLFW_KEY_UNKNOWN);
+                endListening();
+            } else {
+                getSetting().setValue(key);
+                endListening();
+            }
+            return true;
+        }
+        return false;
+    }
+}

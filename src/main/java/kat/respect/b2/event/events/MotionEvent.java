@@ -1,0 +1,80 @@
+package kat.respect.b2.event.events;
+
+import kat.respect.b2.event.Event;
+
+/**
+ * Fired around the movement-packet cycle: PRE at LocalPlayer.aiStep head,
+ * POST at LocalPlayer.sendPosition return. Subscribers may spoof
+ * yaw/pitch/onGround for silent rotations (RotationManager in Sprint 2).
+ */
+public class MotionEvent extends Event {
+    public enum State { PRE, POST }
+
+    private final State state;
+    private double x, y, z;
+    private float yaw, pitch;
+    private boolean onGround;
+
+    public MotionEvent(State state, double x, double y, double z, float yaw, float pitch, boolean onGround) {
+        super(true);
+        this.state = state;
+        this.x = x;
+        this.y = y;
+        this.z = z;
+        this.yaw = yaw;
+        this.pitch = pitch;
+        this.onGround = onGround;
+    }
+
+    public State getState() {
+        return state;
+    }
+
+    public double getX() {
+        return x;
+    }
+
+    public double getY() {
+        return y;
+    }
+
+    public double getZ() {
+        return z;
+    }
+
+    public float getYaw() {
+        return yaw;
+    }
+
+    public float getPitch() {
+        return pitch;
+    }
+
+    public boolean isOnGround() {
+        return onGround;
+    }
+
+    public void setX(double x) {
+        this.x = x;
+    }
+
+    public void setY(double y) {
+        this.y = y;
+    }
+
+    public void setZ(double z) {
+        this.z = z;
+    }
+
+    public void setYaw(float yaw) {
+        this.yaw = yaw;
+    }
+
+    public void setPitch(float pitch) {
+        this.pitch = pitch;
+    }
+
+    public void setOnGround(boolean onGround) {
+        this.onGround = onGround;
+    }
+}

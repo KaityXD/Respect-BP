@@ -1,0 +1,95 @@
+package kat.respect.b2.mixin;
+
+import kat.respect.b2.event.EventBus;
+import kat.respect.b2.event.events.MotionEvent;
+import kat.respect.b2.event.events.PlayerTickEvent;
+import kat.respect.b2.util.RotationHandler;
+import net.minecraft.client.player.LocalPlayer;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+@Mixin(LocalPlayer.class)
+public class LocalPlayerMixin {
+
+    @Inject(method = {"sendPosition", "method_5859"}, at = @At("RETURN"))
+    private void onSendPositionPost(CallbackInfo ci) {
+        LocalPlayer player = (LocalPlayer) (Object) this;
+
+        if (RotationHandler.isSilentActive()) {
+            player.yHeadRot = RotationHandler.getRenderYaw();
+            player.yBodyRot = RotationHandler.getRenderYaw();
+        }
+
+        RotationHandler.endTick();
+
+        EventBus.INSTANCE.post(new MotionEvent(
+                MotionEvent.State.POST,
+                player.getX(), player.getY(), player.getZ(),
+                player.getYRot(), player.getXRot(), player.onGround()
+        ));
+    }
+
+    @com.llamalad7.mixinextras.injector.ModifyExpressionValue(
+            method = {"sendPosition", "method_5859", "tick", "method_5773"},
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;getYRot()F"),
+            require = 0
+    )
+    private float hookSilentRotationYaw(float original) {
+        if (RotationHandler.isSilentActive()) {
+            return RotationHandler.getSilentYaw();
+        }
+        return original;
+    }
+
+    @com.llamalad7.mixinextras.injector.ModifyExpressionValue(
+            method = {"sendPosition", "method_5859", "tick", "method_5773"},
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;getXRot()F"),
+            require = 0
+    )
+    private float hookSilentRotationPitch(float original) {
+        if (RotationHandler.isSilentActive()) {
+            return RotationHandler.getSilentPitch();
+        }
+        return original;
+    }
+
+    @Inject(method = {"aiStep", "method_6007"}, at = @At("HEAD"))
+    private void onAiStepPre(CallbackInfo ci) {
+        LocalPlayer player = (LocalPlayer) (Object) this;
+
+        RotationHandler.startTick();
+        RotationHandler.setOriginal(player.getYRot(), player.getXRot());
+
+        EventBus.INSTANCE.post(new PlayerTickEvent());
+
+        MotionEvent event = new MotionEvent(
+                MotionEvent.State.PRE,
+                player.getX(), player.getY(), player.getZ(),
+                player.getYRot(), player.getXRot(), player.onGround()
+        );
+        EventBus.INSTANCE.post(event);
+
+        if (event.getYaw() != player.getYRot() || event.getPitch() != player.getXRot()) {
+            RotationHandler.setSilent(event.getYaw(), event.getPitch(), 10.0F);
+        }
+
+        if (RotationHandler.isSilentActive() && player.input != null) {
+            float forward = (player.input.keyPresses.forward() ? 1.0f : 0.0f) - (player.input.keyPresses.backward() ? 1.0f : 0.0f);
+            float strafe = (player.input.keyPresses.left() ? 1.0f : 0.0f) - (player.input.keyPresses.right() ? 1.0f : 0.0f);
+
+            if (forward != 0.0f || strafe != 0.0f) {
+                double moveAngleRad = Math.atan2(-strafe, forward);
+                float moveAngleDeg = (float) Math.toDegrees(moveAngleRad);
+
+                float intendedDirection = player.getYRot() + moveAngleDeg;
+                float movementDelta = RotationHandler.getAngleDifference(intendedDirection, RotationHandler.getSilentYaw());
+
+                if (Math.abs(movementDelta) > 35.0f && player.isSprinting()) {
+                    player.setSprinting(false);
+                }
+            }
+        }
+    }
+}
