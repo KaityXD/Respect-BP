@@ -15,12 +15,17 @@ import org.lwjgl.glfw.GLFW;
 import org.lwjgl.nanovg.NVGColor;
 import org.lwjgl.nanovg.NVGPaint;
 import org.lwjgl.nanovg.NanoVG;
+import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.List;
 
 public class ClickGuiScreen extends Screen {
     private static ClickGuiScreen instance;
+
+    // Set after a native-render failure: an exception inside extractRenderState
+    // crashes the game, so disable the fallback instead of re-throwing.
+    private static boolean nativeBroken = false;
 
     // High performance zero-allocation reusable LWJGL native buffers
     private static final NVGColor sharedCol = NVGColor.create();
@@ -134,7 +139,7 @@ public class ClickGuiScreen extends Screen {
 
         // VulkanMod replaces OpenGL — NanoVG cannot run there, so draw the
         // whole GUI through the vanilla renderer inside the extraction pass.
-        if (NativeNvg.active()) {
+        if (NativeNvg.active() && !nativeBroken) {
             renderNative(graphics);
         }
     }
@@ -169,18 +174,25 @@ public class ClickGuiScreen extends Screen {
      * transform is applied by {@link NativeNvg} instead of nvgScale/GlobalAlpha.
      */
     public void renderNative(GuiGraphicsExtractor graphics) {
-        float scale = getScale();
-        float animScale = 0.95f + 0.05f * openProgress;
-        float totalScale = scale * animScale;
+        try {
+            float scale = getScale();
+            float animScale = 0.95f + 0.05f * openProgress;
+            float totalScale = scale * animScale;
 
-        float w = graphics.guiWidth() / totalScale;
-        float h = graphics.guiHeight() / totalScale;
-        float mX = lastMouseX / totalScale;
-        float mY = lastMouseY / totalScale;
+            float w = graphics.guiWidth() / totalScale;
+            float h = graphics.guiHeight() / totalScale;
+            float mX = lastMouseX / totalScale;
+            float mY = lastMouseY / totalScale;
 
-        NativeNvg.beginFrame(graphics, totalScale, openProgress);
-        renderGuiContent(0L, sharedCol, sharedPaint, w, h, mX, mY);
-        NativeNvg.endFrame();
+            NativeNvg.beginFrame(graphics, totalScale, openProgress);
+            renderGuiContent(0L, sharedCol, sharedPaint, w, h, mX, mY);
+            NativeNvg.endFrame();
+        } catch (Throwable t) {
+            nativeBroken = true;
+            NativeNvg.endFrame(); // drain any scissor pushes left mid-draw
+            LoggerFactory.getLogger("respect-b2")
+                    .error("Native (VulkanMod) ClickGUI rendering failed; GUI rendering disabled", t);
+        }
     }
 
     /** Shared GUI body — draw calls dispatch to NanoVG or NativeNvg via NvgUtil. */
