@@ -2,6 +2,7 @@ package kat.respect.b2.gui;
 
 import kat.respect.b2.module.Category;
 import kat.respect.b2.module.modules.client.ClickGUI;
+import kat.respect.b2.nanovg.NativeNvg;
 import kat.respect.b2.nanovg.NanoVGFrame;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -130,6 +131,12 @@ public class ClickGuiScreen extends Screen {
         if (!"None".equalsIgnoreCase(ClickGUI.background.getValue())) {
             RenderUtil.fillRect(graphics, 0, 0, this.width, this.height, 0x66000000);
         }
+
+        // VulkanMod replaces OpenGL — NanoVG cannot run there, so draw the
+        // whole GUI through the vanilla renderer inside the extraction pass.
+        if (NativeNvg.active()) {
+            renderNative(graphics);
+        }
     }
 
     public void renderNanoVG() {
@@ -150,24 +157,49 @@ public class ClickGuiScreen extends Screen {
             float mX = lastMouseX / totalScale;
             float mY = lastMouseY / totalScale;
 
-            renderBackgroundNvg(vg, col, paint, w, h);
-            renderCornerImages(vg, paint, w, h);
-
-            String[] descOut = new String[] { "" };
-            int headerColor = getHeaderColor();
-            int fontColor = getFontColor();
-            int accentColor = getAccentColor();
-
-            int panelCount = panels.size();
-            for (int i = 0; i < panelCount; i++) {
-                panels.get(i).renderNanoVG(vg, col, paint, mX, mY, headerColor, fontColor, accentColor, descOut, w, h);
-            }
-            hoveredDescription = descOut[0];
-
-            renderTooltipNvg(vg, col, paint, mX, mY, headerColor, fontColor, w, h);
+            renderGuiContent(vg, col, paint, w, h, mX, mY);
 
             NanoVG.nvgRestore(vg);
         });
+    }
+
+    /**
+     * VulkanMod fallback: same GUI drawn through {@link GuiGraphicsExtractor}
+     * (the vanilla path VulkanMod implements). The scale/open-progress
+     * transform is applied by {@link NativeNvg} instead of nvgScale/GlobalAlpha.
+     */
+    public void renderNative(GuiGraphicsExtractor graphics) {
+        float scale = getScale();
+        float animScale = 0.95f + 0.05f * openProgress;
+        float totalScale = scale * animScale;
+
+        float w = graphics.guiWidth() / totalScale;
+        float h = graphics.guiHeight() / totalScale;
+        float mX = lastMouseX / totalScale;
+        float mY = lastMouseY / totalScale;
+
+        NativeNvg.beginFrame(graphics, totalScale, openProgress);
+        renderGuiContent(0L, sharedCol, sharedPaint, w, h, mX, mY);
+        NativeNvg.endFrame();
+    }
+
+    /** Shared GUI body — draw calls dispatch to NanoVG or NativeNvg via NvgUtil. */
+    private void renderGuiContent(long vg, NVGColor col, NVGPaint paint, float w, float h, float mX, float mY) {
+        renderBackgroundNvg(vg, col, paint, w, h);
+        renderCornerImages(vg, paint, w, h);
+
+        String[] descOut = new String[] { "" };
+        int headerColor = getHeaderColor();
+        int fontColor = getFontColor();
+        int accentColor = getAccentColor();
+
+        int panelCount = panels.size();
+        for (int i = 0; i < panelCount; i++) {
+            panels.get(i).renderNanoVG(vg, col, paint, mX, mY, headerColor, fontColor, accentColor, descOut, w, h);
+        }
+        hoveredDescription = descOut[0];
+
+        renderTooltipNvg(vg, col, paint, mX, mY, headerColor, fontColor, w, h);
     }
 
     private void renderCornerImages(long vg, NVGPaint paint, float w, float h) {

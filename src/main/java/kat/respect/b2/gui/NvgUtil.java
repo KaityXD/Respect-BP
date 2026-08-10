@@ -1,5 +1,6 @@
 package kat.respect.b2.gui;
 
+import kat.respect.b2.nanovg.NativeNvg;
 import kat.respect.b2.nanovg.NanoVGService;
 import org.lwjgl.nanovg.NVGColor;
 import org.lwjgl.nanovg.NVGPaint;
@@ -8,6 +9,10 @@ import org.lwjgl.nanovg.NanoVG;
 /**
  * NanoVG drawing helpers for the ClickGUI. All coordinates are in GUI-scaled
  * user units; colors are packed ARGB ints (like the vanilla rendering used).
+ *
+ * Every primitive dispatches to {@link NativeNvg} when it is active
+ * (VulkanMod replaces OpenGL, so NanoVG's GL backend cannot run) — the rest
+ * of the GUI code is identical in both modes.
  */
 public final class NvgUtil {
 
@@ -69,6 +74,10 @@ public final class NvgUtil {
 
     public static void fillRect(long vg, NVGColor c, float x, float y, float w, float h) {
         if (w <= 0 || h <= 0) return;
+        if (NativeNvg.active()) {
+            NativeNvg.fillRect(c, x, y, w, h);
+            return;
+        }
         NanoVG.nvgBeginPath(vg);
         NanoVG.nvgRect(vg, x, y, w, h);
         NanoVG.nvgFillColor(vg, c);
@@ -77,6 +86,10 @@ public final class NvgUtil {
 
     public static void fillRounded(long vg, NVGColor c, float x, float y, float w, float h, float r) {
         if (w <= 0 || h <= 0) return;
+        if (NativeNvg.active()) {
+            NativeNvg.fillRounded(c, x, y, w, h, r);
+            return;
+        }
         NanoVG.nvgBeginPath(vg);
         NanoVG.nvgRoundedRect(vg, x, y, w, h, r);
         NanoVG.nvgFillColor(vg, c);
@@ -85,6 +98,10 @@ public final class NvgUtil {
 
     public static void strokeRect(long vg, NVGColor c, float x, float y, float w, float h, float lineW) {
         if (w <= 0 || h <= 0) return;
+        if (NativeNvg.active()) {
+            NativeNvg.strokeRect(c, x, y, w, h, lineW);
+            return;
+        }
         NanoVG.nvgBeginPath(vg);
         NanoVG.nvgRect(vg, x, y, w, h);
         NanoVG.nvgStrokeColor(vg, c);
@@ -99,6 +116,10 @@ public final class NvgUtil {
 
     public static void fillGradient(long vg, NVGPaint paint, NVGColor c1, NVGColor c2,
                                     float x, float y, float w, float h, float r, boolean vertical) {
+        if (NativeNvg.active()) {
+            NativeNvg.fillGradient(c1, c2, x, y, w, h, r, vertical);
+            return;
+        }
         NanoVG.nvgLinearGradient(vg,
                 vertical ? x : x, vertical ? y : y,
                 vertical ? x : x + w, vertical ? y + h : y,
@@ -122,9 +143,17 @@ public final class NvgUtil {
         for (int i = 0; i < layers.length; i++) {
             setColor(c, shadowArgb, alphas[i] / 255f);
             if (radius > 0) {
-                fillRounded(vg, c, x - layers[i], y - layers[i], w + layers[i] * 2, h + layers[i] * 2, radius + layers[i] * 0.6f);
+                if (NativeNvg.active()) {
+                    NativeNvg.fillRounded(c, x - layers[i], y - layers[i], w + layers[i] * 2, h + layers[i] * 2, radius + layers[i] * 0.6f);
+                } else {
+                    fillRounded(vg, c, x - layers[i], y - layers[i], w + layers[i] * 2, h + layers[i] * 2, radius + layers[i] * 0.6f);
+                }
             } else {
-                fillRect(vg, c, x - layers[i], y - layers[i], w + layers[i] * 2, h + layers[i] * 2);
+                if (NativeNvg.active()) {
+                    NativeNvg.fillRect(c, x - layers[i], y - layers[i], w + layers[i] * 2, h + layers[i] * 2);
+                } else {
+                    fillRect(vg, c, x - layers[i], y - layers[i], w + layers[i] * 2, h + layers[i] * 2);
+                }
             }
         }
     }
@@ -132,6 +161,10 @@ public final class NvgUtil {
     // --- Text -------------------------------------------------------------------
 
     public static void drawText(long vg, NVGColor c, String text, float x, float y, float size, int align) {
+        if (NativeNvg.active()) {
+            NativeNvg.drawText(c, text, x, y, size, align);
+            return;
+        }
         NanoVG.nvgFontFace(vg, NanoVGService.FONT_NAME);
         NanoVG.nvgFontSize(vg, size);
         NanoVG.nvgTextAlign(vg, align);
@@ -143,6 +176,10 @@ public final class NvgUtil {
      * Draws text with a soft shadow (draws a translucent copy offset down-right first).
      */
     public static void drawTextShadow(long vg, NVGColor c, NVGColor shadowC, String text, float x, float y, float size, int align) {
+        if (NativeNvg.active()) {
+            NativeNvg.drawTextShadow(c, shadowC, text, x, y, size, align);
+            return;
+        }
         NanoVG.nvgFontFace(vg, NanoVGService.FONT_NAME);
         NanoVG.nvgFontSize(vg, size);
         NanoVG.nvgTextAlign(vg, align);
@@ -153,6 +190,9 @@ public final class NvgUtil {
     }
 
     public static float textWidth(long vg, String text, float size) {
+        if (NativeNvg.active()) {
+            return NativeNvg.textWidth(text, size);
+        }
         NanoVG.nvgFontFace(vg, NanoVGService.FONT_NAME);
         NanoVG.nvgFontSize(vg, size);
         float[] bounds = new float[4];
@@ -163,6 +203,10 @@ public final class NvgUtil {
     // --- Chevrons -----------------------------------------------------------------
 
     public static void drawChevronDown(long vg, NVGColor c, float cx, float cy, float size) {
+        if (NativeNvg.active()) {
+            NativeNvg.drawChevronDown(c, cx, cy, size);
+            return;
+        }
         NanoVG.nvgBeginPath(vg);
         NanoVG.nvgMoveTo(vg, cx - size, cy - size * 0.55f);
         NanoVG.nvgLineTo(vg, cx + size, cy - size * 0.55f);
@@ -173,6 +217,10 @@ public final class NvgUtil {
     }
 
     public static void drawChevronRight(long vg, NVGColor c, float cx, float cy, float size) {
+        if (NativeNvg.active()) {
+            NativeNvg.drawChevronRight(c, cx, cy, size);
+            return;
+        }
         NanoVG.nvgBeginPath(vg);
         NanoVG.nvgMoveTo(vg, cx - size * 0.55f, cy - size);
         NanoVG.nvgLineTo(vg, cx - size * 0.55f, cy + size);
@@ -182,9 +230,38 @@ public final class NvgUtil {
         NanoVG.nvgFill(vg);
     }
 
+    // --- Scissor clipping (used by panels/components to clip scroll regions) -----
+
+    public static void save(long vg) {
+        if (NativeNvg.active()) {
+            NativeNvg.save();
+            return;
+        }
+        NanoVG.nvgSave(vg);
+    }
+
+    public static void intersectScissor(long vg, float x, float y, float w, float h) {
+        if (NativeNvg.active()) {
+            NativeNvg.intersectScissor(x, y, w, h);
+            return;
+        }
+        NanoVG.nvgIntersectScissor(vg, x, y, w, h);
+    }
+
+    public static void restore(long vg) {
+        if (NativeNvg.active()) {
+            NativeNvg.restore();
+            return;
+        }
+        NanoVG.nvgRestore(vg);
+    }
+
     // --- Images / Textures --------------------------------------------------------
 
     public static int loadTexture(long vg, String resourcePath) {
+        if (NativeNvg.active()) {
+            return NativeNvg.loadTexture(resourcePath);
+        }
         try (var is = NvgUtil.class.getResourceAsStream(resourcePath)) {
             if (is == null) return 0;
             byte[] bytes = is.readAllBytes();
@@ -201,6 +278,10 @@ public final class NvgUtil {
 
     public static void drawImage(long vg, NVGPaint paint, int imgId, float x, float y, float w, float h, float alpha) {
         if (imgId <= 0 || w <= 0 || h <= 0) return;
+        if (NativeNvg.active()) {
+            NativeNvg.drawImage(imgId, x, y, w, h, alpha);
+            return;
+        }
         NanoVG.nvgImagePattern(vg, x, y, w, h, 0f, imgId, alpha, paint);
         NanoVG.nvgBeginPath(vg);
         NanoVG.nvgRect(vg, x, y, w, h);

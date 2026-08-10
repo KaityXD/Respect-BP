@@ -9,7 +9,6 @@ import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import org.lwjgl.nanovg.NVGColor;
 import org.lwjgl.nanovg.NVGPaint;
-import org.lwjgl.nanovg.NanoVG;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -161,10 +160,10 @@ public class CategoryPanel {
 
         // Module buttons rendering
         if (!collapsed) {
-            NanoVG.nvgSave(vg);
+            NvgUtil.save(vg);
             float maxVisibleH = screenH - y - headerH - 4f;
             if (maxVisibleH > 0) {
-                NanoVG.nvgIntersectScissor(vg, x, y + headerH, width, maxVisibleH);
+                NvgUtil.intersectScissor(vg, x, y + headerH, width, maxVisibleH);
             }
 
             int currentY = y + headerH + scrollOffset;
@@ -181,7 +180,7 @@ public class CategoryPanel {
                 currentY += buttonH;
             }
 
-            NanoVG.nvgRestore(vg);
+            NvgUtil.restore(vg);
         }
     }
 
