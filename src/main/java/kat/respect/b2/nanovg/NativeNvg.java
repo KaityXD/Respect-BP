@@ -33,10 +33,17 @@ public final class NativeNvg {
     private static float scale = 1f;
     private static float alpha = 1f;
 
-    // Number of scissor pushes we currently have on the extractor's scissor
-    // stack. The extractor's ScissorStack auto-intersects nested pushes and
-    // throws on pop when empty — so we only ever pop what we pushed.
-    private static int scissorPushes = 0;
+    // Scissor stack for NvgUtil.save()/intersectScissor()/restore().
+    // Depth is tiny (panel list + color picker) — fixed arrays, zero allocation.
+    private static final int MAX_SCISSORS = 8;
+    private static final int[] SCISSOR_X1 = new int[MAX_SCISSORS];
+    private static final int[] SCISSOR_Y1 = new int[MAX_SCISSORS];
+    private static final int[] SCISSOR_X2 = new int[MAX_SCISSORS];
+    private static final int[] SCISSOR_Y2 = new int[MAX_SCISSORS];
+    private static final boolean[] SCISSOR_ON = new boolean[MAX_SCISSORS];
+    private static int scissorDepth = 0;
+    private static int curX1, curY1, curX2, curY2;
+    private static boolean curScissor = false;
 
     private NativeNvg() {}
 
@@ -50,20 +57,12 @@ public final class NativeNvg {
         CTX.set(graphics);
         scale = frameScale;
         alpha = frameAlpha;
-        // Drain any pushes left over from a frame that threw mid-draw. Never
-        // pop the extractor's stack otherwise: it throws on an empty stack.
-        while (scissorPushes > 0) {
-            graphics.disableScissor();
-            scissorPushes--;
-        }
+        scissorDepth = 0;
+        curScissor = false;
+        graphics.disableScissor();
     }
 
     public static void endFrame() {
-        GuiGraphicsExtractor gg = CTX.get();
-        while (scissorPushes > 0 && gg != null) {
-            gg.disableScissor();
-            scissorPushes--;
-        }
         CTX.remove();
         scale = 1f;
         alpha = 1f;
@@ -216,26 +215,55 @@ public final class NativeNvg {
     }
 
     // --- Scissor (NvgUtil.save/intersectScissor/restore) ---------------------------
-    //
-    // The extractor's ScissorStack is the single source of truth: push() keeps
-    // nested rects and auto-intersects the new rect with the current top
-    // (degenerate/empty results become a zero-area rect, which clips
-    // everything). We just mirror push/pop with enableScissor/disableScissor
-    // and count pushes so we never pop an empty stack.
 
     public static void save() {
-        // Nothing to do — the extractor's stack remembers the previous state.
+        if (scissorDepth >= MAX_SCISSORS - 1) return;
+        SCISSOR_X1[scissorDepth] = curX1;
+        SCISSOR_Y1[scissorDepth] = curY1;
+        SCISSOR_X2[scissorDepth] = curX2;
+        SCISSOR_Y2[scissorDepth] = curY2;
+        SCISSOR_ON[scissorDepth] = curScissor;
+        scissorDepth++;
     }
 
     public static void intersectScissor(float x, float y, float w, float h) {
-        g().enableScissor(tx(x), ty(y), tx(x + w), ty(y + h));
-        scissorPushes++;
+        int x1 = tx(x), y1 = ty(y), x2 = tx(x + w), y2 = ty(y + h);
+        if (curScissor) {
+            x1 = Math.max(x1, curX1);
+            y1 = Math.max(y1, curY1);
+            x2 = Math.min(x2, curX2);
+            y2 = Math.min(y2, curY2);
+        }
+        curX1 = x1;
+        curY1 = y1;
+        curX2 = x2;
+        curY2 = y2;
+        curScissor = true;
+        GuiGraphicsExtractor gg = g();
+        if (x2 > x1 && y2 > y1) {
+            gg.enableScissor(x1, y1, x2, y2);
+        } else {
+            gg.disableScissor();
+        }
     }
 
     public static void restore() {
-        if (scissorPushes > 0) {
-            g().disableScissor();
-            scissorPushes--;
+        GuiGraphicsExtractor gg = g();
+        if (scissorDepth <= 0) {
+            curScissor = false;
+            gg.disableScissor();
+            return;
+        }
+        scissorDepth--;
+        curX1 = SCISSOR_X1[scissorDepth];
+        curY1 = SCISSOR_Y1[scissorDepth];
+        curX2 = SCISSOR_X2[scissorDepth];
+        curY2 = SCISSOR_Y2[scissorDepth];
+        curScissor = SCISSOR_ON[scissorDepth];
+        if (curScissor) {
+            gg.enableScissor(curX1, curY1, curX2, curY2);
+        } else {
+            gg.disableScissor();
         }
     }
 
