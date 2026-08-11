@@ -148,7 +148,10 @@ public class ShieldStun extends Module {
 
     private boolean isAutoMaceHandlingShields() {
         AutoMace autoMace = kat.respect.b2.module.ModuleManager.INSTANCE.getModule(AutoMace.class);
-        return autoMace != null && autoMace.isEnabled() && autoMace.getShieldMode() != AutoMace.ShieldMode.NONE;
+        if (autoMace == null || !autoMace.isEnabled() || autoMace.getShieldMode() == AutoMace.ShieldMode.NONE) return false;
+        // AutoMace only engages its shield logic while airborne and falling — on the
+        // ground it is idle, so ShieldStun still breaks shields there.
+        return mc.player != null && !mc.player.onGround() && mc.player.getDeltaMovement().y < -0.1;
     }
 
     /** True while MaceSwap's Stun Slam is enabled — ShieldStun defers to it (avoids double-handling the same click). */

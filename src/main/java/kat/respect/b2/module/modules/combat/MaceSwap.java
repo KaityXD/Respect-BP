@@ -25,7 +25,7 @@ public class MaceSwap extends Module {
     private final NumberSetting restoreDelay = new NumberSetting("Restore Delay", 0.0, 10.0, 0.0, 1.0);
     private final BooleanSetting prioritizeShield = new BooleanSetting("Prioritize Shield Disable", true);
     private final NumberSetting densityThreshold = new NumberSetting("Density Threshold", 0.0, 10.0, 1.5, 0.1);
-    private final BooleanSetting stunSlam = new BooleanSetting("Stun Slam", "Use ShieldStun (enable it) to break the shield, then follow up with a mace slam", false);
+    private final BooleanSetting stunSlam = new BooleanSetting("Stun Slam", "Axe shield-break (ShieldStun's logic) then a mace slam", false);
     private final RangeSetting stunSlamDelay = new RangeSetting("Stun Slam Delay", 1.0, 10.0, 2.0, 2.0, 1.0);
 
     private boolean isSwapping = false;
@@ -122,7 +122,10 @@ public class MaceSwap extends Module {
             mc.player.swing(InteractionHand.MAIN_HAND);
 
             swapBackSlot = currentSlot;
-            restoreTimer = restoreDelay.getValue().intValue();
+            // +1: never restore on the attack tick itself — the restore always lands
+            // a full tick after the hit (LungeAssist-style), so the attack packet goes
+            // out before the carried-item packet for the old slot.
+            restoreTimer = restoreDelay.getValue().intValue() + 1;
 
             isSwapping = false;
         }
@@ -188,8 +191,10 @@ public class MaceSwap extends Module {
      * and one attack, so the sequence stays packet-clean.
      */
     private boolean tryStunSlam(AttackEvent event, LivingEntity target) {
+        // The driven break is fully synchronous, so it works even when ShieldStun
+        // itself is disabled — its tick loop is only needed for its own sequences.
         ShieldStun shieldStun = ModuleManager.INSTANCE.getModule(ShieldStun.class);
-        if (shieldStun == null || !shieldStun.isEnabled()) return false;
+        if (shieldStun == null) return false;
 
         // Slam state goes up before the break so the break's own attack can't re-enter us
         slamInProgress = true;

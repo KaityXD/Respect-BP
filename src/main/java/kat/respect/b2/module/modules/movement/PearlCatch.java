@@ -544,12 +544,109 @@ public final class PearlCatch extends Module {
             InterceptPlan directPlan = buildInterceptPlan(predictedEyePos, inheritedVelocity, pearlTick, travelTicks);
             bestResult = pickBetter(bestResult, directPlan);
 
+            if (isBlatantAim()) {
+                // Exact continuous-time solve; it succeeds even where the integer
+                // speed check fails, so try it before falling back to the coarse plan.
+                InterceptPlan continuousPlan = solveContinuousIntercept(predictedEyePos, inheritedVelocity, pearlTick, travelTicks);
+                bestResult = pickBetter(bestResult, continuousPlan);
+                if (continuousPlan != null && continuousPlan.missDistance < REFINED_ACCEPT_DISTANCE) {
+                    return continuousPlan;
+                }
+            }
+
             if (directPlan != null && directPlan.missDistance < REFINED_ACCEPT_DISTANCE) {
                 return refineAim(predictedEyePos, inheritedVelocity, directPlan);
             }
         }
 
         return bestResult;
+    }
+
+    /**
+     * Blatant-only: continuous (sub-tick) intercept solve. Within a single tick the
+     * pearl moves in a straight line (linear per-tick segment) and the wind charge at
+     * constant velocity (no drag, no gravity), so the arrival fraction delta in [0,1)
+     * that makes the charge meet the pearl is the root of a quadratic. Aiming along
+     * the resulting direction removes the up-to-half-a-tick quantization error of the
+     * integer search and lands on the exact meeting point, including the player's
+     * inherited velocity at launch.
+     */
+    private InterceptPlan solveContinuousIntercept(Vec3 windStartPos, Vec3 inheritedVelocity, int pearlTick, int travelTicks) {
+        if (pearlTick + 1 >= predictedPearlPath.size()) return null;
+
+        Vec3 p0 = predictedPearlPath.get(pearlTick);
+        Vec3 p1 = predictedPearlPath.get(pearlTick + 1);
+        Vec3 pearlSegVel = p1.subtract(p0);
+        Vec3 relativeVel = pearlSegVel.subtract(inheritedVelocity);
+        // Displacement the wind charge must cover at launch speed, with the pearl's
+        // sub-tick motion folded in: a0 + delta * relativeVel.
+        Vec3 a0 = p0.subtract(windStartPos).subtract(inheritedVelocity.scale(travelTicks));
+
+        double speed = WIND_CHARGE_SPEED;
+        double a = relativeVel.lengthSqr() - speed * speed;
+        double b = 2.0 * (a0.dot(relativeVel) - speed * speed * travelTicks);
+        double c = a0.lengthSqr() - speed * speed * travelTicks * travelTicks;
+
+        double delta = solveSubTickQuadratic(a, b, c);
+        if (Double.isNaN(delta)) return null;
+
+        Vec3 required = a0.add(relativeVel.scale(delta));
+        double requiredLength = required.length();
+        if (requiredLength < 1.0E-6) return null;
+        Vec3 aim = required.scale(1.0 / requiredLength);
+
+        return validateSubTickAim(windStartPos, inheritedVelocity, aim, pearlTick, travelTicks, delta);
+    }
+
+    /** Root of a*d^2 + b*d + c = 0 inside [0, 1), or NaN when none exists. */
+    private double solveSubTickQuadratic(double a, double b, double c) {
+        if (Math.abs(a) < 1.0E-8) {
+            if (Math.abs(b) < 1.0E-8) return Double.NaN;
+            double d = -c / b;
+            return d >= 0.0 && d < 1.0 ? d : Double.NaN;
+        }
+
+        double discriminant = b * b - 4.0 * a * c;
+        if (discriminant < 0.0) return Double.NaN;
+        double sqrt = Math.sqrt(discriminant);
+        double root = (-b - sqrt) / (2.0 * a);
+        if (root >= 0.0 && root < 1.0) return root;
+        root = (-b + sqrt) / (2.0 * a);
+        return root >= 0.0 && root < 1.0 ? root : Double.NaN;
+    }
+
+    private InterceptPlan validateSubTickAim(Vec3 windStartPos, Vec3 inheritedVelocity, Vec3 aim, int pearlTick, int travelTicks, double delta) {
+        Vec3 windVelocity = aim.scale(WIND_CHARGE_SPEED).add(inheritedVelocity);
+        WindChargeSimulation simulation = new WindChargeSimulation(windStartPos, windVelocity, mc.player);
+
+        Vec3 windPos = windStartPos;
+        for (int i = 0; i < travelTicks && !simulation.hasHit(); i++) {
+            simulation.simulateTick();
+            windPos = simulation.getPosition();
+        }
+
+        Vec3 p0 = predictedPearlPath.get(pearlTick);
+        Vec3 p1 = predictedPearlPath.get(pearlTick + 1);
+        Vec3 pearlPos;
+        if (simulation.hasHit()) {
+            // The charge collided mid-flight (with the pearl itself on a catch) — its
+            // stop point is the meeting point; check it lies on the pearl's segment.
+            pearlPos = closestPointOnSegment(windPos, p0, p1);
+        } else {
+            windPos = windPos.add(windVelocity.scale(delta));
+            pearlPos = p0.add(p1.subtract(p0).scale(delta));
+        }
+
+        double missDistance = windPos.distanceTo(pearlPos);
+        if (missDistance > COARSE_ACCEPT_DISTANCE) return null;
+
+        return new InterceptPlan(windStartPos.add(aim.scale(100.0)), aim, missDistance, pearlTick, travelTicks);
+    }
+
+    private Vec3 closestPointOnSegment(Vec3 point, Vec3 start, Vec3 end) {
+        Vec3 segment = end.subtract(start);
+        double t = point.subtract(start).dot(segment) / segment.lengthSqr();
+        return start.add(segment.scale(Mth.clamp(t, 0.0, 1.0)));
     }
 
     private InterceptPlan refineAim(Vec3 windStartPos, Vec3 inheritedVelocity, InterceptPlan coarse) {
@@ -643,9 +740,19 @@ public final class PearlCatch extends Module {
         }
     }
 
+    /**
+     * Blatant snaps with no convergence, so the aim must be computed from where the
+     * wind charge actually spawns (the eye position one tick ahead, moving with the
+     * player's velocity) instead of the current eye position — the velocity-induced
+     * angular offset would otherwise drift the launched charge off the solved aim.
+     */
+    private Vec3 getAimOrigin() {
+        return isBlatantAim() ? getPredictedEyePos() : mc.player.getEyePosition();
+    }
+
     /** Applies the aim toward the given point (silent when Silent Aim is on). */
     private void aimAt(Vec3 aimPoint) {
-        float[] targetRot = RotationUtil.getRotationsTo(mc.player.getEyePosition(), aimPoint);
+        float[] targetRot = RotationUtil.getRotationsTo(getAimOrigin(), aimPoint);
         float speed = getDynamicAimSpeed(aimPoint, targetRot);
         if (silentAim.getValue()) {
             RotationHandler.setSilent(targetRot[0], targetRot[1], speed, RotationHandler.PRIORITY_HIGH);
@@ -706,8 +813,16 @@ public final class PearlCatch extends Module {
     private boolean hasReachedAimPoint(Vec3 aimPoint) {
         if (mc.player == null) return false;
 
-        float pt = mc.getDeltaTracker().getGameTimeDeltaPartialTick(false);
-        float[] targetRot = RotationUtil.getRotationsTo(mc.player.getEyePosition(pt), aimPoint);
+        Vec3 origin;
+        if (isBlatantAim()) {
+            // Same origin as the snap aim so the reached-check compares the same
+            // direction instead of a velocity-offset one.
+            origin = getPredictedEyePos();
+        } else {
+            float pt = mc.getDeltaTracker().getGameTimeDeltaPartialTick(false);
+            origin = mc.player.getEyePosition(pt);
+        }
+        float[] targetRot = RotationUtil.getRotationsTo(origin, aimPoint);
         float[] currentRot = getCurrentAimRotations();
 
         float yawDiff = Math.abs(Mth.wrapDegrees(targetRot[0] - currentRot[0]));
