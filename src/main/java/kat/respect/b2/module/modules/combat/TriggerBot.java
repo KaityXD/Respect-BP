@@ -182,7 +182,8 @@ public class TriggerBot extends Module {
      * (mouseDown false -> true) is special-cased — if Ignore Activation Click is on
      * and the cooldown isn't ready even at the earliest configured offset, or the
      * crosshair is on nothing, that click is cancelled so it can't attack.
-     * Every other press rolls the early-hit and miss-attack chances.
+     * Every other press fires the attack synchronously (direct mode) and rolls the
+     * early-hit and miss-attack chances.
      */
     private void handleInput(boolean pressed) {
         if (requireMouseDown.getValue() && pressed && !mouseDown) {
@@ -198,15 +199,23 @@ public class TriggerBot extends Module {
                 }
                 if (cancelActivationClick) {
                     cancelNextClick = true;
+                    return;
                 }
             }
-            return;
+            // Not swallowed: fall through so the activation click still attacks.
         }
         if (pressed) {
-            attackTimer.reset();
             int earlyHitPercent = earlyHitChance.getValue().intValue();
             earlyHitTicks = earlyHitPercent > 0 && Math.random() * 100 < earlyHitPercent
                     ? 2 + (int) (Math.random() * 2) : 0;
+
+            // Vape-style synchronous attack: fire on the press event itself instead of
+            // waiting for the next tick plus the 50ms attack timer — that wait was what
+            // made direct-attack mode feel dead. With Legit Click the synthesized press
+            // already attacks through vanilla startAttack, so only direct attacks fire here.
+            if (!legitClick.getValue()) {
+                attackOnPress();
+            }
 
             boolean hoveringValidTarget = false;
             if (mc.hitResult instanceof EntityHitResult ehr && ehr.getEntity() instanceof LivingEntity entity) {
@@ -216,6 +225,42 @@ public class TriggerBot extends Module {
             int missPercent = targetMissChance.getValue().intValue();
             missAttackPending = hoveringValidTarget && missPercent > 0 && Math.random() * 100 < missPercent;
         }
+    }
+
+    /**
+     * Direct-attack press path (Vape's model): the attack fires on the input event,
+     * same instant the button goes down — no tick alignment, no 50ms gate. The tick
+     * path stays as the hold/auto-fire fallback (Require Mouse Down off).
+     */
+    private void attackOnPress() {
+        if (mc.player == null) return;
+        if (!canAttack(false)) return;
+        if (blockCheck.getValue() && mc.gameMode != null && mc.gameMode.isDestroying()) return;
+        if (!(mc.hitResult instanceof EntityHitResult ehr && ehr.getEntity() instanceof LivingEntity target)) return;
+        if (!isValidTarget(target)) return;
+
+        if (selectFirstHit.getValue()) {
+            int entityId = target.getId();
+            if (selectTargetId != entityId || waitingForFirstHit) {
+                // New entity: (re)arm the select-first-hit gate; the tick path
+                // attacks once the target hits us first.
+                selectTargetId = entityId;
+                waitingForFirstHit = true;
+                graceActive = false;
+                selectTimer.reset();
+                return;
+            }
+        }
+
+        if (!hasMouseOverDelayElapsed(target)) return;
+
+        float cooldownOffset = (float) extraDelay.getRandomValue() - earlyHitTicks;
+        if (!isAttackReady(cooldownOffset)) return;
+
+        attack(target);
+        // Direct mode replaces the physical click — swallow it so the same press
+        // doesn't double-attack through vanilla startAttack on a dead cooldown.
+        cancelNextClick = true;
     }
 
     private boolean canAttack(boolean requireActivation) {

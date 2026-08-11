@@ -26,10 +26,13 @@ public class ClickGuiScreen extends Screen {
     private static final NVGPaint sharedPaint = NVGPaint.create();
 
     private final List<CategoryPanel> panels = new ArrayList<>();
+    private ConfigPanel configPanel;
     private String hoveredDescription = "";
 
     private int leftTexId = -1;
     private int rightTexId = -1;
+    private boolean leftTexWithBg = false;
+    private boolean rightTexWithBg = false;
 
     private int lastMouseX;
     private int lastMouseY;
@@ -82,6 +85,13 @@ public class ClickGuiScreen extends Screen {
         for (int i = 0; i < displayCategories.length; i++) {
             panels.add(new CategoryPanel(displayCategories[i], startX + (i * spacing), startY, panelWidth));
         }
+
+        configPanel = new ConfigPanel(startX + (displayCategories.length * spacing), startY, panelWidth);
+        configPanel.refresh();
+    }
+
+    public ConfigPanel getConfigPanel() {
+        return configPanel;
     }
 
     public int getHeaderColor() {
@@ -162,6 +172,9 @@ public class ClickGuiScreen extends Screen {
             for (int i = 0; i < panelCount; i++) {
                 panels.get(i).renderNanoVG(vg, col, paint, mX, mY, headerColor, fontColor, accentColor, descOut, w, h);
             }
+            if (configPanel != null) {
+                configPanel.renderNanoVG(vg, col, paint, mX, mY, headerColor, fontColor, accentColor, descOut, w, h);
+            }
             hoveredDescription = descOut[0];
 
             renderTooltipNvg(vg, col, paint, mX, mY, headerColor, fontColor, w, h);
@@ -176,18 +189,11 @@ public class ClickGuiScreen extends Screen {
         float alpha = ClickGUI.imageOpacity.getValue().floatValue() * openProgress;
         if (alpha <= 0.001f) return;
 
-        if (leftTexId == -1) {
-            leftTexId = NvgUtil.loadTexture(vg, "/assets/respect/textures/left.jpg");
-            if (leftTexId <= 0) {
-                leftTexId = NvgUtil.loadTexture(vg, "/assets/respect/textures/corner_left.jpeg");
-            }
-        }
-        if (rightTexId == -1) {
-            rightTexId = NvgUtil.loadTexture(vg, "/assets/respect/textures/right.jpg");
-            if (rightTexId <= 0) {
-                rightTexId = NvgUtil.loadTexture(vg, "/assets/respect/textures/corner_right.jpeg");
-            }
-        }
+        boolean withBg = ClickGUI.imageBackground.getValue();
+        leftTexId = loadSideTexture(vg, leftTexId, leftTexWithBg, withBg, true);
+        leftTexWithBg = withBg;
+        rightTexId = loadSideTexture(vg, rightTexId, rightTexWithBg, withBg, false);
+        rightTexWithBg = withBg;
 
         if (leftTexId > 0) {
             NanoVG.nvgImageSize(vg, leftTexId, imgWBuf, imgHBuf);
@@ -210,6 +216,28 @@ public class ClickGuiScreen extends Screen {
             float drawW = drawH * aspect;
             NvgUtil.drawImage(vg, paint, rightTexId, w - drawW, h - drawH, drawW, drawH, alpha);
         }
+    }
+
+    /**
+     * Loads the side image for the current Image Background toggle state.
+     * Bg on -> the JPGs (baked-in background); bg off -> the PNGs (transparent).
+     * Reloads when the toggle flips, deleting the previous texture.
+     */
+    private int loadSideTexture(long vg, int currentId, boolean currentWithBg, boolean withBg, boolean left) {
+        if (currentId != -1 && currentWithBg == withBg) {
+            return currentId;
+        }
+        if (currentId != -1) {
+            NanoVG.nvgDeleteImage(vg, currentId);
+        }
+        String path = left
+                ? (withBg ? "/assets/respect/textures/left.jpg" : "/assets/respect/textures/left.png")
+                : (withBg ? "/assets/respect/textures/right.jpg" : "/assets/respect/textures/right.png");
+        int id = NvgUtil.loadTexture(vg, path);
+        if (id <= 0) {
+            id = NvgUtil.loadTexture(vg, left ? "/assets/respect/textures/corner_left.jpeg" : "/assets/respect/textures/corner_right.jpeg");
+        }
+        return id;
     }
 
     private void renderBackgroundNvg(long vg, NVGColor col, NVGPaint paint, float w, float h) {
@@ -258,6 +286,10 @@ public class ClickGuiScreen extends Screen {
         isDraggingAny = true;
         lockedScale = ClickGUI.scale.getValue().floatValue();
 
+        if (configPanel != null && configPanel.mouseClicked(scaled, doubleClick)) {
+            return true;
+        }
+
         for (int i = panels.size() - 1; i >= 0; i--) {
             CategoryPanel panel = panels.get(i);
             if (panel.mouseClicked(scaled, doubleClick)) {
@@ -272,6 +304,9 @@ public class ClickGuiScreen extends Screen {
     @Override
     public boolean mouseReleased(MouseButtonEvent event) {
         isDraggingAny = false;
+        if (configPanel != null) {
+            configPanel.mouseReleased(scaledEvent(event));
+        }
         for (CategoryPanel panel : panels) {
             panel.mouseReleased(scaledEvent(event));
         }
@@ -281,6 +316,7 @@ public class ClickGuiScreen extends Screen {
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
         MouseButtonEvent scaled = scaledEvent(event);
+        if (configPanel != null && configPanel.mouseDragged(scaled, dragX / getScale(), dragY / getScale())) return true;
         for (CategoryPanel panel : panels) {
             if (panel.mouseDragged(scaled, dragX / getScale(), dragY / getScale())) return true;
         }
@@ -289,6 +325,7 @@ public class ClickGuiScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        if (configPanel != null && configPanel.mouseScrolled(sx(mouseX), sy(mouseY), scrollY, ClickGUI.scrollSpeed.getValue())) return true;
         for (CategoryPanel panel : panels) {
             if (panel.mouseScrolled(sx(mouseX), sy(mouseY), scrollY, ClickGUI.scrollSpeed.getValue())) return true;
         }
@@ -297,6 +334,7 @@ public class ClickGuiScreen extends Screen {
 
     @Override
     public boolean keyPressed(KeyEvent event) {
+        if (configPanel != null && configPanel.keyPressed(event)) return true;
         for (CategoryPanel panel : panels) {
             if (panel.keyPressed(event)) return true;
         }
@@ -309,6 +347,7 @@ public class ClickGuiScreen extends Screen {
 
     @Override
     public boolean charTyped(CharacterEvent event) {
+        if (configPanel != null && configPanel.charTyped(event)) return true;
         for (CategoryPanel panel : panels) {
             if (panel.charTyped(event)) return true;
         }

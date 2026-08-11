@@ -116,6 +116,15 @@ public class ConfigManager {
             }
             root.add("panels", panelsObj);
 
+            // 2b. Config panel (position only — it has no category)
+            if (screen != null && screen.getConfigPanel() != null) {
+                JsonObject configPanelObj = new JsonObject();
+                configPanelObj.addProperty("x", screen.getConfigPanel().getX());
+                configPanelObj.addProperty("y", screen.getConfigPanel().getY());
+                configPanelObj.addProperty("collapsed", screen.getConfigPanel().isCollapsed());
+                root.add("configPanel", configPanelObj);
+            }
+
             try (FileWriter writer = new FileWriter(file)) {
                 GSON.toJson(root, writer);
             }
@@ -136,6 +145,9 @@ public class ConfigManager {
             JsonObject root = JsonParser.parseReader(reader).getAsJsonObject();
 
             // 1. Modules
+            // Only modules present in the config get their state applied —
+            // modules added after the config was saved are left untouched,
+            // so adding a new module never deactivates it on config load.
             if (root.has("modules") && root.get("modules").isJsonObject()) {
                 JsonObject modulesObj = root.getAsJsonObject("modules");
                 for (Module module : ModuleManager.INSTANCE.getModules()) {
@@ -195,6 +207,17 @@ public class ConfigManager {
                             if (pObj.has("collapsed")) panel.setCollapsed(pObj.get("collapsed").getAsBoolean());
                         }
                     }
+                }
+            }
+
+            // 2b. Config panel position
+            if (root.has("configPanel") && root.get("configPanel").isJsonObject()) {
+                JsonObject cpObj = root.getAsJsonObject("configPanel");
+                ClickGuiScreen screen = ClickGuiScreen.getInstance();
+                if (screen != null && screen.getConfigPanel() != null) {
+                    if (cpObj.has("x")) screen.getConfigPanel().setX(cpObj.get("x").getAsInt());
+                    if (cpObj.has("y")) screen.getConfigPanel().setY(cpObj.get("y").getAsInt());
+                    if (cpObj.has("collapsed")) screen.getConfigPanel().setCollapsed(cpObj.get("collapsed").getAsBoolean());
                 }
             }
 

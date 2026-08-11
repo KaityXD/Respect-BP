@@ -35,7 +35,6 @@ public final class ModuleManager {
                 new LungeAssist(),
                 new AutoMace(),
                 new WTap(),
-                new JumpReset(),
                 new Reach(),
                 new HitFlick(),
                 new AutoPot(),
@@ -46,6 +45,7 @@ public final class ModuleManager {
                 new DiveBomb(),
                 new KeyPearlMacro(),
                 new PearlCatch(),
+                new JumpReset(),
 
                 // Misc
                 new Teams(),

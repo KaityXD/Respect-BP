@@ -20,6 +20,7 @@ public final class ClickGUI extends Module {
     public static final ModeSetting descriptions = new ModeSetting("Descriptions", "Shrink", "Shrink", "Full", "Off");
     public static final ModeSetting pauseGame = new ModeSetting("Pause Game", "Continue", "Continue", "Pause");
     public static final BooleanSetting renderImages = new BooleanSetting("Side Images", true);
+    public static final BooleanSetting imageBackground = new BooleanSetting("Image Background", "Show the side images with their baked-in background (JPG) or transparent (PNG)", false);
     public static final NumberSetting imageOpacity = new NumberSetting("Image Opacity", 0.0, 1.0, 0.85, 0.05);
     public static final ColorSetting clientColour = new ColorSetting("Header Colour", 0xFF14141E);
     public static final ColorSetting fontColour = new ColorSetting("Font Colour", 0xFFFFFFFF);
@@ -29,7 +30,7 @@ public final class ClickGUI extends Module {
 
     public ClickGUI() {
         super("ClickGUI", "Opens the customizable ClickGUI interface", Category.INTERFACE, GLFW.GLFW_KEY_RIGHT_SHIFT);
-        addSettings(theme, background, headerHeight, moduleHeight, showCounters, scrollSpeed, descriptions, pauseGame, renderImages, imageOpacity, clientColour, fontColour, accentColour, drawn, scale);
+        addSettings(theme, background, headerHeight, moduleHeight, showCounters, scrollSpeed, descriptions, pauseGame, renderImages, imageBackground, imageOpacity, clientColour, fontColour, accentColour, drawn, scale);
     }
 
     @Override

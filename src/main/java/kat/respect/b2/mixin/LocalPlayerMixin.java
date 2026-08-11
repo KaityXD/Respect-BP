@@ -4,7 +4,9 @@ import kat.respect.b2.event.EventBus;
 import kat.respect.b2.event.events.MotionEvent;
 import kat.respect.b2.event.events.PlayerTickEvent;
 import kat.respect.b2.util.RotationHandler;
+import kat.respect.b2.util.ServerRotationHandler;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.util.Mth;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -17,7 +19,10 @@ public class LocalPlayerMixin {
     private void onSendPositionPost(CallbackInfo ci) {
         LocalPlayer player = (LocalPlayer) (Object) this;
 
-        if (RotationHandler.isSilentActive()) {
+        if (ServerRotationHandler.isHasSilentRotation()) {
+            player.yHeadRot = ServerRotationHandler.getServerYaw();
+            player.yBodyRot = ServerRotationHandler.getServerYaw();
+        } else if (RotationHandler.isSilentActive()) {
             player.yHeadRot = RotationHandler.getRenderYaw();
             player.yBodyRot = RotationHandler.getRenderYaw();
         }
@@ -37,6 +42,9 @@ public class LocalPlayerMixin {
             require = 0
     )
     private float hookSilentRotationYaw(float original) {
+        if (ServerRotationHandler.isHasSilentRotation()) {
+            return ServerRotationHandler.getServerYaw();
+        }
         if (RotationHandler.isSilentActive()) {
             return RotationHandler.getSilentYaw();
         }
@@ -49,6 +57,9 @@ public class LocalPlayerMixin {
             require = 0
     )
     private float hookSilentRotationPitch(float original) {
+        if (ServerRotationHandler.isHasSilentRotation()) {
+            return ServerRotationHandler.getServerPitch();
+        }
         if (RotationHandler.isSilentActive()) {
             return RotationHandler.getSilentPitch();
         }
@@ -62,6 +73,12 @@ public class LocalPlayerMixin {
         RotationHandler.startTick();
         RotationHandler.setOriginal(player.getYRot(), player.getXRot());
 
+        // Echo-style server rotation sync: keeps the server yaw tracking the client
+        // every tick when no silent rotation is active (AimModulo360 anti-flag).
+        if (!ServerRotationHandler.isHasSilentRotation()) {
+            ServerRotationHandler.updateServerRotations(player.getYRot(), Mth.clamp(player.getXRot(), -90f, 90f));
+        }
+
         EventBus.INSTANCE.post(new PlayerTickEvent());
 
         MotionEvent event = new MotionEvent(
@@ -71,7 +88,11 @@ public class LocalPlayerMixin {
         );
         EventBus.INSTANCE.post(event);
 
-        if (event.getYaw() != player.getYRot() || event.getPitch() != player.getXRot()) {
+        // The skidded echo system feeds sendPosition directly via the hooks above —
+        // don't let the PRE override also arm b2's eased silent system, or the two
+        // would fight for the packet yaw.
+        if (!ServerRotationHandler.isHasSilentRotation()
+                && (event.getYaw() != player.getYRot() || event.getPitch() != player.getXRot())) {
             RotationHandler.setSilent(event.getYaw(), event.getPitch(), 10.0F);
         }
 

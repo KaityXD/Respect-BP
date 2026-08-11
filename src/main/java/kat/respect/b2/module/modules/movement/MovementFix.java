@@ -6,6 +6,7 @@ import kat.respect.b2.module.ModuleManager;
 import kat.respect.b2.module.setting.BooleanSetting;
 import kat.respect.b2.module.setting.EnumSetting;
 import kat.respect.b2.util.RotationHandler;
+import kat.respect.b2.util.ServerRotationHandler;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Input;
@@ -35,6 +36,9 @@ public class MovementFix extends Module {
     private static Input rawInput = Input.EMPTY;
     private static boolean inputRewritten = false;
 
+    /** Per-tick override (HitFlick's knockback-displace flick). Beats the module state. */
+    private static Mode forcedMode = null;
+
     private final EnumSetting<Mode> moveCorrection = new EnumSetting<>("Move Correction",
             "NONE: no correction. SILENT: keep walking where you look. STRICT: movement follows the spoofed rotation.",
             Mode.SILENT);
@@ -58,20 +62,47 @@ public class MovementFix extends Module {
 
     /** The global move correction mode. NONE while the module is toggled off. */
     public static Mode getMode() {
+        if (forcedMode != null) return forcedMode;
         MovementFix fix = get();
         return (fix == null || !fix.isEnabled()) ? Mode.NONE : fix.moveCorrection.getValue();
     }
 
-    /** True while a rotation is spoofed and the global mode asks for correction. */
+    /**
+     * Locks the correction mode for the flick tick (HitFlick). Beats the module toggle — a
+     * 180-degree flick with uncorrected motion is an instant simulation flag, so the force
+     * is unconditional. Always paired with {@link #clearForcedMode()}.
+     */
+    public static void forceMode(Mode mode) {
+        forcedMode = mode;
+    }
+
+    public static void clearForcedMode() {
+        forcedMode = null;
+    }
+
+    /** True while any silent-rotation system owns the packet yaw. */
+    private static boolean hasActiveSilent() {
+        return ServerRotationHandler.isHasSilentRotation() || RotationHandler.isSilentActive();
+    }
+
+    /** The yaw currently spoofed at packet level — the skidded echo system wins over b2's. */
+    private static float getActiveSilentYaw() {
+        if (ServerRotationHandler.isHasSilentRotation()) {
+            return ServerRotationHandler.getServerYaw();
+        }
+        return RotationHandler.getSilentYaw();
+    }
+
+    /** True while a rotation is spoofed and the active mode asks for correction. */
     public static boolean isCorrecting() {
-        return getMode() != Mode.NONE && RotationHandler.isSilentActive();
+        return getMode() != Mode.NONE && hasActiveSilent();
     }
 
     /** Spoofed yaw minus the yaw the player is really facing. */
     public static float getYawDelta() {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null) return 0.0f;
-        return RotationHandler.getAngleDifference(RotationHandler.getSilentYaw(), mc.player.getYRot());
+        if (mc.player == null || !hasActiveSilent()) return 0.0f;
+        return RotationHandler.getAngleDifference(getActiveSilentYaw(), mc.player.getYRot());
     }
 
     /**
@@ -79,7 +110,7 @@ public class MovementFix extends Module {
      * the motion the client produces is the motion the server can rebuild from the packets it got.
      */
     public static float getMovementYaw(float vanillaYaw) {
-        return isCorrecting() ? RotationHandler.getSilentYaw() : vanillaYaw;
+        return isCorrecting() ? getActiveSilentYaw() : vanillaYaw;
     }
 
     /**
@@ -91,7 +122,7 @@ public class MovementFix extends Module {
         rawInput = original;
         inputRewritten = false;
 
-        if (getMode() != Mode.SILENT || !RotationHandler.isSilentActive()) return original;
+        if (getMode() != Mode.SILENT || !hasActiveSilent()) return original;
         if (Minecraft.getInstance().player == null) return original;
 
         float rad = -getYawDelta() * DEG_TO_RAD;

@@ -27,8 +27,8 @@ public class ReachMixin {
             method = "raycastHitResult",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;entityInteractionRange()D")
     )
-    private double respectB2$extendReach(double original) {
-        return Math.max(original, Reach.getActiveReachDistance());
+    private double respectB2$extendReach(LocalPlayer player, float partialTick, Entity camera) {
+        return Math.max(Reach.getActiveReachDistance(), player.entityInteractionRange());
     }
 
     /** Vape's Vertical Check: a target more than 0.2 blocks above/below you is not hittable. */
