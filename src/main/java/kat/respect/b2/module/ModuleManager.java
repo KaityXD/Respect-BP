@@ -34,6 +34,10 @@ public final class ModuleManager {
                 new MaceSwap(),
                 new LungeAssist(),
                 new AutoMace(),
+                new WTap(),
+                new JumpReset(),
+                new Reach(),
+                new HitFlick(),
                 new AutoPot(),
                 new AutoPotRefill(),
 

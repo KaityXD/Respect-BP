@@ -72,11 +72,16 @@ public class AutoMace extends Module {
     private final BooleanSetting targetMobs = new BooleanSetting("Target Mobs", "Attack mobs", false);
     private final BooleanSetting autoSwitch = new BooleanSetting("Auto Switch", "Switch to Mace automatically", true);
     private final BooleanSetting stayOnMace = new BooleanSetting("Stay on Mace", "Keep mace equipped after attack", false);
+    private final BooleanSetting swapBackOnHit = new BooleanSetting("Swap Back on Hit", "Restore the previous slot right after the hit instead of waiting to land", true);
+    private final BooleanSetting retrySlam = new BooleanSetting("Retry Slam", "Re-attack the target shortly after a mace hit while still falling (mid-air slam combos)", true);
+    private final NumberSetting retryDelay = new NumberSetting("Retry Delay", "Delay (ms) after a mace hit before retrying", 250.0, 0.0, 1000.0, 25.0);
 
     private double fallStartY = -1;
     private boolean isFalling = false;
     private boolean maceHit = false;
     private int savedSlot = -1;
+    private long lastMaceHitTime = 0L;
+    private long swapBackAt = 0L;
 
     private int slamState = 0;
     private long slamTimer = 0L;
@@ -138,7 +143,7 @@ public class AutoMace extends Module {
         rocketPathfind.setVisibility(() -> autoRocket.getValue());
         rocketRecover.setVisibility(() -> autoRocket.getValue());
 
-        addSettings(mode, range, aimMode, targetPointMode, aimSpeed, checkFalling, minFallDistance, densityThreshold, autoRocket, rocketLoop, rocketTargetRange, rocketAttackRange, rocketSnapFov, rocketHeightAboveTarget, rocketFireworkDelay, rocketDropDelay, rocketAttackDelay, rocketReequipDelay, rocketGlideDelay, rocketAimOffset, rocketJuice, rocketPathfind, rocketRecover, shieldMode, fastStunSlam, stunSlamDelay, directPackets, reactionDelay, drainClicks, targetPlayers, targetMobs, autoSwitch, stayOnMace);
+        addSettings(mode, range, aimMode, targetPointMode, aimSpeed, checkFalling, minFallDistance, densityThreshold, autoRocket, rocketLoop, rocketTargetRange, rocketAttackRange, rocketSnapFov, rocketHeightAboveTarget, rocketFireworkDelay, rocketDropDelay, rocketAttackDelay, rocketReequipDelay, rocketGlideDelay, rocketAimOffset, rocketJuice, rocketPathfind, rocketRecover, shieldMode, fastStunSlam, stunSlamDelay, directPackets, reactionDelay, drainClicks, targetPlayers, targetMobs, autoSwitch, stayOnMace, swapBackOnHit, retrySlam, retryDelay);
     }
 
     @Override
@@ -148,6 +153,8 @@ public class AutoMace extends Module {
         savedSlot = -1;
         wasTargetingLastFrame = false;
         lastAttackTime = 0L;
+        lastMaceHitTime = 0L;
+        swapBackAt = 0L;
         mlEngine.reset();
     }
 
@@ -158,6 +165,8 @@ public class AutoMace extends Module {
         }
         resetDive(true);
         resetFall();
+        lastMaceHitTime = 0L;
+        swapBackAt = 0L;
         RotationHandler.clearSilent();
     }
 
@@ -174,6 +183,17 @@ public class AutoMace extends Module {
         }
 
         updateFall();
+
+        // Swap back right after the hit instead of on landing. Each hit re-arms the
+        // timer, so a retry combo keeps the mace out until the last hit lands, then
+        // the previous slot comes back ~1 tick later. The landing restore in
+        // updateFall stays as a fallback (module disabled mid-fall, etc).
+        if (swapBackAt != 0L && !stayOnMace.getValue() && savedSlot != -1
+                && System.currentTimeMillis() >= swapBackAt) {
+            PacketUtils.setSelectedSlot(savedSlot);
+            savedSlot = -1;
+            swapBackAt = 0L;
+        }
 
         if (autoRocket.getValue()) {
             handleDiveMace();
@@ -262,6 +282,20 @@ public class AutoMace extends Module {
                 targetTime = System.currentTimeMillis();
                 currentReactionDelay = (long) (reactionDelay.getMinValue() + Math.random() * (reactionDelay.getMaxValue() - reactionDelay.getMinValue()));
                 wasTargetingLastFrame = true;
+            }
+
+            // Retry gate: after a mid-air slam hit the target keeps falling with us and
+            // maceHit blocks re-attacking until landing. Once the retry delay has passed
+            // (and the attack cooldown is back), clear maceHit so handleMaceAttack chains
+            // another slam hit from the current fall. Same effect as detecting the fall
+            // distance reset, without needing to.
+            if (maceHit && retrySlam.getValue()
+                    && isFalling && mc.player.getDeltaMovement().y < -0.1
+                    && fallDist >= minFallDistance.getValue().floatValue()
+                    && mc.player.getAttackStrengthScale(0.0F) >= 0.9F
+                    && System.currentTimeMillis() - lastMaceHitTime >= retryDelay.getValue().longValue()) {
+                maceHit = false;
+                slamState = 0;
             }
 
             if (System.currentTimeMillis() - targetTime >= currentReactionDelay) {
@@ -353,9 +387,12 @@ public class AutoMace extends Module {
             if (isFalling) {
                 resetFall();
             }
+            // Landing fallback: the hit-triggered swap already fired on the hit tick
+            // (swapBackOnHit), this only catches stragglers (slot change raced, etc).
             if (!stayOnMace.getValue() && savedSlot != -1) {
                 PacketUtils.setSelectedSlot(savedSlot);
                 savedSlot = -1;
+                swapBackAt = 0L;
             }
             return;
         }
@@ -426,7 +463,7 @@ public class AutoMace extends Module {
                         switchToAppropriateMace(fallDist);
                         executeAttack(target);
                         slamState = 2;
-                        maceHit = true;
+                        registerMaceHit();
                     }
                     return;
                 } else if (slamState == 1) {
@@ -434,7 +471,7 @@ public class AutoMace extends Module {
                         switchToAppropriateMace(fallDist);
                         executeAttack(target);
                         slamState = 2;
-                        maceHit = true;
+                        registerMaceHit();
                     }
                     return;
                 } else if (slamState == 2) {
@@ -452,7 +489,7 @@ public class AutoMace extends Module {
                 mc.gameMode.attack(mc.player, target);
                 mc.player.swing(InteractionHand.MAIN_HAND);
             }
-            maceHit = true;
+            registerMaceHit();
             return;
         }
 
@@ -465,7 +502,21 @@ public class AutoMace extends Module {
 
         if (hasMace() && !maceHit) {
             executeAttack(target);
-            maceHit = true;
+            registerMaceHit();
+        }
+    }
+
+    /**
+     * Marks a mace hit as done and arms the swap-back timer. Every hit re-arms it,
+     * so the previous slot is restored ~50ms after the LAST hit of a retry combo —
+     * "swap back the second it hit", not when the ground does it for us.
+     */
+    private void registerMaceHit() {
+        maceHit = true;
+        long now = System.currentTimeMillis();
+        lastMaceHitTime = now;
+        if (!stayOnMace.getValue() && swapBackOnHit.getValue()) {
+            swapBackAt = now + 50L;
         }
     }
 
