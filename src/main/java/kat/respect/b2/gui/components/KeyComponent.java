@@ -47,6 +47,12 @@ public class KeyComponent extends SettingComponent {
         NvgUtil.drawText(vg, col, keyStr, x + width - 8f, y + 2.0f, 9.0f, NvgUtil.ALIGN_RIGHT_TOP);
     }
 
+    public static void cancelCurrentListening() {
+        if (activeListener != null) {
+            activeListener.endListening();
+        }
+    }
+
     private void beginListening() {
         if (activeListener != null && activeListener != this) {
             activeListener.listening = false;
@@ -67,9 +73,15 @@ public class KeyComponent extends SettingComponent {
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         if (listening) {
             int button = event.buttonInfo().button();
-            getSetting().setValue(button);
-            endListening();
-            return true;
+            if (button == 0) {
+                // Left Click cancels listening so UI clicks work normally and do not bind Left Click (0)
+                endListening();
+                return false;
+            } else {
+                getSetting().setValue(button);
+                endListening();
+                return true;
+            }
         } else if (isHovered((float) event.x(), (float) event.y()) && event.buttonInfo().button() == 0) {
             beginListening();
             return true;

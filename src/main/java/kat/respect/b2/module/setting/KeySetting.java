@@ -61,7 +61,7 @@ public class KeySetting extends Setting<Integer> {
     }
 
     public String getKeyName() {
-        return keyName(keyCode);
+        return keyName(getValue());
     }
 
     public static String keyName(int key) {

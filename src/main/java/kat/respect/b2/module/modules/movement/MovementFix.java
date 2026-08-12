@@ -47,6 +47,7 @@ public class MovementFix extends Module {
 
     public MovementFix() {
         super("MovementFix", "Corrects movement while rotations are spoofed.", Category.MISC);
+        sprintFix.setVisibility(() -> moveCorrection.getValue() == Mode.SILENT);
         addSettings(moveCorrection, sprintFix);
         instance = this;
         // On by default, otherwise every silent rotation desyncs movement out of the box.

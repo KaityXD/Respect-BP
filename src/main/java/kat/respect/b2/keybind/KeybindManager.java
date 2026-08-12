@@ -64,7 +64,7 @@ public final class KeybindManager {
         if (Minecraft.getInstance().screen != null) return;
 
         for (Module module : ModuleManager.INSTANCE.getModules()) {
-            if (module.getKey() == event.getKey() && event.getKey() != GLFW.GLFW_KEY_UNKNOWN) {
+            if (module.getKey() == event.getKey() && event.getKey() != GLFW.GLFW_KEY_UNKNOWN && event.getKey() != GLFW.GLFW_MOUSE_BUTTON_LEFT) {
                 if (module.isHoldMode()) {
                     if (event.isPress()) {
                         module.setEnabled(true);

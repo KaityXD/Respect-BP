@@ -114,12 +114,21 @@ public class ClickGuiScreen extends Screen {
         return Math.max(0.7f, Math.min(1.3f, rawScale));
     }
 
+    /**
+     * The scale input events are divided by. Must equal the scale used to render
+     * ({@link #renderNanoVG()}), or clicks land on different rows than the ones
+     * drawn while the open animation plays.
+     */
+    public float getTotalScale() {
+        return getScale() * (0.95f + 0.05f * openProgress);
+    }
+
     private int sx(double screenX) {
-        return (int) (screenX / getScale());
+        return (int) (screenX / getTotalScale());
     }
 
     private int sy(double screenY) {
-        return (int) (screenY / getScale());
+        return (int) (screenY / getTotalScale());
     }
 
     @Override
@@ -147,9 +156,7 @@ public class ClickGuiScreen extends Screen {
             NVGColor col = sharedCol;
             NVGPaint paint = sharedPaint;
 
-            float scale = getScale();
-            float animScale = 0.95f + 0.05f * openProgress;
-            float totalScale = scale * animScale;
+            float totalScale = getTotalScale();
 
             NanoVG.nvgSave(vg);
             NanoVG.nvgGlobalAlpha(vg, openProgress);
@@ -283,8 +290,9 @@ public class ClickGuiScreen extends Screen {
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         MouseButtonEvent scaled = scaledEvent(event);
 
+        float newLockedScale = Math.max(0.7f, Math.min(1.3f, ClickGUI.scale.getValue().floatValue()));
         isDraggingAny = true;
-        lockedScale = ClickGUI.scale.getValue().floatValue();
+        lockedScale = newLockedScale;
 
         if (configPanel != null && configPanel.mouseClicked(scaled, doubleClick)) {
             return true;
@@ -316,9 +324,9 @@ public class ClickGuiScreen extends Screen {
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
         MouseButtonEvent scaled = scaledEvent(event);
-        if (configPanel != null && configPanel.mouseDragged(scaled, dragX / getScale(), dragY / getScale())) return true;
+        if (configPanel != null && configPanel.mouseDragged(scaled, dragX / getTotalScale(), dragY / getTotalScale())) return true;
         for (CategoryPanel panel : panels) {
-            if (panel.mouseDragged(scaled, dragX / getScale(), dragY / getScale())) return true;
+            if (panel.mouseDragged(scaled, dragX / getTotalScale(), dragY / getTotalScale())) return true;
         }
         return super.mouseDragged(event, dragX, dragY);
     }
@@ -363,12 +371,13 @@ public class ClickGuiScreen extends Screen {
     public void onClose() {
         isDraggingAny = false;
         openProgress = 0f;
+        kat.respect.b2.gui.components.KeyComponent.cancelCurrentListening();
         kat.respect.b2.config.ConfigManager.getInstance().saveDefault();
         super.onClose();
         Minecraft.getInstance().setScreen(null);
     }
 
     private MouseButtonEvent scaledEvent(MouseButtonEvent event) {
-        return new MouseButtonEvent(event.x() / getScale(), event.y() / getScale(), event.buttonInfo());
+        return new MouseButtonEvent(event.x() / getTotalScale(), event.y() / getTotalScale(), event.buttonInfo());
     }
 }
