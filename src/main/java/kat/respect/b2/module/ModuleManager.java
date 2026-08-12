@@ -22,6 +22,7 @@ public final class ModuleManager {
 
                 // Combat
                 new KillAura(),
+                new AimAssist(),
                 new AntiBot(),
                 new TriggerBot(),
                 new Crystal(),
