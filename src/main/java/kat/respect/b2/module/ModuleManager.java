@@ -37,6 +37,7 @@ public final class ModuleManager {
                 new AutoMace(),
                 new WTap(),
                 new Reach(),
+                new Hitbox(),
                 new HitFlick(),
                 new AutoPot(),
                 new AutoPotRefill(),

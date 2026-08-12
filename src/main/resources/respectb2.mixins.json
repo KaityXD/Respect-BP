@@ -21,7 +21,8 @@
 		"MultiPlayerGameModeMixin",
 		"LevelRendererMixin",
 		"MinecraftMixin",
-		"IAbstractContainerScreenAccessor"
+		"IAbstractContainerScreenAccessor",
+		"HitboxMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1
