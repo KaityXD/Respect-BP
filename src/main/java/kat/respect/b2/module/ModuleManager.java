@@ -4,6 +4,7 @@ import kat.respect.b2.module.modules.client.*;
 import kat.respect.b2.module.modules.combat.*;
 import kat.respect.b2.module.modules.misc.*;
 import kat.respect.b2.module.modules.movement.*;
+import kat.respect.b2.module.modules.render.*;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -54,7 +55,10 @@ public final class ModuleManager {
                 new Friends(),
                 new AutoInventoryTotem(),
                 new HoverTotem(),
-                new TotemOffhand()
+                new TotemOffhand(),
+
+                // Render
+                new FreeLook()
         );
     }
 

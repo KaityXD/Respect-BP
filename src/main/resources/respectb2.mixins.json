@@ -8,6 +8,8 @@
 		"KeyboardMixin",
 		"KeyboardInputMixin",
 		"ClientInputMixin",
+		"FreeLookMixin",
+		"CameraMixin",
 		"EntityMixin",
 		"LivingEntityMixin",
 		"MouseMixin",
