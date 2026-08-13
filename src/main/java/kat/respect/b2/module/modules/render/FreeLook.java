@@ -182,6 +182,16 @@ public class FreeLook extends Module {
         }
     }
 
+    /**
+     * Lets other modules (e.g. Actual aim assist) pull the freelook camera while it is active,
+     * so the aim rotates the player cam instead of fighting a detached body.
+     */
+    public void steerCamera(float yaw, float pitch) {
+        if (!freeLooking || returning) return;
+        cameraYaw = yaw;
+        cameraPitch = Mth.clamp(pitch, -90.0f, 90.0f);
+    }
+
     // ---- lifecycle ----
 
     @Override

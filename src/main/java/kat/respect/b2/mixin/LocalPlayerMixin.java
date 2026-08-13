@@ -90,9 +90,12 @@ public class LocalPlayerMixin {
 
         // The skidded echo system feeds sendPosition directly via the hooks above —
         // don't let the PRE override also arm b2's eased silent system, or the two
-        // would fight for the packet yaw.
+        // would fight for the packet yaw. Only re-arm when the EVENT itself carries a
+        // rotation (HitFlick-style); modules that rotate the player directly (Actual
+        // aim assist, FreeLook Sync, anchors, dive bomb...) must not be re-wrapped
+        // with the pre-rotation or the server never sees their aim.
         if (!ServerRotationHandler.isHasSilentRotation()
-                && (event.getYaw() != player.getYRot() || event.getPitch() != player.getXRot())) {
+                && (event.getYaw() != RotationHandler.getOriginalYaw() || event.getPitch() != RotationHandler.getOriginalPitch())) {
             RotationHandler.setSilent(event.getYaw(), event.getPitch(), 10.0F);
         }
 

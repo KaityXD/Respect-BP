@@ -27,6 +27,7 @@ public class ModeSetting extends Setting<String> {
     public void setValue(String value) {
         int i = modes.indexOf(value);
         if (i >= 0) this.index = i;
+        notifyChange(getValue());
     }
 
     public List<String> getModes() {
@@ -39,10 +40,12 @@ public class ModeSetting extends Setting<String> {
 
     public void cycle() {
         index = (index + 1) % modes.size();
+        notifyChange(getValue());
     }
 
     public void cycleBack() {
         index = (index - 1 + modes.size()) % modes.size();
+        notifyChange(getValue());
     }
 
     public boolean isMode(String mode) {

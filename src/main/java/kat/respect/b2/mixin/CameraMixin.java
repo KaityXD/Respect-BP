@@ -3,6 +3,7 @@ package kat.respect.b2.mixin;
 import kat.respect.b2.module.modules.render.FreeLook;
 import net.minecraft.client.Camera;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -16,7 +17,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * real body yaw.
  */
 @Mixin(Camera.class)
-public abstract class CameraMixin extends Camera {
+public abstract class CameraMixin {
+
+    @Shadow
+    protected abstract void setRotation(float yRot, float xRot);
 
     // ordinal 0: minecart branch, ordinal 1: regular branch — same call, different instruction.
     @Inject(method = "alignWithEntity", at = @At(value = "INVOKE",
