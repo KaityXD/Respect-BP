@@ -6,6 +6,7 @@ import kat.respect.b2.mixin.IMinecraftAccessor;
 import kat.respect.b2.module.Category;
 import kat.respect.b2.module.Module;
 import kat.respect.b2.module.setting.BooleanSetting;
+import kat.respect.b2.module.setting.EnumSetting;
 import kat.respect.b2.module.setting.NumberSetting;
 import kat.respect.b2.module.setting.RangeSetting;
 import kat.respect.b2.util.InventoryUtil;
@@ -19,12 +20,14 @@ import net.minecraft.world.item.alchemy.Potions;
 
 public final class AutoPot extends Module {
 
+    public enum AimMode { OFF, SILENT, CAMERA }
+
     private final BooleanSetting angleCheck = new BooleanSetting("Angle Check", "Only pot when looking down enough", true);
     private final RangeSetting fov = new RangeSetting("FOV", 0.0, 90.0, 0.0, 20.0, 1.0);
     private final NumberSetting minHealth = new NumberSetting("Min Health", 16.0, 0.0, 20.0, 1.0);
     private final BooleanSetting throwPot = new BooleanSetting("Throw Potion", "Auto-throw the potion after swapping to it", false);
-    private final BooleanSetting autoAim = new BooleanSetting("Auto Aim", "Aim down for the throw", false);
-    private final BooleanSetting silentAim = new BooleanSetting("Silent Aim", "Aim with packet rotations only", true);
+    private final EnumSetting<AimMode> aimMode = new EnumSetting<>("Aim Mode", "OFF = no aim. SILENT = packet rotations only. CAMERA = moves the real view.", AimMode.SILENT);
+    private final NumberSetting rotationSpeed = new NumberSetting("Rotation Speed", "Degrees per second while aiming down (CAMERA mode)", 180.0, 30.0, 360.0, 5.0);
     private final RangeSetting throwDelay = new RangeSetting("Throw Delay", 0.0, 450.0, 150.0, 250.0, 5.0);
     private final BooleanSetting autoBuff = new BooleanSetting("Auto Buff", "Throw speed/strength splashes when the buff is missing", true);
     private final BooleanSetting swapBack = new BooleanSetting("Swap Back", "Return to the previous slot after using a potion", false);
@@ -38,11 +41,11 @@ public final class AutoPot extends Module {
 
     public AutoPot() {
         super("AutoPot", "Intelligent potion usage: heals with instant health splashes and auto-buffs speed/strength", Category.COMBAT);
-        autoAim.setVisibility(() -> throwPot.getValue());
-        silentAim.setVisibility(() -> throwPot.getValue() && autoAim.getValue());
+        aimMode.setVisibility(() -> throwPot.getValue());
+        rotationSpeed.setVisibility(() -> aimMode.getValue() == AimMode.CAMERA);
         throwDelay.setVisibility(() -> throwPot.getValue());
         swapBackDelay.setVisibility(() -> swapBack.getValue());
-        addSettings(angleCheck, fov, minHealth, throwPot, autoAim, silentAim, throwDelay, autoBuff, swapBack, swapBackDelay);
+        addSettings(angleCheck, fov, minHealth, throwPot, aimMode, rotationSpeed, throwDelay, autoBuff, swapBack, swapBackDelay);
     }
 
     @Override
@@ -124,7 +127,7 @@ public final class AutoPot extends Module {
         float targetPitch = (float) (90 - fov.getRandomValue());
 
         float effectivePitch;
-        if (autoAim.getValue() && silentAim.getValue()) {
+        if (aimMode.getValue() == AimMode.SILENT) {
             effectivePitch = RotationHandler.getSilentPitch();
         } else {
             effectivePitch = mc.player.getXRot();
@@ -160,14 +163,18 @@ public final class AutoPot extends Module {
     }
 
     private void handleAim() {
-        if (!autoAim.getValue() || !throwPot.getValue()) return;
+        if (aimMode.getValue() == AimMode.OFF || !throwPot.getValue()) return;
         if (!hasAnyHealthPotion() || !isLowHealth()) return;
 
         float targetPitch = Math.max((float) (90 - fov.getRandomValue()), 89.9f);
-        if (silentAim.getValue()) {
+        if (aimMode.getValue() == AimMode.SILENT) {
             RotationHandler.setSilent(mc.player.getYRot(), targetPitch, 450.0F, RotationHandler.PRIORITY_HIGHEST);
         } else {
-            mc.player.setXRot(targetPitch);
+            float step = Math.max(1.0f, rotationSpeed.getValue().floatValue() / 20.0f);
+            float current = mc.player.getXRot();
+            mc.player.setXRot(current < targetPitch
+                    ? Math.min(targetPitch, current + step)
+                    : Math.max(targetPitch, current - step));
         }
     }
 

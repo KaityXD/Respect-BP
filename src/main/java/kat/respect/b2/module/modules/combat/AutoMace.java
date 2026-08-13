@@ -83,6 +83,8 @@ public class AutoMace extends Module {
     private long lastMaceHitTime = 0L;
     private long swapBackAt = 0L;
 
+    private static boolean autoAttacking = false;
+
     private int slamState = 0;
     private long slamTimer = 0L;
 
@@ -179,6 +181,11 @@ public class AutoMace extends Module {
         SafeAnchor safeAnchor = kat.respect.b2.module.ModuleManager.INSTANCE.getModule(SafeAnchor.class);
         if ((autoAnchor != null && autoAnchor.isEnabled() && autoAnchor.isMacroActive())
                 || (safeAnchor != null && safeAnchor.isEnabled() && safeAnchor.isMacroActive())) {
+            return;
+        }
+
+        MaceSwap maceSwap = kat.respect.b2.module.ModuleManager.INSTANCE.getModule(MaceSwap.class);
+        if (maceSwap != null && maceSwap.isEnabled() && maceSwap.isStunSlamInProgress()) {
             return;
         }
 
@@ -434,12 +441,30 @@ public class AutoMace extends Module {
     }
 
     private void executeAttack(Entity target) {
-        if (directPackets.getValue()) {
-            mc.gameMode.attack(mc.player, target);
-            mc.player.swing(InteractionHand.MAIN_HAND);
-        } else {
-            performVanillaAttack(target);
+        autoAttacking = true;
+        try {
+            if (directPackets.getValue()) {
+                mc.gameMode.attack(mc.player, target);
+                mc.player.swing(InteractionHand.MAIN_HAND);
+            } else {
+                performVanillaAttack(target);
+            }
+        } finally {
+            autoAttacking = false;
         }
+    }
+
+    /** True while AutoMace's own attack is in flight — other modules must not react to it. */
+    public static boolean isAutoAttacking() {
+        return autoAttacking;
+    }
+
+    /** True while AutoMace is in the middle of a fall slam — mid-air ownership check for MaceSwap/ShieldStun. */
+    public boolean isFallSlamActive() {
+        if (mc.player == null) return false;
+        if (mc.player.onGround() || mc.player.getDeltaMovement().y >= -0.1) return false;
+        double fallDist = fallStartY == -1 ? 0 : Math.max(0, fallStartY - mc.player.getY());
+        return fallDist >= minFallDistance.getValue().floatValue();
     }
 
     private void handleMaceAttack(Entity target, double fallDist) {

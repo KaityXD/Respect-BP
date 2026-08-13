@@ -79,6 +79,13 @@ public class MaceSwap extends Module {
     @EventHandler
     public void onAttack(AttackEvent event) {
         if (!isEnabled() || mc.player == null || isSwapping || slamInProgress || slamRestoreSlot != -1) return;
+        if (AutoMace.isAutoAttacking()) return;
+
+        AutoMace autoMace = ModuleManager.INSTANCE.getModule(AutoMace.class);
+        if (autoMace != null && autoMace.isEnabled() && autoMace.isFallSlamActive()
+                && autoMace.getShieldMode() != AutoMace.ShieldMode.NONE) {
+            return;
+        }
 
         LivingEntity target = event.getTarget();
         int targetSlot = -1;
@@ -222,6 +229,10 @@ public class MaceSwap extends Module {
 
     public boolean isStunSlamEnabled() {
         return stunSlam.getValue();
+    }
+
+    public boolean isStunSlamInProgress() {
+        return slamInProgress || slamRestoreSlot != -1;
     }
 
     private boolean isTargetInReach(LivingEntity target) {

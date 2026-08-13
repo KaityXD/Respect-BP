@@ -218,6 +218,7 @@ public class ShieldStun extends Module {
     @EventHandler
     public void onAttack(AttackEvent event) {
         if (!isEnabled() || mc.player == null) return;
+        if (AutoMace.isAutoAttacking()) return;
         if (isMaceSwapHandlingShields()) return;
         if (isAutoMaceHandlingShields()) return;
         if (mode.getValue() != Mode.CLICK) return;
