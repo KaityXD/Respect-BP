@@ -65,12 +65,6 @@ public class RangeComponent extends SettingComponent {
         float fillX = trackX + trackW * minPct;
         float fillW = Math.max(1f, trackW * (maxPct - minPct));
 
-        if (draggingMin) {
-            updateMinValue(mouseX);
-        } else if (draggingMax) {
-            updateMaxValue(mouseX);
-        }
-
         // Base Track (Dark)
         NvgUtil.setColor(col, 0xFF2A2A2A);
         NvgUtil.fillRect(vg, col, trackX, trackY, trackW, TRACK_H);
@@ -155,11 +149,15 @@ public class RangeComponent extends SettingComponent {
 
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
+        RangeSetting rs = getSetting();
+        double totalRange = Math.max(1.0, rs.getMax() - rs.getMin());
+        double trackW = Math.max(1.0, width - PAD * 2);
+        double delta = dragX / trackW * totalRange;
         if (draggingMin) {
-            updateMinValue((float) event.x());
+            rs.setMinValue(rs.getMinValue() + delta);
             return true;
         } else if (draggingMax) {
-            updateMaxValue((float) event.x());
+            rs.setMaxValue(rs.getMaxValue() + delta);
             return true;
         }
         return false;

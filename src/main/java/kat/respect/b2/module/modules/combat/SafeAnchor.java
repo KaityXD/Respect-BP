@@ -48,7 +48,7 @@ public class SafeAnchor extends Module {
     private final BooleanSetting checkLoot = new BooleanSetting("Check Loot", "Abort explosion if armor/sword/totem loot is on anchor", true);
 
     private enum Step {
-        IDLE, FIND_TARGET, PLACE_ANCHOR, CHARGE_ANCHOR, PLACE_SHIELD, EXPLODE, DONE
+        IDLE, FIND_TARGET, PLACE_ANCHOR, CHARGE_ANCHOR, PLACE_SHIELD, EXPLODE, WAIT_BOOM, DONE
     }
 
     private Step currentStep = Step.IDLE;
@@ -57,6 +57,7 @@ public class SafeAnchor extends Module {
     private boolean isActive = false;
     private boolean triggerWasDown = false;
     private int placeConfirmCounter = 0;
+    private int boomWaitCounter = 0;
 
     // --- Ported from Kat's client: AdaptiveRotationEngine ---
     private final AdaptiveRotationEngine rotationEngine = new AdaptiveRotationEngine();
@@ -157,24 +158,22 @@ public class SafeAnchor extends Module {
         applyRotation();
 
         // --- Step execution ---
+        // Bookkeeping steps (FIND_TARGET / WAIT_BOOM) run instantly.
+        // Only block interactions pay the switch delay so the server never
+        // sees two block actions on the same tick.
         boolean isBlatant = blatant.getValue() && mode.getValue() == Mode.SILENT;
         int maxStepsPerTick = isBlatant ? 10 : 1;
         int stepsExecuted = 0;
 
         while (isActive && stepsExecuted < maxStepsPerTick) {
-            int requiredDelay = isBlatant ? 0 : switchDelay.getValue().intValue();
-            if (delayCounter < requiredDelay) {
-                delayCounter++;
-                break;
-            }
-
             Step prevStep = currentStep;
             switch (currentStep) {
                 case FIND_TARGET -> executeFindTarget();
-                case PLACE_ANCHOR -> executePlaceAnchor();
-                case CHARGE_ANCHOR -> executeChargeAnchor();
-                case PLACE_SHIELD -> executePlaceShield();
-                case EXPLODE -> executeExplode();
+                case PLACE_ANCHOR -> { if (!waitDelay()) break; executePlaceAnchor(); }
+                case CHARGE_ANCHOR -> { if (!waitDelay()) break; executeChargeAnchor(); }
+                case PLACE_SHIELD -> { if (!waitDelay()) break; executePlaceShield(); }
+                case EXPLODE -> { if (!waitDelay()) break; executeExplode(); }
+                case WAIT_BOOM -> executeWaitBoom();
                 case DONE -> fullReset();
                 default -> {}
             }
@@ -186,11 +185,21 @@ public class SafeAnchor extends Module {
         }
     }
 
+    /** Delay gate for block interactions. Returns true when the step may execute. */
+    private boolean waitDelay() {
+        int required = (blatant.getValue() && mode.getValue() == Mode.SILENT)
+                ? 0 : switchDelay.getValue().intValue();
+        if (delayCounter < required) {
+            delayCounter++;
+            return false;
+        }
+        return true;
+    }
+
     private void startMacro() {
         isActive = true;
         currentStep = Step.FIND_TARGET;
-        // Skip the initial switch-delay wait so the first step runs on the press tick.
-        delayCounter = switchDelay.getValue().intValue();
+        delayCounter = 0;
         placeConfirmCounter = 0;
         rotationEngine.reset();
     }
@@ -503,8 +512,27 @@ public class SafeAnchor extends Module {
 
         performBlockInteraction(hit, net.minecraft.world.InteractionHand.MAIN_HAND);
 
-        finishCooldown = switchDelay.getValue().intValue() + 2;
-        advanceTo(Step.DONE);
+        advanceTo(Step.WAIT_BOOM);
+    }
+
+    private void executeWaitBoom() {
+        if (targetAnchorPos == null) { fullReset(); return; }
+
+        // The explosion is confirmed when the client no longer sees the anchor.
+        // Then go straight to finding/placing the next one — no blind cooldown.
+        if (!mc.level.getBlockState(targetAnchorPos).is(Blocks.RESPAWN_ANCHOR)) {
+            if (repeat.getValue() && triggerKey.isPressed()) {
+                advanceTo(Step.FIND_TARGET);
+            } else {
+                fullReset();
+            }
+            return;
+        }
+
+        // Server hasn't confirmed the boom yet — wait a moment, then give up.
+        if (++boomWaitCounter > 15) {
+            fullReset();
+        }
     }
 
     private net.minecraft.world.InteractionHand getHandWithItem(Item item) {
@@ -522,6 +550,7 @@ public class SafeAnchor extends Module {
         currentStep = next;
         delayCounter = 0;
         placeConfirmCounter = 0;
+        boomWaitCounter = 0;
     }
 
     private void fullReset() {

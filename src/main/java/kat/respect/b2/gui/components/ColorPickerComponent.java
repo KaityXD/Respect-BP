@@ -73,18 +73,6 @@ public class ColorPickerComponent extends SettingComponent {
         float sbH = 50f;
         float sx = x + BOX_MARGIN;
 
-        if (draggingPicker) {
-            sat = Math.max(0f, Math.min(1f, (mouseX - sx) / boxW));
-            bright = Math.max(0f, Math.min(1f, 1f - (mouseY - sbY) / sbH));
-            updateColor(cs, hue, sat, bright, a);
-        } else if (draggingHue) {
-            hue = Math.max(0f, Math.min(1f, (mouseX - sx) / boxW));
-            updateColor(cs, hue, sat, bright, a);
-        } else if (draggingAlpha) {
-            a = Math.max(0, Math.min(255, (int) Math.round(((mouseX - sx) / boxW) * 255.0)));
-            updateColor(cs, hue, sat, bright, a);
-        }
-
         int solidRGB = Color.HSBtoRGB(hue, 1f, 1f) & 0xFFFFFF;
         int pickRGB = Color.HSBtoRGB(hue, sat, bright) & 0xFFFFFF;
 
@@ -228,6 +216,32 @@ public class ColorPickerComponent extends SettingComponent {
 
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
-        return draggingPicker || draggingHue || draggingAlpha;
+        if (!(draggingPicker || draggingHue || draggingAlpha)) return false;
+
+        ColorSetting cs = getSetting();
+        int argb = cs.getValue();
+        int a = (argb >> 24) & 0xFF;
+        int r = (argb >> 16) & 0xFF;
+        int g = (argb >> 8) & 0xFF;
+        int b = argb & 0xFF;
+        float[] hsb = Color.RGBtoHSB(r, g, b, null);
+        float hue = hsb[0];
+        float sat = hsb[1];
+        float bright = hsb[2];
+
+        float boxW = Math.max(1f, width - BOX_MARGIN * 2);
+        float sbY = y + 18f;
+        float sbH = 50f;
+
+        if (draggingPicker) {
+            sat = Math.max(0f, Math.min(1f, sat + (float) (dragX / boxW)));
+            bright = Math.max(0f, Math.min(1f, bright - (float) (dragY / sbH)));
+        } else if (draggingHue) {
+            hue = Math.max(0f, Math.min(1f, hue + (float) (dragX / boxW)));
+        } else {
+            a = Math.max(0, Math.min(255, a + (int) Math.round(dragX / boxW * 255.0)));
+        }
+        updateColor(cs, hue, sat, bright, a);
+        return true;
     }
 }
