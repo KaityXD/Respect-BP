@@ -42,6 +42,7 @@ public final class ModuleManager {
                 new HitFlick(),
                 new AutoPot(),
                 new AutoPotRefill(),
+                new AutoCart(),
 
                 // Movement
                 new MovementFix(),
