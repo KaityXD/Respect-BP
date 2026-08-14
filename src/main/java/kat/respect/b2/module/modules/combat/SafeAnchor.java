@@ -39,6 +39,7 @@ public class SafeAnchor extends Module {
     private final KeySetting triggerKey = new KeySetting("Trigger Key", "Keybind that activates safe anchor macro", GLFW.GLFW_KEY_G);
     private final EnumSetting<Mode> mode = new EnumSetting<>("Mode", "Rotation targeting mode", Mode.SILENT);
     private final BooleanSetting blatant = new BooleanSetting("Blatant", "Execute everything in 1 tick (SILENT mode only)", false);
+    private final BooleanSetting repeat = new BooleanSetting("Repeat", "Restart the macro while the trigger key is held", true);
     private final NumberSetting switchDelay = new NumberSetting("Switch Delay", "Ticks delay between sequence steps (Non-blatant)", 2.0, 0.0, 20.0, 1.0);
     private final NumberSetting totemSlot = new NumberSetting("Totem Slot", "Hotbar slot for totem/holding item", 9.0, 1.0, 9.0, 1.0);
     private final NumberSetting range = new NumberSetting("Range", "Targeting range in blocks", 4.5, 3.0, 6.0, 0.1);
@@ -47,7 +48,7 @@ public class SafeAnchor extends Module {
     private final BooleanSetting checkLoot = new BooleanSetting("Check Loot", "Abort explosion if armor/sword/totem loot is on anchor", true);
 
     private enum Step {
-        IDLE, FIND_TARGET, PLACE_ANCHOR, CHARGE_ANCHOR, PLACE_SHIELD, SWAP_TOTEM, EXPLODE, DONE
+        IDLE, FIND_TARGET, PLACE_ANCHOR, CHARGE_ANCHOR, PLACE_SHIELD, EXPLODE, DONE
     }
 
     private Step currentStep = Step.IDLE;
@@ -71,7 +72,7 @@ public class SafeAnchor extends Module {
         super("SafeAnchor", "GrimAC-bypassing safe anchor macro with Vape-ported rotation engine", Category.COMBAT);
         blatant.setVisibility(() -> mode.getValue() == Mode.SILENT);
         rotationSpeed.setVisibility(() -> mode.getValue() == Mode.CAMERA);
-        addSettings(triggerKey, mode, blatant, switchDelay, totemSlot, range, rotationSpeed, protectSelf, checkLoot);
+        addSettings(triggerKey, mode, blatant, repeat, switchDelay, totemSlot, range, rotationSpeed, protectSelf, checkLoot);
     }
 
     @Override
@@ -119,15 +120,18 @@ public class SafeAnchor extends Module {
             return;
         }
 
-        // --- Trigger activation (edge-triggered: one press = one macro run) ---
+        // --- Trigger activation (edge-triggered) + hold-to-repeat ---
         boolean triggerDown = triggerKey.isPressed();
         if (!isActive && triggerDown && !triggerWasDown) {
-            isActive = true;
-            currentStep = Step.FIND_TARGET;
-            delayCounter = 0;
-            rotationEngine.reset();
+            startMacro();
         }
         triggerWasDown = triggerDown;
+
+        // Repeat: while the key is held, restart after each finished/aborted run.
+        if (!isActive && repeat.getValue() && triggerDown && finishCooldown <= 0) {
+            startMacro();
+            finishCooldown = Math.max(finishCooldown, switchDelay.getValue().intValue() + 2);
+        }
 
         if (!isActive) return;
 
@@ -170,7 +174,6 @@ public class SafeAnchor extends Module {
                 case PLACE_ANCHOR -> executePlaceAnchor();
                 case CHARGE_ANCHOR -> executeChargeAnchor();
                 case PLACE_SHIELD -> executePlaceShield();
-                case SWAP_TOTEM -> executeSwapTotem();
                 case EXPLODE -> executeExplode();
                 case DONE -> fullReset();
                 default -> {}
@@ -181,6 +184,15 @@ public class SafeAnchor extends Module {
                 break;
             }
         }
+    }
+
+    private void startMacro() {
+        isActive = true;
+        currentStep = Step.FIND_TARGET;
+        // Skip the initial switch-delay wait so the first step runs on the press tick.
+        delayCounter = switchDelay.getValue().intValue();
+        placeConfirmCounter = 0;
+        rotationEngine.reset();
     }
 
     // ===================================================================
@@ -218,7 +230,7 @@ public class SafeAnchor extends Module {
                     }
                 }
             }
-            case CHARGE_ANCHOR, SWAP_TOTEM, EXPLODE -> {
+            case CHARGE_ANCHOR, EXPLODE -> {
                 if (targetAnchorPos != null) {
                     BlockHitResult bestHit = getBestBlockHitResult(targetAnchorPos);
                     if (bestHit != null) aimTarget = bestHit.getLocation();
@@ -423,44 +435,35 @@ public class SafeAnchor extends Module {
         computeProtectionPos();
 
         if (!protectSelf.getValue() || protectionBlockPos == null || !isReplaceable(protectionBlockPos)) {
-            advanceTo(Step.SWAP_TOTEM);
+            advanceTo(Step.EXPLODE);
             return;
         }
 
         BlockHitResult hit = findPlacementSide(protectionBlockPos);
         if (hit == null) {
-            advanceTo(Step.SWAP_TOTEM);
+            advanceTo(Step.EXPLODE);
             return;
         }
 
         if (mc.player.getEyePosition().distanceTo(hit.getLocation()) > range.getValue()) {
-            advanceTo(Step.SWAP_TOTEM);
+            advanceTo(Step.EXPLODE);
             return;
         }
 
         if (!checkAimReady()) return;
 
         if (!hasItem(Items.GLOWSTONE)) {
-            advanceTo(Step.SWAP_TOTEM);
+            advanceTo(Step.EXPLODE);
             return;
         }
 
         net.minecraft.world.InteractionHand hand = getHandWithItem(Items.GLOWSTONE);
         if (hand == net.minecraft.world.InteractionHand.MAIN_HAND && !swapTo(Items.GLOWSTONE)) {
-            advanceTo(Step.SWAP_TOTEM);
+            advanceTo(Step.EXPLODE);
             return;
         }
 
         performBlockInteraction(hit, hand);
-        advanceTo(Step.SWAP_TOTEM);
-    }
-
-    private void executeSwapTotem() {
-        if (mc.player != null) {
-            int safeSlot = findSafeSlotForExplode();
-            PacketUtils.setSelectedSlot(safeSlot);
-        }
-        applyRotation();
         advanceTo(Step.EXPLODE);
     }
 
@@ -485,7 +488,6 @@ public class SafeAnchor extends Module {
             if (mainHand.is(Items.GLOWSTONE) || mainHand.is(Items.RESPAWN_ANCHOR)) {
                 int safeSlot = findSafeSlotForExplode();
                 PacketUtils.setSelectedSlot(safeSlot);
-                return;
             }
         }
 
