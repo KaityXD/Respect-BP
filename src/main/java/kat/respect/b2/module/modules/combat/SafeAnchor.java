@@ -54,6 +54,8 @@ public class SafeAnchor extends Module {
     private int delayCounter = 0;
     private int finishCooldown = 0;
     private boolean isActive = false;
+    private boolean triggerWasDown = false;
+    private int placeConfirmCounter = 0;
 
     // --- Ported from Kat's client: AdaptiveRotationEngine ---
     private final AdaptiveRotationEngine rotationEngine = new AdaptiveRotationEngine();
@@ -117,13 +119,15 @@ public class SafeAnchor extends Module {
             return;
         }
 
-        // --- Trigger activation ---
-        if (!isActive && triggerKey.isPressed()) {
+        // --- Trigger activation (edge-triggered: one press = one macro run) ---
+        boolean triggerDown = triggerKey.isPressed();
+        if (!isActive && triggerDown && !triggerWasDown) {
             isActive = true;
             currentStep = Step.FIND_TARGET;
             delayCounter = 0;
             rotationEngine.reset();
         }
+        triggerWasDown = triggerDown;
 
         if (!isActive) return;
 
@@ -382,6 +386,17 @@ public class SafeAnchor extends Module {
             return;
         }
 
+        // Wait for the server to confirm the anchor before charging.
+        // On servers that validate/reject placements, charging a ghost
+        // anchor would put stray glowstone behind it instead.
+        if (!mc.level.getBlockState(targetAnchorPos).is(Blocks.RESPAWN_ANCHOR)) {
+            if (++placeConfirmCounter > 20) {
+                fullReset();
+            }
+            return;
+        }
+        placeConfirmCounter = 0;
+
         if (!hasItem(Items.GLOWSTONE)) { fullReset(); return; }
 
         BlockHitResult hit = getBestBlockHitResult(targetAnchorPos);
@@ -486,10 +501,6 @@ public class SafeAnchor extends Module {
 
         performBlockInteraction(hit, net.minecraft.world.InteractionHand.MAIN_HAND);
 
-        if (mc.level != null) {
-            mc.level.setBlock(targetAnchorPos, mc.level.getFluidState(targetAnchorPos).createLegacyBlock(), 0);
-        }
-
         finishCooldown = switchDelay.getValue().intValue() + 2;
         advanceTo(Step.DONE);
     }
@@ -508,6 +519,7 @@ public class SafeAnchor extends Module {
     private void advanceTo(Step next) {
         currentStep = next;
         delayCounter = 0;
+        placeConfirmCounter = 0;
     }
 
     private void fullReset() {
@@ -516,6 +528,7 @@ public class SafeAnchor extends Module {
         delayCounter = 0;
         targetAnchorPos = null;
         protectionBlockPos = null;
+        placeConfirmCounter = 0;
         rotationEngine.reset();
         RotationHandler.clearSilent();
     }

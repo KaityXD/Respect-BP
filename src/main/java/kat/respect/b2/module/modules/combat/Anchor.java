@@ -41,12 +41,14 @@ public class Anchor extends Module {
     private final NumberSetting switchBackDelay = new NumberSetting("Switch Back Delay", 0.0, 20.0, 5.0, 1.0);
     private final BooleanSetting pauseOnKill = new BooleanSetting("Pause On Kill", true);
     private final NumberSetting pauseTime = new NumberSetting("Pause Time", 0.5, 10.0, 2.0, 0.5);
+    private final BooleanSetting fastMode = new BooleanSetting("Fast Mode", "Switch slot and act in the same tick for faster spam", false);
 
     private int switchCounter;
     private int glowstoneCounter;
     private int explodeCounter;
     private int switchBackCounter;
     private int pauseCounter;
+    private int chargeTimeout;
     private int currentDoubleAnchorCount;
     private boolean chargedGlowstone;
     private boolean exploded;
@@ -57,7 +59,7 @@ public class Anchor extends Module {
 
     public Anchor() {
         super("Anchor", "Charges and explodes respawn anchors (Double Anchor Macro)", Category.COMBAT);
-        addSettings(activateKey, placeKey, switchDelay, glowstoneDelay, explodeDelay, totemSlot, doubleAnchor, doubleAnchorCondition, doubleAnchorKey, doubleAnchorCount, switchBack, switchBackDelay, pauseOnKill, pauseTime);
+        addSettings(activateKey, placeKey, switchDelay, glowstoneDelay, explodeDelay, totemSlot, fastMode, doubleAnchor, doubleAnchorCondition, doubleAnchorKey, doubleAnchorCount, switchBack, switchBackDelay, pauseOnKill, pauseTime);
     }
 
     @Override
@@ -76,6 +78,7 @@ public class Anchor extends Module {
         explodeCounter = 0;
         switchBackCounter = 0;
         pauseCounter = 0;
+        chargeTimeout = 0;
         currentDoubleAnchorCount = 0;
         chargedGlowstone = false;
         exploded = false;
@@ -175,7 +178,7 @@ public class Anchor extends Module {
                         }
                         switchCounter = 0;
                         swapTo(Items.RESPAWN_ANCHOR);
-                        return;
+                        if (!fastMode.getValue()) return;
                     }
                     BlockPos expectedPos = mc.level.getBlockState(hitPos).canBeReplaced() ? hitPos : hitPos.relative(hit.getDirection());
                     ((kat.respect.b2.mixin.IMinecraftAccessor) mc).invokeStartUseItem();
@@ -215,6 +218,9 @@ public class Anchor extends Module {
         if (charges == 0) {
             exploded = false;
             if (!chargedGlowstone) {
+                if (!(mc.hitResult instanceof BlockHitResult chargeHit) || !chargeHit.getBlockPos().equals(targetPos)) {
+                    return;
+                }
                 if (!mc.player.getMainHandItem().is(Items.GLOWSTONE)) {
                     if (switchCounter < switchDelay.getValue().intValue()) {
                         switchCounter++;
@@ -222,7 +228,7 @@ public class Anchor extends Module {
                     }
                     switchCounter = 0;
                     swapTo(Items.GLOWSTONE);
-                    return;
+                    if (!fastMode.getValue()) return;
                 }
                 if (glowstoneCounter < glowstoneDelay.getValue().intValue()) {
                     glowstoneCounter++;
@@ -231,9 +237,17 @@ public class Anchor extends Module {
                 glowstoneCounter = 0;
                 ((kat.respect.b2.mixin.IMinecraftAccessor) mc).invokeStartUseItem();
                 chargedGlowstone = true;
+                chargeTimeout = 0;
+            } else if (++chargeTimeout > 10) {
+                chargedGlowstone = false;
+                chargeTimeout = 0;
             }
         } else if (charges > 0 && !exploded) {
             chargedGlowstone = false;
+            chargeTimeout = 0;
+            if (!(mc.hitResult instanceof BlockHitResult explodeHit) || !explodeHit.getBlockPos().equals(targetPos)) {
+                return;
+            }
             if (shouldDoubleAnchor()) {
                 int targetMax = doubleAnchorCount.getValue().intValue();
                 int nextCount = currentDoubleAnchorCount + 1;
@@ -246,7 +260,7 @@ public class Anchor extends Module {
                         }
                         switchCounter = 0;
                         swapTo(Items.RESPAWN_ANCHOR);
-                        return;
+                        if (!fastMode.getValue()) return;
                     }
                     if (explodeCounter < explodeDelay.getValue().intValue()) {
                         explodeCounter++;
@@ -266,7 +280,7 @@ public class Anchor extends Module {
                         }
                         switchCounter = 0;
                         PacketUtils.setSelectedSlot(slot);
-                        return;
+                        if (!fastMode.getValue()) return;
                     }
                     if (explodeCounter < explodeDelay.getValue().intValue()) {
                         explodeCounter++;
@@ -290,7 +304,7 @@ public class Anchor extends Module {
                     }
                     switchCounter = 0;
                     PacketUtils.setSelectedSlot(slot);
-                    return;
+                    if (!fastMode.getValue()) return;
                 }
                 if (explodeCounter < explodeDelay.getValue().intValue()) {
                     explodeCounter++;
