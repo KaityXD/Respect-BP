@@ -1,5 +1,6 @@
 package kat.respect.b2.gui.components;
 
+import kat.respect.b2.gui.GuiTheme;
 import kat.respect.b2.gui.NvgUtil;
 import kat.respect.b2.gui.SettingComponent;
 import kat.respect.b2.module.setting.RangeSetting;
@@ -36,7 +37,7 @@ public class RangeComponent extends SettingComponent {
         RangeSetting rs = getSetting();
 
         if (hovered || draggingMin || draggingMax) {
-            NvgUtil.setColor(col, 0xFF1B1B1B);
+            NvgUtil.setColor(col, GuiTheme.current().subHover);
             NvgUtil.fillRect(vg, col, x, y, width, height);
         }
 
@@ -66,7 +67,7 @@ public class RangeComponent extends SettingComponent {
         float fillW = Math.max(1f, trackW * (maxPct - minPct));
 
         // Base Track (Dark)
-        NvgUtil.setColor(col, 0xFF2A2A2A);
+        NvgUtil.setColor(col, GuiTheme.current().sliderTrack);
         NvgUtil.fillRect(vg, col, trackX, trackY, trackW, TRACK_H);
 
         // Active Range Fill Bar (Accent Color)
@@ -76,13 +77,13 @@ public class RangeComponent extends SettingComponent {
         // Min Handle
         float minHandleX = fillX - HANDLE_W / 2f;
         float minHandleY = trackY + TRACK_H / 2f - HANDLE_H / 2f;
-        NvgUtil.setColor(col, 0xFFFFFFFF);
+        NvgUtil.setColor(col, fontColor | 0xFF000000);
         NvgUtil.fillRect(vg, col, minHandleX, minHandleY, HANDLE_W, HANDLE_H);
 
         // Max Handle
         float maxHandleX = fillX + fillW - HANDLE_W / 2f;
         float maxHandleY = trackY + TRACK_H / 2f - HANDLE_H / 2f;
-        NvgUtil.setColor(col, 0xFFFFFFFF);
+        NvgUtil.setColor(col, fontColor | 0xFF000000);
         NvgUtil.fillRect(vg, col, maxHandleX, maxHandleY, HANDLE_W, HANDLE_H);
     }
 
@@ -149,15 +150,13 @@ public class RangeComponent extends SettingComponent {
 
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
-        RangeSetting rs = getSetting();
-        double totalRange = Math.max(1.0, rs.getMax() - rs.getMin());
-        double trackW = Math.max(1.0, width - PAD * 2);
-        double delta = dragX / trackW * totalRange;
+        // Track the absolute mouse position so the thumb follows the cursor
+        // exactly at any GUI scale.
         if (draggingMin) {
-            rs.setMinValue(rs.getMinValue() + delta);
+            updateMinValue((float) event.x());
             return true;
         } else if (draggingMax) {
-            rs.setMaxValue(rs.getMaxValue() + delta);
+            updateMaxValue((float) event.x());
             return true;
         }
         return false;

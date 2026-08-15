@@ -1,7 +1,7 @@
 package kat.respect.b2.gui;
 
 import kat.respect.b2.config.ConfigManager;
-import kat.respect.b2.module.modules.client.ClickGUI;
+import kat.respect.b2.bridge.ClickGuiSettings;
 import kat.respect.b2.util.ChatUtils;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
@@ -26,7 +26,7 @@ public class ConfigPanel {
 
     private int x;
     private int y;
-    private final int width;
+    private int width;
     private boolean collapsed = false;
     private boolean dragging = false;
     private float dragOffsetX;
@@ -39,6 +39,12 @@ public class ConfigPanel {
 
     private final List<String> configs = new ArrayList<>();
     private boolean listDirty = true;
+
+    private boolean embedded = false;
+    private int embeddedVisibleH = 200;
+    private int standaloneX = 0;
+    private int standaloneY = 0;
+    private int standaloneWidth = 135;
 
     private final String titleText = "CONFIG";
 
@@ -53,6 +59,30 @@ public class ConfigPanel {
         listDirty = true;
     }
 
+    /**
+     * Embedded mode: rendered inside the single Panel-mode panel. Skips its own
+     * header, drag and clamping — the host panel positions and clips it. The
+     * standalone geometry is saved on entry and restored on exit so switching
+     * back to Window mode leaves the panel exactly where it was.
+     */
+    public void setEmbedded(boolean embedded, int visibleH) {
+        if (embedded && !this.embedded) {
+            standaloneX = x;
+            standaloneY = y;
+            standaloneWidth = width;
+        }
+        boolean wasEmbedded = this.embedded;
+        this.embedded = embedded;
+        this.embeddedVisibleH = visibleH;
+        // Restore the standalone geometry only on the transition back to
+        // window mode — once. Otherwise a per-frame call would stomp drags.
+        if (!embedded && wasEmbedded) {
+            x = standaloneX;
+            y = standaloneY;
+            width = standaloneWidth;
+        }
+    }
+
     private void rebuildList() {
         configs.clear();
         configs.addAll(ConfigManager.getInstance().listConfigs());
@@ -65,6 +95,15 @@ public class ConfigPanel {
 
     public int getY() {
         return y;
+    }
+
+    /** Position to persist — the standalone spot, even while embedded in Panel mode. */
+    public int getSavedX() {
+        return embedded ? standaloneX : x;
+    }
+
+    public int getSavedY() {
+        return embedded ? standaloneY : y;
     }
 
     public void setX(int x) {
@@ -87,8 +126,12 @@ public class ConfigPanel {
         return width;
     }
 
+    public void setWidth(int width) {
+        this.width = width;
+    }
+
     public int getHeaderHeight() {
-        String hMode = ClickGUI.headerHeight.getValue();
+        String hMode = ClickGuiSettings.headerHeight.getValue();
         if ("Standard (18px)".equals(hMode)) return 18;
         if ("Tall (22px)".equals(hMode)) return 22;
         return 15;
@@ -99,7 +142,7 @@ public class ConfigPanel {
     }
 
     public int getTotalContentHeight() {
-        if (collapsed) return 0;
+        if (collapsed && !embedded) return 0;
         return 4 + ROW_HEIGHT + 2 + configs.size() * ROW_HEIGHT + 4;
     }
 
@@ -113,8 +156,12 @@ public class ConfigPanel {
 
     // ---- layout helpers -----------------------------------------------------
 
+    private float contentTop() {
+        return embedded ? y : y + getHeaderHeight();
+    }
+
     private float newRowY() {
-        return y + getHeaderHeight() + scrollOffset + 4;
+        return contentTop() + scrollOffset + 4;
     }
 
     private float textboxX() {
@@ -130,7 +177,7 @@ public class ConfigPanel {
     }
 
     private float rowY(int index) {
-        return y + getHeaderHeight() + scrollOffset + 4 + ROW_HEIGHT + 2 + index * ROW_HEIGHT;
+        return contentTop() + scrollOffset + 4 + ROW_HEIGHT + 2 + index * ROW_HEIGHT;
     }
 
     private float iconsStartX() {
@@ -179,46 +226,49 @@ public class ConfigPanel {
     public void renderNanoVG(long vg, NVGColor col, NVGPaint paint, float mouseX, float mouseY,
                              int headerColor, int fontColor, int accentColor, String[] hoveredDescriptionOut,
                              float screenW, float screenH) {
-        if (dragging) {
-            x = (int) (mouseX - dragOffsetX);
-            y = (int) (mouseY - dragOffsetY);
+        if (!embedded) {
+            if (dragging) {
+                x = (int) (mouseX - dragOffsetX);
+                y = (int) (mouseY - dragOffsetY);
+            }
+            clampPosition(screenW, screenH);
         }
-
-        clampPosition(screenW, screenH);
         if (listDirty) rebuildList();
 
-        int headerH = getHeaderHeight();
+        int headerH = embedded ? 0 : getHeaderHeight();
         float panelH = headerH + getTotalContentHeight();
-        boolean headerHovered = isHeaderHovered((int) mouseX, (int) mouseY);
+        boolean headerHovered = !embedded && isHeaderHovered((int) mouseX, (int) mouseY);
 
-        // Panel body + border (same look as CategoryPanel)
-        NvgUtil.setColor(col, 0xFF141414);
-        NvgUtil.fillRect(vg, col, x, y, width, panelH);
+        if (!embedded) {
+            // Panel body + border (same look as CategoryPanel)
+            NvgUtil.setColor(col, GuiTheme.current().panelBg);
+            NvgUtil.fillRect(vg, col, x, y, width, panelH);
 
-        NvgUtil.setColor(col, headerColor | 0xFF000000);
-        NvgUtil.strokeRect(vg, col, x - 0.5f, y - 0.5f, width + 1f, panelH + 1f, 1f);
+            NvgUtil.setColor(col, headerColor | 0xFF000000);
+            NvgUtil.strokeRect(vg, col, x - 0.5f, y - 0.5f, width + 1f, panelH + 1f, 1f);
 
-        NvgUtil.setColor(col, headerHovered ? NvgUtil.brighten(headerColor | 0xFF000000, 0.15f) : (headerColor | 0xFF000000));
-        NvgUtil.fillRect(vg, col, x, y, width, headerH);
+            NvgUtil.setColor(col, headerHovered ? NvgUtil.brighten(headerColor | 0xFF000000, 0.15f) : (headerColor | 0xFF000000));
+            NvgUtil.fillRect(vg, col, x, y, width, headerH);
 
-        float fontSize = headerH >= 22 ? 11.0f : (headerH >= 18 ? 10.2f : 9.5f);
-        float textOffsetY = (headerH - fontSize) / 2f - 0.5f;
+            float fontSize = headerH >= 22 ? 11.0f : (headerH >= 18 ? 10.2f : 9.5f);
+            float textOffsetY = (headerH - fontSize) / 2f - 0.5f;
 
-        NvgUtil.setColor(col, fontColor | 0xFF000000);
-        NvgUtil.drawText(vg, col, titleText, x + 5f, y + textOffsetY, fontSize, NvgUtil.ALIGN_LEFT_TOP);
+            NvgUtil.setColor(col, fontColor | 0xFF000000);
+            NvgUtil.drawText(vg, col, titleText, x + 5f, y + textOffsetY, fontSize, NvgUtil.ALIGN_LEFT_TOP);
+        }
 
-        if (!collapsed) {
+        if (!collapsed || embedded) {
             NanoVG.nvgSave(vg);
-            float maxVisibleH = screenH - y - headerH - 4f;
+            float maxVisibleH = embedded ? embeddedVisibleH : screenH - y - headerH - 4f;
             if (maxVisibleH > 0) {
-                NanoVG.nvgIntersectScissor(vg, x, y + headerH, width, maxVisibleH);
+                NanoVG.nvgIntersectScissor(vg, x, contentTop(), width, maxVisibleH);
             }
 
             renderNewConfigRow(vg, col, paint, mouseX, mouseY, fontColor, accentColor, hoveredDescriptionOut);
 
             int rowCount = configs.size();
             if (rowCount == 0) {
-                NvgUtil.setColor(col, 0xFF666666);
+                NvgUtil.setColor(col, NvgUtil.darken(GuiTheme.current().dimText, 0.3f));
                 NvgUtil.drawText(vg, col, "No configs yet", x + 5f, rowY(0) + 4f, 9.5f, NvgUtil.ALIGN_LEFT_TOP);
             }
             for (int i = 0; i < rowCount; i++) {
@@ -235,27 +285,28 @@ public class ConfigPanel {
         boolean hovered = mouseX >= textboxX() && mouseX <= newSaveBtnX() + ICON_BTN && mouseY >= ry && mouseY <= ry + ROW_HEIGHT;
 
         // Textbox background
-        NvgUtil.setColor(col, textboxFocused ? 0xFF1A1A2A : 0xFF0E0E0E);
+        GuiTheme theme = GuiTheme.current();
+        NvgUtil.setColor(col, textboxFocused ? theme.textboxFocusBg : theme.textboxBg);
         NvgUtil.fillRect(vg, col, textboxX(), ry, textboxW(), ROW_HEIGHT);
-        NvgUtil.setColor(col, textboxFocused ? (accentColor | 0xFF000000) : 0xFF2A2A2A);
+        NvgUtil.setColor(col, textboxFocused ? (accentColor | 0xFF000000) : theme.textboxBorder);
         NvgUtil.strokeRect(vg, col, textboxX() - 0.5f, ry - 0.5f, textboxW() + 1f, ROW_HEIGHT + 1f, 1f);
 
         // Textbox text (with cursor when focused)
         float textY = ry + (ROW_HEIGHT - 10f) / 2f - 0.5f;
         String shown = textboxFocused ? newConfigName + "_" : newConfigName;
         if (shown.isEmpty()) shown = "name...";
-        int textColor = textboxFocused ? 0xFFFFDD55 : (newConfigName.isEmpty() ? 0xFF555555 : (fontColor | 0xFF000000));
+        int textColor = textboxFocused ? 0xFFFFDD55 : (newConfigName.isEmpty() ? NvgUtil.darken(theme.dimText, 0.45f) : (fontColor | 0xFF000000));
         NvgUtil.setColor(col, textColor);
         NvgUtil.drawText(vg, col, shown, textboxX() + 4f, textY, 9.5f, NvgUtil.ALIGN_LEFT_TOP);
 
         // Save-new button
         boolean saveHovered = isIconHovered(mouseX, mouseY, newSaveBtnX(), ry);
         if (saveHovered) {
-            NvgUtil.setColor(col, 0xFF1E1E1E);
+            NvgUtil.setColor(col, theme.rowHover);
             NvgUtil.fillRect(vg, col, newSaveBtnX(), ry, ICON_BTN, ROW_HEIGHT);
         }
         drawIconSave(vg, col, newSaveBtnX() + ICON_BTN / 2f, ry + ROW_HEIGHT / 2f,
-                saveHovered ? (accentColor | 0xFF000000) : 0xFFAAAAAA);
+                saveHovered ? (accentColor | 0xFF000000) : theme.dimText);
 
         if (hovered) {
             hoveredDescriptionOut[0] = "Type a name and click the floppy to save a new config";
@@ -267,7 +318,8 @@ public class ConfigPanel {
         float ry = rowY(index);
         boolean rowHovered = mouseX >= x && mouseX <= x + width && mouseY >= ry && mouseY <= ry + ROW_HEIGHT;
 
-        NvgUtil.setColor(col, rowHovered ? 0xFF1E1E1E : 0xFF141414);
+        GuiTheme theme = GuiTheme.current();
+        NvgUtil.setColor(col, rowHovered ? theme.rowHover : theme.rowBg);
         NvgUtil.fillRect(vg, col, x, ry, width, ROW_HEIGHT);
 
         float textY = ry + (ROW_HEIGHT - 10f) / 2f - 0.5f;
@@ -288,11 +340,11 @@ public class ConfigPanel {
         boolean deleteHovered = isIconHovered(mouseX, mouseY, iconsStartX() + 2 * ICON_BTN, iconY);
 
         if (saveHovered || loadHovered || deleteHovered) {
-            NvgUtil.setColor(col, 0xFF222222);
+            NvgUtil.setColor(col, theme.rowHover);
             NvgUtil.fillRect(vg, col, iconsStartX(), ry, ICON_BTN * 3, ROW_HEIGHT);
         }
 
-        int dim = 0xFF9A9A9A;
+        int dim = theme.dimText;
         drawIconSave(vg, col, iconCenterX(0), ry + ROW_HEIGHT / 2f, saveHovered ? (accentColor | 0xFF000000) : dim);
         drawIconLoad(vg, col, iconCenterX(1), ry + ROW_HEIGHT / 2f, loadHovered ? (accentColor | 0xFF000000) : dim);
         drawIconDelete(vg, col, iconCenterX(2), ry + ROW_HEIGHT / 2f, deleteHovered ? (accentColor | 0xFF000000) : dim);
@@ -327,7 +379,7 @@ public class ConfigPanel {
         NanoVG.nvgRoundedRect(vg, cx - 4.5f, cy - 4f, 9f, 8f, 1.2f);
         NanoVG.nvgFill(vg);
         // inner label (floppy sticker)
-        NvgUtil.setColor(col, 0xFF141414);
+        NvgUtil.setColor(col, GuiTheme.current().panelBg);
         NanoVG.nvgBeginPath(vg);
         NanoVG.nvgRect(vg, cx - 2.2f, cy - 2.6f, 4.4f, 4.4f);
         NanoVG.nvgFill(vg);
@@ -376,7 +428,7 @@ public class ConfigPanel {
         int mouseY = (int) event.y();
         int btn = event.buttonInfo().button();
 
-        if (isHeaderHovered(mouseX, mouseY)) {
+        if (!embedded && isHeaderHovered(mouseX, mouseY)) {
             if (btn == 0) {
                 dragging = true;
                 dragOffsetX = mouseX - x;
@@ -388,7 +440,7 @@ public class ConfigPanel {
             }
         }
 
-        if (collapsed) return false;
+        if (collapsed && !embedded) return false;
 
         float ry = newRowY();
         if (btn == 0) {
@@ -442,7 +494,7 @@ public class ConfigPanel {
     public boolean mouseScrolled(int mouseX, int mouseY, double scrollAmount, double speedMultiplier) {
         if (mouseX >= x && mouseX <= x + width && mouseY >= y) {
             int contentH = getTotalContentHeight();
-            int maxScroll = Math.max(0, contentH - 200);
+            int maxScroll = Math.max(0, contentH - (embedded ? embeddedVisibleH : 200));
 
             scrollOffset += (int) (scrollAmount * 15 * speedMultiplier);
             if (scrollOffset > 0) scrollOffset = 0;

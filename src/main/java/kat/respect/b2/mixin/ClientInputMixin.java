@@ -1,6 +1,6 @@
 package kat.respect.b2.mixin;
 
-import kat.respect.b2.module.modules.movement.MovementFix;
+import kat.respect.b2.bridge.MovementBridge;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.ClientInput;
 import org.spongepowered.asm.mixin.Mixin;
@@ -17,7 +17,7 @@ public abstract class ClientInputMixin {
      */
     @Inject(method = "hasForwardImpulse", at = @At("HEAD"), cancellable = true)
     private void respectB2$keepSprintWhileCorrecting(CallbackInfoReturnable<Boolean> cir) {
-        if (!MovementFix.shouldKeepSprint() || !MovementFix.rawHasForwardImpulse()) return;
+        if (!MovementBridge.shouldKeepSprint() || !MovementBridge.rawHasForwardImpulse()) return;
 
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || (Object) this != mc.player.input) return;

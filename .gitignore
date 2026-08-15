@@ -16,3 +16,11 @@ build_output*.txt
 
 # Claude Code local settings
 .claude/settings.local.json
+
+# Auth server secrets + data
+server/config.json
+server/data/
+server/modules/*.jar
+server/modules/manifest.json
+modules/build/
+.venv/

@@ -1,5 +1,6 @@
 package kat.respect.b2.gui.components;
 
+import kat.respect.b2.gui.GuiTheme;
 import kat.respect.b2.gui.NvgUtil;
 import kat.respect.b2.gui.SettingComponent;
 import kat.respect.b2.module.setting.BooleanSetting;
@@ -31,7 +32,7 @@ public class BooleanComponent extends SettingComponent {
 
         // Sub-row background (hover only)
         if (hovered) {
-            NvgUtil.setColor(col, 0xFF1B1B1B);
+            NvgUtil.setColor(col, GuiTheme.current().subHover);
             NvgUtil.fillRect(vg, col, x, y, width, height);
         }
 
@@ -52,7 +53,7 @@ public class BooleanComponent extends SettingComponent {
             // Inner check square
             NvgUtil.fillRect(vg, col, boxX + 2f, boxY + 2f, 5f, 5f);
         } else {
-            NvgUtil.setColor(col, 0xFF222538);
+            NvgUtil.setColor(col, GuiTheme.current().boxBg);
             NvgUtil.strokeRect(vg, col, boxX, boxY, boxW, boxH, 1f);
         }
     }

@@ -4,7 +4,6 @@ import kat.respect.b2.event.EventBus;
 import kat.respect.b2.event.events.PlayerTickEvent;
 import kat.respect.b2.event.events.TickEvent;
 import kat.respect.b2.keybind.KeybindManager;
-import kat.respect.b2.module.ModuleManager;
 
 public final class RespectB2 {
     public static final String NAME = "Respect";
@@ -23,13 +22,14 @@ public final class RespectB2 {
     }
 
     public void init() {
-        ModuleManager.INSTANCE.getModules();   // force module registry init
+        // framework-only systems first (no modules required)
         KeybindManager.INSTANCE.hashCode();    // force keybind init (subscribes to bus)
-        kat.respect.b2.command.CommandManager.INSTANCE.init(); // force command manager init
-        kat.respect.b2.config.ConfigManager.getInstance().loadDefault(); // Load saved config
+        kat.respect.b2.command.CommandManager.INSTANCE.init();
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             kat.respect.b2.config.ConfigManager.getInstance().saveDefault();
         }));
+        // modules + config load happen after authentication (see AuthManager)
+        kat.respect.b2.auth.AuthManager.INSTANCE.begin();
     }
 
     /** Posted every client tick from the entrypoint's ClientTickEvents hook. */

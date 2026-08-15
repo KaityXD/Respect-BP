@@ -1,5 +1,6 @@
 package kat.respect.b2.gui.components;
 
+import kat.respect.b2.gui.GuiTheme;
 import kat.respect.b2.gui.NvgUtil;
 import kat.respect.b2.gui.SettingComponent;
 import kat.respect.b2.module.setting.ColorSetting;
@@ -50,7 +51,7 @@ public class ColorPickerComponent extends SettingComponent {
 
         // Background (hover only)
         if (hovered) {
-            NvgUtil.setColor(col, 0xFF141726);
+            NvgUtil.setColor(col, GuiTheme.current().pickerBg);
             NvgUtil.fillRect(vg, col, x, y, width, getHeight());
         }
 
@@ -61,7 +62,7 @@ public class ColorPickerComponent extends SettingComponent {
         // Sharp Preview Swatch
         float swatchX = x + width - 20f;
         float swatchY = y + 3.5f;
-        NvgUtil.setColor(col, 0xFF2A2E44);
+        NvgUtil.setColor(col, GuiTheme.current().pickerBorder);
         NvgUtil.strokeRect(vg, col, swatchX - 1f, swatchY - 1f, 18f, 11f, 1f);
         NvgUtil.setColor(col, argb);
         NvgUtil.fillRect(vg, col, swatchX, swatchY, 16f, 9f);
@@ -101,7 +102,7 @@ public class ColorPickerComponent extends SettingComponent {
         NanoVG.nvgRestore(vg);
 
         // Border (sharp)
-        NvgUtil.setColor(col, 0xFF2A2E44);
+        NvgUtil.setColor(col, GuiTheme.current().pickerBorder);
         NvgUtil.strokeRect(vg, col, sx - 0.5f, sbY - 0.5f, boxW + 1f, sbH + 1f, 1f);
 
         // Sharp Cursor
@@ -129,7 +130,7 @@ public class ColorPickerComponent extends SettingComponent {
             h1.free();
             h2.free();
         }
-        NvgUtil.setColor(col, 0xFF2A2E44);
+        NvgUtil.setColor(col, GuiTheme.current().pickerBorder);
         NvgUtil.strokeRect(vg, col, sx - 0.5f, hueY - 0.5f, boxW + 1f, hueH + 1f, 1f);
 
         // Hue indicator (sharp bar)
@@ -152,7 +153,7 @@ public class ColorPickerComponent extends SettingComponent {
         NvgUtil.setColor(col, 0xFF000000 | pickRGB, a / 255f);
         NvgUtil.fillRect(vg, col, sx, alphaY, boxW, alphaH);
 
-        NvgUtil.setColor(col, 0xFF2A2E44);
+        NvgUtil.setColor(col, GuiTheme.current().pickerBorder);
         NvgUtil.strokeRect(vg, col, sx - 0.5f, alphaY - 0.5f, boxW + 1f, alphaH + 1f, 1f);
 
         // Alpha indicator (sharp bar)
@@ -193,17 +194,48 @@ public class ColorPickerComponent extends SettingComponent {
         if (clickX >= sx && clickX <= sx + boxW) {
             if (clickY >= sbY && clickY <= sbY + sbH) {
                 draggingPicker = true;
+                applyClickPosition(clickX, clickY);
                 return true;
             } else if (clickY >= hueY && clickY <= hueY + hueH) {
                 draggingHue = true;
+                applyClickPosition(clickX, clickY);
                 return true;
             } else if (clickY >= alphaY && clickY <= alphaY + alphaH) {
                 draggingAlpha = true;
+                applyClickPosition(clickX, clickY);
                 return true;
             }
         }
 
         return false;
+    }
+
+    private void applyClickPosition(float mx, float my) {
+        ColorSetting cs = getSetting();
+        int argb = cs.getValue();
+        int a = (argb >> 24) & 0xFF;
+        int r = (argb >> 16) & 0xFF;
+        int g = (argb >> 8) & 0xFF;
+        int b = argb & 0xFF;
+        float[] hsb = Color.RGBtoHSB(r, g, b, null);
+        float hue = hsb[0];
+        float sat = hsb[1];
+        float bright = hsb[2];
+
+        float boxW = Math.max(1f, width - BOX_MARGIN * 2);
+        float sbY = y + 18f;
+        float sbH = 50f;
+        float sx = x + BOX_MARGIN;
+
+        if (draggingPicker) {
+            sat = Math.max(0f, Math.min(1f, (mx - sx) / boxW));
+            bright = Math.max(0f, Math.min(1f, 1f - (my - sbY) / sbH));
+        } else if (draggingHue) {
+            hue = Math.max(0f, Math.min(1f, (mx - sx) / boxW));
+        } else if (draggingAlpha) {
+            a = Math.max(0, Math.min(255, Math.round((mx - sx) / boxW * 255f)));
+        }
+        updateColor(cs, hue, sat, bright, a);
     }
 
     @Override
@@ -229,17 +261,27 @@ public class ColorPickerComponent extends SettingComponent {
         float sat = hsb[1];
         float bright = hsb[2];
 
+        // Absolute tracking: the cursor position maps directly onto the widget
+        // so dragging always follows the mouse, at any GUI scale.
         float boxW = Math.max(1f, width - BOX_MARGIN * 2);
         float sbY = y + 18f;
         float sbH = 50f;
+        float hueY = sbY + sbH + 6f;
+        float hueH = 10f;
+        float alphaY = hueY + hueH + 6f;
+        float alphaH = 10f;
+        float sx = x + BOX_MARGIN;
+
+        float mx = (float) event.x();
+        float my = (float) event.y();
 
         if (draggingPicker) {
-            sat = Math.max(0f, Math.min(1f, sat + (float) (dragX / boxW)));
-            bright = Math.max(0f, Math.min(1f, bright - (float) (dragY / sbH)));
+            sat = Math.max(0f, Math.min(1f, (mx - sx) / boxW));
+            bright = Math.max(0f, Math.min(1f, 1f - (my - sbY) / sbH));
         } else if (draggingHue) {
-            hue = Math.max(0f, Math.min(1f, hue + (float) (dragX / boxW)));
+            hue = Math.max(0f, Math.min(1f, (mx - sx) / boxW));
         } else {
-            a = Math.max(0, Math.min(255, a + (int) Math.round(dragX / boxW * 255.0)));
+            a = Math.max(0, Math.min(255, Math.round((mx - sx) / boxW * 255f)));
         }
         updateColor(cs, hue, sat, bright, a);
         return true;

@@ -3,7 +3,7 @@ package kat.respect.b2.gui;
 import kat.respect.b2.module.Category;
 import kat.respect.b2.module.Module;
 import kat.respect.b2.module.ModuleManager;
-import kat.respect.b2.module.modules.client.ClickGUI;
+import kat.respect.b2.bridge.ClickGuiSettings;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -25,6 +25,9 @@ public class CategoryPanel {
     private float dragOffsetY;
 
     private int scrollOffset = 0;
+
+    /** Screen height from the last render — used to clip hit tests to the visible band. */
+    private float lastScreenH = 720f;
 
     private final List<ModuleButton> buttons = new ArrayList<>();
     private final String titleText;
@@ -91,7 +94,7 @@ public class CategoryPanel {
     }
 
     public int getHeaderHeight() {
-        String hMode = ClickGUI.headerHeight.getValue();
+        String hMode = ClickGuiSettings.headerHeight.getValue();
         if ("Standard (18px)".equals(hMode)) return 18;
         if ("Tall (22px)".equals(hMode)) return 22;
         return 15;
@@ -112,6 +115,7 @@ public class CategoryPanel {
     }
 
     public void clampPosition(float screenW, float screenH) {
+        lastScreenH = screenH;
         int headerH = getHeaderHeight();
         if (x < 4) x = 4;
         if (y < 4) y = 4;
@@ -133,8 +137,8 @@ public class CategoryPanel {
         float panelH = headerH + contentH;
         boolean headerHovered = isHeaderHovered((int) mouseX, (int) mouseY);
 
-        // Panel Body (#141414 background)
-        NvgUtil.setColor(col, 0xFF141414);
+        // Panel Body
+        NvgUtil.setColor(col, GuiTheme.current().panelBg);
         NvgUtil.fillRect(vg, col, x, y, width, panelH);
 
         // Panel Outer Border (headerColor outline)
@@ -154,7 +158,7 @@ public class CategoryPanel {
         NvgUtil.drawText(vg, col, titleText, x + 5f, y + textOffsetY, fontSize, NvgUtil.ALIGN_LEFT_TOP);
 
         // Toggleable Module Counter Tag [Count] (Right-aligned, cached string)
-        if (ClickGUI.showCounters.getValue()) {
+        if (ClickGuiSettings.showCounters.getValue()) {
             NvgUtil.setColor(col, fontColor | 0xFF000000);
             NvgUtil.drawText(vg, col, cachedCounterTag, x + width - 5f, y + textOffsetY, fontSize - 0.5f, NvgUtil.ALIGN_RIGHT_TOP);
         }
@@ -204,11 +208,15 @@ public class CategoryPanel {
 
         if (!collapsed) {
             int currentY = y + getHeaderHeight() + scrollOffset;
+            float visibleBottom = lastScreenH - 4f;
             int btnCount = buttons.size();
             for (int i = 0; i < btnCount; i++) {
                 ModuleButton button = buttons.get(i);
                 int buttonH = button.getHeight();
-                if (button.mouseClicked(event, x, currentY, width)) {
+                // buttons below the render scissor are invisible — don't let
+                // them eat clicks meant for panels behind this one
+                if (currentY >= visibleBottom) break;
+                if (button.mouseClicked(event, x, currentY, width, visibleBottom)) {
                     return true;
                 }
                 currentY += buttonH;

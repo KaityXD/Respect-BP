@@ -1,7 +1,7 @@
 package kat.respect.b2.mixin;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
-import kat.respect.b2.module.modules.movement.MovementFix;
+import kat.respect.b2.bridge.MovementBridge;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.Entity;
 import org.spongepowered.asm.mixin.Mixin;
@@ -21,6 +21,6 @@ public abstract class EntityMixin {
     )
     private float respectB2$movementBasisYaw(float original) {
         if ((Object) this != Minecraft.getInstance().player) return original;
-        return MovementFix.getMovementYaw(original);
+        return MovementBridge.getMovementYaw(original);
     }
 }

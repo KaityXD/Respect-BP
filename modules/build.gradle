@@ -1,0 +1,148 @@
+// Respect modules subproject. Module implementations are compiled here into
+// per-module jars and shipped to the auth server — they never live inside the
+// main client jar. The server delivers them encrypted per-session.
+
+plugins {
+    id 'net.fabricmc.fabric-loom' version "${loom_version}"
+}
+
+version = project.mod_version
+group = project.maven_group
+
+repositories {
+    maven { name = 'Fabric'; url = 'https://maven.fabricmc.net/' }
+    mavenCentral()
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    // framework API (Module, settings, bridges, event bus, gui) at compile time only.
+    // MC ships unobfuscated official names, so no remapping is required.
+    compileOnly project(':')
+}
+
+tasks.withType(JavaCompile).configureEach {
+    it.options.release = 25
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_25
+    targetCompatibility = JavaVersion.VERSION_25
+}
+
+// ---------------------------------------------------------------------------
+// Per-module packaging
+//
+// Every registered module main class becomes its own jar. A jar contains the
+// main class, the non-main classes of its package, and any subpackage
+// (e.g. crystaloptimizer helpers). Cross-module references resolve at runtime
+// because all jars are loaded into one shared ModuleClassLoader.
+// ---------------------------------------------------------------------------
+
+def moduleMains = [
+        // id                          main class
+        'client.clickgui'           : 'kat.respect.b2.module.modules.client.ClickGUI',
+        'client.discordpresence'    : 'kat.respect.b2.module.modules.client.DiscordPresence',
+        'combat.killaura'           : 'kat.respect.b2.module.modules.combat.KillAura',
+        'combat.aimassist'          : 'kat.respect.b2.module.modules.combat.AimAssist',
+        'combat.antibot'            : 'kat.respect.b2.module.modules.combat.AntiBot',
+        'combat.triggerbot'         : 'kat.respect.b2.module.modules.combat.TriggerBot',
+        'combat.crystal'            : 'kat.respect.b2.module.modules.combat.Crystal',
+        'combat.crystaloptimizer'   : 'kat.respect.b2.module.modules.combat.CrystalOptimizer',
+        'combat.dtap'               : 'kat.respect.b2.module.modules.combat.Dtap',
+        'combat.shieldstun'         : 'kat.respect.b2.module.modules.combat.ShieldStun',
+        'combat.anchor'             : 'kat.respect.b2.module.modules.combat.Anchor',
+        'combat.safeanchor'         : 'kat.respect.b2.module.modules.combat.SafeAnchor',
+        'combat.keyanchor'          : 'kat.respect.b2.module.modules.combat.KeyAnchor',
+        'combat.maceswap'           : 'kat.respect.b2.module.modules.combat.MaceSwap',
+        'combat.lungeassist'        : 'kat.respect.b2.module.modules.combat.LungeAssist',
+        'combat.automace'           : 'kat.respect.b2.module.modules.combat.AutoMace',
+        'combat.wtap'               : 'kat.respect.b2.module.modules.combat.WTap',
+        'combat.reach'              : 'kat.respect.b2.module.modules.combat.Reach',
+        'combat.hitbox'             : 'kat.respect.b2.module.modules.combat.Hitbox',
+        'combat.hitflick'           : 'kat.respect.b2.module.modules.combat.HitFlick',
+        'combat.autopot'            : 'kat.respect.b2.module.modules.combat.AutoPot',
+        'combat.autopotrefill'      : 'kat.respect.b2.module.modules.combat.AutoPotRefill',
+        'combat.autocart'           : 'kat.respect.b2.module.modules.combat.AutoCart',
+        'movement.movementfix'      : 'kat.respect.b2.module.modules.movement.MovementFix',
+        'movement.divebomb'         : 'kat.respect.b2.module.modules.movement.DiveBomb',
+        'movement.keypearlmacro'    : 'kat.respect.b2.module.modules.movement.KeyPearlMacro',
+        'movement.pearlcatch'       : 'kat.respect.b2.module.modules.movement.PearlCatch',
+        'movement.jumpreset'        : 'kat.respect.b2.module.modules.movement.JumpReset',
+        'misc.teams'                : 'kat.respect.b2.module.modules.misc.Teams',
+        'misc.friends'              : 'kat.respect.b2.module.modules.misc.Friends',
+        'misc.autoinventorytotem'   : 'kat.respect.b2.module.modules.misc.AutoInventoryTotem',
+        'misc.hovertotem'           : 'kat.respect.b2.module.modules.misc.HoverTotem',
+        'misc.totemoffhand'         : 'kat.respect.b2.module.modules.misc.TotemOffhand',
+        'misc.invitems'             : 'kat.respect.b2.module.modules.misc.InvItems',
+        'render.freelook'           : 'kat.respect.b2.module.modules.render.FreeLook',
+]
+
+task packageModules(dependsOn: classes) {
+    group = 'respect'
+    description = 'Builds one plaintext jar per module plus manifest.json into modules/build/libs'
+    doLast {
+        def outDir = file('build/libs')
+        outDir.mkdirs()
+        def classesDir = sourceSets.main.output.classesDirs.singleFile
+        def mains = moduleMains.values() as Set<String>
+        def mainPaths = mains.collectEntries { [(it.replace('.', '/') + '.class'): it] }
+
+        def manifest = []
+        moduleMains.each { id, main ->
+            def pkg = main.substring(0, main.lastIndexOf('.'))
+            def mainSimple = main.substring(main.lastIndexOf('.') + 1)
+            def pkgDir = new File(classesDir, pkg.replace('.', '/'))
+            if (!pkgDir.exists()) {
+                throw new GradleException("no classes for ${pkg} — did compilation fail?")
+            }
+            def files = []
+            pkgDir.traverse(type: groovy.io.FileType.FILES) { f ->
+                if (!f.name.endsWith('.class')) return
+                def rel = pkgDir.toPath().relativize(f.toPath()).toString()
+                def simple = f.name - '.class'
+                def fq = pkg + '.' + simple
+                // subpackage helper (e.g. crystaloptimizer), the main itself,
+                // or a same-package non-main helper class
+                if (rel.contains('/') || simple == mainSimple || !mains.contains(fq)) {
+                    files << f
+                }
+            }
+            def jarFile = new File(outDir, id + '.jar')
+            ant.jar(destfile: jarFile) {
+                files.each { f ->
+                    def rel = pkgDir.toPath().relativize(f.toPath()).toString().replace('\\', '/')
+                    zipfileset(file: f, fullpath: "${pkg.replace('.', '/')}/${rel}")
+                }
+            }
+            manifest << [
+                    id      : id,
+                    name    : mainSimple,
+                    mainClass: main,
+                    jar     : jarFile.name,
+            ]
+        }
+
+        def manifestFile = new File(outDir, 'manifest.json')
+        manifestFile.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(manifest))
+        println "packaged ${manifest.size()} modules into ${outDir}"
+    }
+}
+
+// Copies plaintext module jars + manifest to the auth server's module dir.
+task deployModules(dependsOn: packageModules) {
+    group = 'respect'
+    description = 'Copies module jars + manifest into server/modules/'
+    doLast {
+        def serverDir = rootProject.file('server/modules')
+        if (!serverDir.exists()) {
+            throw new GradleException("server/modules does not exist — create it first")
+        }
+        copy {
+            from file('build/libs')
+            include '*.jar', 'manifest.json'
+            into serverDir
+        }
+        println "deployed modules to ${serverDir}"
+    }
+}

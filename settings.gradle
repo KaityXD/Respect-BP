@@ -6,3 +6,5 @@ pluginManagement {
 }
 
 rootProject.name = 'respect-v2'
+
+include 'modules'

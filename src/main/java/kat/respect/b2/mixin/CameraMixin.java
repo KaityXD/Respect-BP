@@ -1,6 +1,6 @@
 package kat.respect.b2.mixin;
 
-import kat.respect.b2.module.modules.render.FreeLook;
+import kat.respect.b2.bridge.FreeLookBridge;
 import net.minecraft.client.Camera;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -36,11 +36,9 @@ public abstract class CameraMixin {
     }
 
     private void applyFreeLook() {
-        FreeLook freeLook = FreeLook.get();
-        if (freeLook == null) return;
-        freeLook.onFrame();
-        float yaw = freeLook.getCameraYaw();
-        float pitch = freeLook.getCameraPitch();
+        FreeLookBridge.onFrame();
+        float yaw = FreeLookBridge.getCameraYaw();
+        float pitch = FreeLookBridge.getCameraPitch();
         if (!Float.isNaN(yaw) && !Float.isNaN(pitch)) {
             setRotation(yaw, pitch);
         }

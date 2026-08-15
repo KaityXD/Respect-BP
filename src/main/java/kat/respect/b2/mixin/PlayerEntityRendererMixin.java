@@ -1,6 +1,5 @@
 package kat.respect.b2.mixin;
 
-import kat.respect.b2.module.modules.client.ClickGUI;
 import kat.respect.b2.util.RotationUtil;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.entity.player.AvatarRenderer;

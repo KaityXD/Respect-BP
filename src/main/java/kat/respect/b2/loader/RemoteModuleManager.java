@@ -1,0 +1,237 @@
+package kat.respect.b2.loader;
+
+import com.google.gson.Gson;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import kat.respect.b2.auth.AuthConfig;
+import kat.respect.b2.auth.CryptoUtil;
+import kat.respect.b2.auth.PinnedHttpClient;
+import kat.respect.b2.auth.SessionStore;
+import kat.respect.b2.module.Module;
+import kat.respect.b2.module.ModuleManager;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.PublicKey;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.List;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+
+/**
+ * Downloads the signed module manifest and the per-session encrypted module
+ * jars, verifies, decrypts and loads them entirely in memory.
+ */
+public final class RemoteModuleManager {
+    public static final RemoteModuleManager INSTANCE = new RemoteModuleManager();
+
+    private static final Gson GSON = new Gson();
+
+    private final List<Module> loaded = new ArrayList<>();
+    private ModuleClassLoader loader;
+
+    private RemoteModuleManager() {
+    }
+
+    public List<Module> getLoaded() {
+        return loaded;
+    }
+
+    // ------------------------------------------------------------------
+    // Production path: manifest + encrypted jars from the auth server
+    // ------------------------------------------------------------------
+
+    public void load(SessionStore.Session session) throws Exception {
+        HttpResponse<String> resp = PinnedHttpClient.get("/api/modules/manifest", session.token);
+        if (resp.statusCode() != 200) {
+            throw new IllegalStateException("manifest fetch failed: " + resp.statusCode());
+        }
+        JsonObject manifest = JsonParser.parseString(resp.body()).getAsJsonObject();
+        verifyManifestSignature(manifest);
+
+        JsonArray modules = manifest.getAsJsonArray("modules");
+        byte[] masterKey = Base64.getUrlDecoder().decode(AuthConfig.getModuleMasterKeyB64());
+        byte[] sessionKey = CryptoUtil.hkdf(
+                masterKey,
+                CryptoUtil.sha256("hwid:" + session.hwidHash),
+                ("respect:modules:" + session.token).getBytes(StandardCharsets.UTF_8),
+                32);
+
+        loader = new ModuleClassLoader(RemoteModuleManager.class.getClassLoader());
+
+        // pass 1: decrypt + define every class from every jar
+        for (JsonElement el : modules) {
+            JsonObject mod = el.getAsJsonObject();
+            byte[] jar = fetchAndDecrypt(session.token, mod, sessionKey);
+            defineJar(jar);
+        }
+
+        // pass 2: instantiate module mains (all classes are defined by now).
+        // One broken module must never take down the whole client.
+        for (JsonElement el : modules) {
+            JsonObject mod = el.getAsJsonObject();
+            instantiate(mod);
+        }
+    }
+
+    private void instantiate(JsonObject mod) {
+        String mainClass = mod.get("mainClass").getAsString();
+        try {
+            Class<?> clazz = Class.forName(mainClass, true, loader);
+            Module instance = (Module) clazz.getDeclaredConstructor().newInstance();
+            loaded.add(instance);
+            ModuleManager.INSTANCE.register(instance);
+        } catch (Throwable t) {
+            System.err.println("[respect] failed to load module " + mod.get("id") + ": " + t);
+        }
+    }
+
+    private byte[] fetchAndDecrypt(String token, JsonObject mod, byte[] sessionKey) throws Exception {
+        String id = mod.get("id").getAsString();
+        HttpResponse<String> resp = PinnedHttpClient.get("/api/modules/download/" + id, token);
+        if (resp.statusCode() != 200) {
+            throw new IllegalStateException("module download failed: " + id + " -> " + resp.statusCode());
+        }
+        JsonObject blob = JsonParser.parseString(resp.body()).getAsJsonObject();
+
+        byte[] iv = Base64.getUrlDecoder().decode(blob.get("iv").getAsString());
+        byte[] ct = Base64.getUrlDecoder().decode(blob.get("ciphertext").getAsString());
+        byte[] plain = CryptoUtil.aesGcmDecrypt(sessionKey, iv, ct);
+
+        String expectedHash = mod.get("hash").getAsString();
+        String actualHash = Base64.getUrlEncoder().withoutPadding()
+                .encodeToString(CryptoUtil.sha256(plain));
+        if (!expectedHash.equals(actualHash)) {
+            throw new SecurityException("hash mismatch for module " + id);
+        }
+        if (blob.has("hash") && !blob.get("hash").getAsString().equals(actualHash)) {
+            throw new SecurityException("transport hash mismatch for module " + id);
+        }
+        return plain;
+    }
+
+    private void defineJar(byte[] jar) throws Exception {
+        try (ZipInputStream zis = new ZipInputStream(new ByteArrayInputStream(jar))) {
+            ZipEntry entry;
+            byte[] buf = new byte[8192];
+            while ((entry = zis.getNextEntry()) != null) {
+                if (entry.isDirectory() || !entry.getName().endsWith(".class")) continue;
+                ByteArrayOutputStream out = new ByteArrayOutputStream();
+                int n;
+                while ((n = zis.read(buf)) != -1) out.write(buf, 0, n);
+                String className = entry.getName().replace('/', '.').substring(0, entry.getName().length() - 6);
+                loader.addClass(className, out.toByteArray());
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Manifest signature verification (canonical format shared with server)
+    // ------------------------------------------------------------------
+
+    private void verifyManifestSignature(JsonObject manifest) throws Exception {
+        String pinned = AuthConfig.getServerPubkeyB64();
+        if (pinned == null || pinned.isBlank()) return; // dev
+
+        JsonObject body = new JsonObject();
+        body.addProperty("version", manifest.get("version").getAsInt());
+        body.addProperty("issuedAt", manifest.get("issuedAt").getAsLong());
+        body.add("modules", manifest.getAsJsonArray("modules"));
+
+        List<String> blocks = new ArrayList<>();
+        for (JsonElement el : body.getAsJsonArray("modules")) {
+            JsonObject m = el.getAsJsonObject();
+            blocks.add(String.join("\n",
+                    m.get("id").getAsString(),
+                    m.get("name").getAsString(),
+                    m.get("mainClass").getAsString(),
+                    m.get("jar").getAsString(),
+                    m.get("hash").getAsString(),
+                    String.valueOf(m.get("size").getAsLong())));
+        }
+        String canonical = String.join("\n",
+                String.valueOf(body.get("version").getAsInt()),
+                String.valueOf(body.get("issuedAt").getAsLong()),
+                String.join("\n--\n", blocks));
+
+        PublicKey pk = CryptoUtil.ed25519PublicKey(Base64.getUrlDecoder().decode(pinned));
+        byte[] sig = Base64.getUrlDecoder().decode(manifest.get("signature").getAsString());
+        if (!CryptoUtil.verifyEd25519(pk, canonical.getBytes(StandardCharsets.UTF_8), sig)) {
+            throw new SecurityException("manifest signature verification failed");
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Dev path: plaintext module jars + manifest from the gradle build dir
+    // ------------------------------------------------------------------
+
+    public void loadDev() throws Exception {
+        Path dir = resolveDevModulesDir();
+        Path manifestFile = dir.resolve("manifest.json");
+        if (!Files.exists(manifestFile)) {
+            throw new IllegalStateException("dev modules missing at " + dir
+                    + " — run ./gradlew packageModules");
+        }
+        JsonArray modules = JsonParser.parseString(Files.readString(manifestFile)).getAsJsonArray();
+
+        loader = new ModuleClassLoader(RemoteModuleManager.class.getClassLoader());
+        for (JsonElement el : modules) {
+            JsonObject mod = el.getAsJsonObject();
+            Path jar = dir.resolve(mod.get("jar").getAsString());
+            try (InputStream in = Files.newInputStream(jar)) {
+                defineJar(in.readAllBytes());
+            }
+        }
+        for (JsonElement el : modules) {
+            JsonObject mod = el.getAsJsonObject();
+            instantiate(mod);
+        }
+    }
+
+    /**
+     * Finds modules/build/libs regardless of the runClient working directory.
+     * In loom dev the classes live in <project>/build/classes/java/main, so
+     * the project root is three levels up; fall back to the CWD and its parent.
+     */
+    private Path resolveDevModulesDir() {
+        java.util.List<Path> candidates = new ArrayList<>();
+        try {
+            Path classes = Path.of(RemoteModuleManager.class.getProtectionDomain()
+                    .getCodeSource().getLocation().toURI());
+            candidates.add(classes.getParent().getParent().getParent().resolve("modules/build/libs"));
+            candidates.add(classes.getParent().getParent().resolve("modules/build/libs"));
+        } catch (Exception ignored) {
+        }
+        candidates.add(Path.of("modules", "build", "libs"));
+        candidates.add(Path.of("..", "modules", "build", "libs"));
+        for (Path c : candidates) {
+            try {
+                if (Files.exists(c.resolve("manifest.json"))) return c.toAbsolutePath().normalize();
+            } catch (Exception ignored) {
+            }
+        }
+        return candidates.get(0).toAbsolutePath().normalize();
+    }
+
+    /** Disables everything (kick/ban/lock). */
+    public void lockAll() {
+        for (Module mod : loaded) {
+            if (mod.isEnabled()) mod.setEnabled(false);
+        }
+    }
+
+    /** Loads a fresh module set after a re-login. */
+    public void reset() {
+        ModuleManager.INSTANCE.clear();
+        loaded.clear();
+        loader = null;
+    }
+}

@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+# ==============================================================================
+# Respect b2 — one-shot production build
+# ==============================================================================
+#   ./build.sh               build modules + client jar (prod flags from config.json)
+#   ./build.sh --deploy      also copy the jar into the Prism Launcher instance
+#   ./build.sh --dev         build with dev defaults (no prod secrets needed)
+# ==============================================================================
+
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+CONFIG="${ROOT}/server/config.json"
+JAR="${ROOT}/build/libs/respect-b2-b2.0.jar"
+PRISM_MODS="${HOME}/.var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher/instances/Respect B+/minecraft/mods"
+
+MODE="prod"
+DEPLOY="false"
+for arg in "$@"; do
+    case "$arg" in
+        --deploy) DEPLOY="true" ;;
+        --dev) MODE="dev" ;;
+        *) echo "unknown argument: $arg" >&2; exit 1 ;;
+    esac
+done
+
+if [[ "$MODE" == "dev" ]]; then
+    echo "==> dev build (no auth secrets)"
+    cd "$ROOT"
+    ./gradlew build --console=plain
+    echo "==> done: ${JAR}"
+    exit 0
+fi
+
+if [[ ! -f "$CONFIG" ]]; then
+    echo "error: ${CONFIG} not found" >&2
+    exit 1
+fi
+
+read_js() {
+    python3 -c "import json,sys; print(json.load(open('${CONFIG}'))$1)"
+}
+
+SERVER_URL="$(read_js "['publicUrl']")"
+SERVER_PUBKEY="$(read_js "['ed25519']['publicKey']")"
+MODULE_MASTER_KEY="$(read_js "['moduleMasterKey']")"
+
+if [[ -z "$SERVER_URL" || -z "$SERVER_PUBKEY" || -z "$MODULE_MASTER_KEY" ]]; then
+    echo "error: missing publicUrl / ed25519.publicKey / moduleMasterKey in config.json" >&2
+    exit 1
+fi
+
+echo "==> building + deploying modules"
+cd "$ROOT"
+./gradlew :modules:deployModules --console=plain
+
+# the running server caches the manifest — refresh it so hashes match the new jars
+ADMIN_TOKEN="$(read_js "['adminToken']")"
+if curl -s -m 5 -o /dev/null -X POST \
+    -H "Authorization: Bearer ${ADMIN_TOKEN}" \
+    http://127.0.0.1:18443/api/admin/reload-modules; then
+    echo "==> server module cache reloaded"
+else
+    echo "warning: server not reachable — restart it or reload modules from the admin panel" >&2
+fi
+
+echo "==> building client jar (server: ${SERVER_URL})"
+./gradlew build \
+    -PrespectServerUrl="${SERVER_URL}" \
+    -PrespectServerPubkey="${SERVER_PUBKEY}" \
+    -PrespectModuleMasterKey="${MODULE_MASTER_KEY}" \
+    --console=plain
+
+echo "==> obfuscating client jar"
+./gradlew obfuscate \
+    -PrespectServerUrl="${SERVER_URL}" \
+    -PrespectServerPubkey="${SERVER_PUBKEY}" \
+    -PrespectModuleMasterKey="${MODULE_MASTER_KEY}" \
+    --console=plain
+JAR="${ROOT}/build/libs/respect-b2-b2.0-obf.jar"
+
+if [[ "$DEPLOY" == "true" ]]; then
+    if [[ -d "$PRISM_MODS" ]]; then
+        cp "$JAR" "${PRISM_MODS}/respect-b2-b2.0.jar"
+        echo "==> deployed to ${PRISM_MODS}"
+    else
+        echo "warning: Prism instance not found at ${PRISM_MODS} — jar not deployed" >&2
+    fi
+fi
+
+md5sum "$JAR"
+echo "==> done"

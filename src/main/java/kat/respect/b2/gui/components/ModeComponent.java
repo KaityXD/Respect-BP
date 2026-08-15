@@ -1,5 +1,6 @@
 package kat.respect.b2.gui.components;
 
+import kat.respect.b2.gui.GuiTheme;
 import kat.respect.b2.gui.NvgUtil;
 import kat.respect.b2.gui.SettingComponent;
 import kat.respect.b2.module.setting.EnumSetting;
@@ -25,7 +26,7 @@ public class ModeComponent extends SettingComponent {
         boolean hovered = isHovered(mouseX, mouseY);
 
         if (hovered) {
-            NvgUtil.setColor(col, 0xFF1B1B1B);
+            NvgUtil.setColor(col, GuiTheme.current().subHover);
             NvgUtil.fillRect(vg, col, x, y, width, height);
         }
 

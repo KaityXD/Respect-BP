@@ -37,6 +37,10 @@ public abstract class Module {
 
     public final void setEnabled(boolean enabled) {
         if (this.enabled == enabled) return;
+        if (enabled && kat.respect.b2.auth.AuthGate.isLocked()
+                && !kat.respect.b2.auth.AuthConfig.isDevMode()) {
+            return;
+        }
         this.enabled = enabled;
         if (enabled) {
             onEnable();
@@ -71,6 +75,11 @@ public abstract class Module {
         for (Setting<?> s : settings) {
             this.settings.add(s);
         }
+    }
+
+    /** Public variant used by framework-defined settings holders (bridge layer). */
+    public void addPublicSettings(Setting<?>... settings) {
+        addSettings(settings);
     }
 
     public List<Setting<?>> getSettings() {

@@ -119,10 +119,18 @@ public class ConfigManager {
             // 2b. Config panel (position only — it has no category)
             if (screen != null && screen.getConfigPanel() != null) {
                 JsonObject configPanelObj = new JsonObject();
-                configPanelObj.addProperty("x", screen.getConfigPanel().getX());
-                configPanelObj.addProperty("y", screen.getConfigPanel().getY());
+                configPanelObj.addProperty("x", screen.getConfigPanel().getSavedX());
+                configPanelObj.addProperty("y", screen.getConfigPanel().getSavedY());
                 configPanelObj.addProperty("collapsed", screen.getConfigPanel().isCollapsed());
                 root.add("configPanel", configPanelObj);
+            }
+
+            // 2c. Panel mode (single-panel layout position)
+            if (screen != null && screen.getPanelMode() != null) {
+                JsonObject panelModeObj = new JsonObject();
+                panelModeObj.addProperty("x", screen.getPanelMode().getX());
+                panelModeObj.addProperty("y", screen.getPanelMode().getY());
+                root.add("panelMode", panelModeObj);
             }
 
             try (FileWriter writer = new FileWriter(file)) {
@@ -218,6 +226,17 @@ public class ConfigManager {
                     if (cpObj.has("x")) screen.getConfigPanel().setX(cpObj.get("x").getAsInt());
                     if (cpObj.has("y")) screen.getConfigPanel().setY(cpObj.get("y").getAsInt());
                     if (cpObj.has("collapsed")) screen.getConfigPanel().setCollapsed(cpObj.get("collapsed").getAsBoolean());
+                }
+            }
+
+            // 2c. Panel mode position
+            if (root.has("panelMode") && root.get("panelMode").isJsonObject()) {
+                JsonObject pmObj = root.getAsJsonObject("panelMode");
+                ClickGuiScreen screen = ClickGuiScreen.getInstance();
+                if (screen != null && screen.getPanelMode() != null) {
+                    int px = pmObj.has("x") ? pmObj.get("x").getAsInt() : screen.getPanelMode().getX();
+                    int py = pmObj.has("y") ? pmObj.get("y").getAsInt() : screen.getPanelMode().getY();
+                    screen.getPanelMode().setPosition(px, py);
                 }
             }
 

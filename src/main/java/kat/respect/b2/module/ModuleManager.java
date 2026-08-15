@@ -1,14 +1,14 @@
 package kat.respect.b2.module;
 
-import kat.respect.b2.module.modules.client.*;
-import kat.respect.b2.module.modules.combat.*;
-import kat.respect.b2.module.modules.misc.*;
-import kat.respect.b2.module.modules.movement.*;
-import kat.respect.b2.module.modules.render.*;
-
 import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * Registry of loaded modules. Module implementations are delivered encrypted
+ * from the auth server and instantiated reflectively by
+ * {@code RemoteModuleManager} — this class holds no compile-time reference to
+ * them.
+ */
 public final class ModuleManager {
     public static final ModuleManager INSTANCE = new ModuleManager();
 
@@ -16,57 +16,26 @@ public final class ModuleManager {
     private List<Module> enabledModules = new ArrayList<>();
 
     private ModuleManager() {
-        registerAll(
-                // Client & Interface
-                new ClickGUI(),
-                new DiscordPresence(),
-
-                // Combat
-                new KillAura(),
-                new AimAssist(),
-                new AntiBot(),
-                new TriggerBot(),
-                new Crystal(),
-                new CrystalOptimizer(),
-                new Dtap(),
-                new ShieldStun(),
-                new Anchor(),
-                new SafeAnchor(),
-                new KeyAnchor(),
-                new MaceSwap(),
-                new LungeAssist(),
-                new AutoMace(),
-                new WTap(),
-                new Reach(),
-                new Hitbox(),
-                new HitFlick(),
-                new AutoPot(),
-                new AutoPotRefill(),
-                new AutoCart(),
-
-                // Movement
-                new MovementFix(),
-                new DiveBomb(),
-                new KeyPearlMacro(),
-                new PearlCatch(),
-                new JumpReset(),
-
-                // Misc
-                new Teams(),
-                new Friends(),
-                new AutoInventoryTotem(),
-                new HoverTotem(),
-                new TotemOffhand(),
-
-                // Render
-                new FreeLook()
-        );
     }
 
-    private void registerAll(Module... mods) {
+    public void register(Module mod) {
+        if (mod == null) return;
+        modules.add(mod);
+        rebuildSnapshots();
+    }
+
+    public void registerAll(Module... mods) {
         for (Module mod : mods) {
             modules.add(mod);
         }
+        rebuildSnapshots();
+    }
+
+    public void clear() {
+        for (Module mod : modules) {
+            if (mod.isEnabled()) mod.setEnabled(false);
+        }
+        modules.clear();
         rebuildSnapshots();
     }
 

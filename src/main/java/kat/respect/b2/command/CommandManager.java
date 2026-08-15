@@ -39,8 +39,16 @@ public final class CommandManager {
 
         if (cmd.equals("config") || cmd.equals("cfg") || cmd.equals("c")) {
             handleConfigCommand(args);
+        } else if (cmd.equals("hwid")) {
+            String hwid = kat.respect.b2.auth.Hwid.get();
+            ChatUtils.info("Your HWID: " + hwid);
+            try {
+                net.minecraft.client.Minecraft.getInstance().keyboardHandler.setClipboard(hwid);
+                ChatUtils.info("Copied HWID to clipboard!");
+            } catch (Exception ignored) {}
         } else if (cmd.equals("help")) {
             ChatUtils.info("Commands:");
+            ChatUtils.info(" .hwid - View and copy your HWID to clipboard");
             ChatUtils.info(" .config save <name> - Save config");
             ChatUtils.info(" .config load <name> - Load config");
             ChatUtils.info(" .config list - List all configs");

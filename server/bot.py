@@ -1,0 +1,262 @@
+#!/usr/bin/env python3
+"""Respect discord bot (py-cord). Talks to the Deno auth server over localhost admin API.
+
+Commands:
+  /register key:…           claim a key, pick username + password in a modal
+  /login                    authorize this machine (hwid) to launch — no terminal needed
+  /genkey plan:… days:… [count]   (admin)
+  /keys                      (admin)
+  /reset-hwid user:…         (admin)
+  /ban user:… [reason]       (admin)
+  /unban user:…              (admin)
+  /userinfo user:…           (admin)
+"""
+
+import json
+import re
+import urllib.request
+
+import discord
+from discord import ui
+
+with open("config.json") as f:
+    CFG = json.load(f)
+
+DISCORD = CFG["discord"]
+API = CFG.get("botApiUrl", "http://127.0.0.1:8443")
+ADMIN_TOKEN = CFG["adminToken"]
+GUILD_ID = int(DISCORD["guildId"])
+ADMIN_ROLE_ID = int(DISCORD["adminRoleId"]) if DISCORD.get("adminRoleId") else None
+ADMIN_USER_IDS = [int(u) for u in DISCORD.get("adminUserIds", [])]
+
+bot = discord.Bot()
+
+
+def api(path, method="GET", body=None):
+    req = urllib.request.Request(
+        f"{API}{path}",
+        method=method,
+        headers={
+            "Authorization": f"Bearer {ADMIN_TOKEN}",
+            "Content-Type": "application/json",
+        },
+        data=json.dumps(body).encode() if body is not None else None,
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            return r.status, json.loads(r.read() or "{}")
+    except urllib.error.HTTPError as e:
+        try:
+            return e.code, json.loads(e.read() or "{}")
+        except Exception:
+            return e.code, {}
+    except Exception as e:
+        return 0, {"error": str(e)}
+
+
+def fmt_expiry(ms):
+    """Millisecond timestamp -> 'YYYY-MM-DD', or 'never' when absent."""
+    if not ms:
+        return "never"
+    import datetime
+    return datetime.datetime.fromtimestamp(ms / 1000).strftime("%Y-%m-%d")
+
+
+def is_admin(user: discord.User, member: discord.Member | None):
+    if user.id in ADMIN_USER_IDS:
+        return True
+    if member and ADMIN_ROLE_ID and any(r.id == ADMIN_ROLE_ID for r in member.roles):
+        return True
+    return False
+
+
+def admin_only(ctx):
+    member = ctx.guild.get_member(ctx.author.id) if ctx.guild else None
+    return is_admin(ctx.author, member)
+
+
+@bot.event
+async def on_ready():
+    print(f"[bot] logged in as {bot.user}")
+    await bot.sync_commands(guild_ids=[GUILD_ID])
+    print("[bot] slash commands registered")
+
+
+# ---------------------------------------------------------------------------
+# /register — modal flow
+# ---------------------------------------------------------------------------
+
+class RegisterModal(ui.Modal):
+    def __init__(self, key: str):
+        super().__init__(title="Respect — create your account")
+        self.key = key
+        self.add_item(ui.InputText(
+            label="Username", placeholder="a-z 0-9 _", min_length=3, max_length=16))
+        self.add_item(ui.InputText(
+            label="Password", placeholder="8+ characters", min_length=8, max_length=100))
+
+    async def callback(self, interaction: discord.Interaction):
+        username = self.children[0].value.strip().lower()
+        password = self.children[1].value
+        if not re.fullmatch(r"[a-z0-9_]{3,16}", username):
+            return await interaction.response.send_message(
+                "❌ Username must be 3-16 chars: a-z 0-9 _", ephemeral=True)
+        status, data = api("/api/admin/accounts", "POST",
+                           {"username": username, "password": password, "key": self.key,
+                            "discordUserId": str(interaction.user.id),
+                            "discordTag": str(interaction.user)})
+        if status == 201:
+            await interaction.response.send_message(
+                f"✅ Account created!\n\nUsername: `{username}`\n\n"
+                "You can now log in two ways:\n"
+                "• terminal — the client asks for your username and password\n"
+                "• no terminal? run `/login` and paste your HWID — the client unlocks itself.\n"
+                "Your HWID binds automatically on first login.", ephemeral=False)
+        else:
+            await interaction.response.send_message(
+                f"❌ {data.get('message') or data.get('error') or 'failed'}", ephemeral=True)
+
+
+@bot.slash_command(name="register", guild_ids=[GUILD_ID], description="Claim your Respect key and create your account")
+async def register(ctx: discord.ApplicationContext, key: str):
+    status, data = api("/api/admin/keys/lookup", "POST", {"key": key})
+    if status != 200:
+        return await ctx.respond("❌ Invalid key.", ephemeral=True)
+    if data["status"] == "REVOKED":
+        return await ctx.respond("❌ This key is revoked.", ephemeral=True)
+    if data["expiresAt"] and data["expiresAt"] < __import__("time").time() * 1000:
+        return await ctx.respond("❌ This key is expired.", ephemeral=True)
+    if data["status"] != "UNCLAIMED":
+        return await ctx.respond("❌ This key was already claimed.", ephemeral=True)
+    await ctx.send_modal(RegisterModal(key))
+
+
+# ---------------------------------------------------------------------------
+# /login — passwordless launch via HWID (no terminal needed)
+# ---------------------------------------------------------------------------
+
+class LoginModal(ui.Modal):
+    def __init__(self):
+        super().__init__(title="Respect — tell me your hwid")
+        self.add_item(ui.InputText(
+            label="Your HWID (shown in the client login window)",
+            placeholder="64 hex characters — copy it from the client",
+            min_length=16, max_length=256))
+
+    async def callback(self, interaction: discord.Interaction):
+        hwid = self.children[0].value.strip().lower()
+        status, data = api("/api/admin/authorize", "POST", {
+            "hwid": hwid,
+            "discordUserId": str(interaction.user.id),
+        })
+        if status == 200:
+            await interaction.response.send_message(
+                f"✅ Launch authorized for this machine.\n\n"
+                f"Start the game — the client window will unlock automatically. "
+                f"The permit expires in 10 minutes.", ephemeral=True)
+        else:
+            await interaction.response.send_message(
+                f"❌ {data.get('message') or data.get('error') or 'authorization failed'}", ephemeral=True)
+
+
+@bot.slash_command(name="login", guild_ids=[GUILD_ID], description="Authorize this machine to launch the client (no terminal needed)")
+async def login(ctx: discord.ApplicationContext):
+    await ctx.send_modal(LoginModal())
+
+
+# ---------------------------------------------------------------------------
+# Admin commands
+# ---------------------------------------------------------------------------
+
+@bot.slash_command(name="genkey", guild_ids=[GUILD_ID], description="Create license keys (admin)")
+async def genkey(ctx: discord.ApplicationContext, plan: str, days: int, count: int = 1):
+    if not admin_only(ctx):
+        return await ctx.respond("❌ Admin only.", ephemeral=True)
+    status, data = api("/api/admin/keys", "POST", {"plan": plan, "durationDays": days, "count": count})
+    if status != 201:
+        return await ctx.respond("❌ Failed.", ephemeral=True)
+    lines = [f"`{c['key']}`  ({c['plan']}, {c['durationDays']}d)" for c in data["created"]]
+    await ctx.respond(f"✅ Created {len(lines)} key(s):\n" + "\n".join(lines), ephemeral=True)
+
+
+@bot.slash_command(name="keys", guild_ids=[GUILD_ID], description="List all keys (admin)")
+async def keys(ctx: discord.ApplicationContext):
+    if not admin_only(ctx):
+        return await ctx.respond("❌ Admin only.", ephemeral=True)
+    status, data = api("/api/admin/keys")
+    if status != 200:
+        return await ctx.respond("❌ Failed.", ephemeral=True)
+    recent = data["keys"][:25]
+    lines = [
+        f"`{k['masked']}` {k['status']} {k['discordTag'] or ''} {k['plan']} "
+        f"{'exp ' + fmt_expiry(k['expiresAt']) if k['expiresAt'] else 'never'}"
+        for k in recent
+    ]
+    await ctx.respond(f"Keys ({len(data['keys'])}):\n" + ("\n".join(lines) or "none"), ephemeral=True)
+
+
+@bot.slash_command(name="reset-hwid", guild_ids=[GUILD_ID], description="Allow an account to rebind to a new machine (admin)")
+async def reset_hwid(ctx: discord.ApplicationContext, user: str):
+    if not admin_only(ctx):
+        return await ctx.respond("❌ Admin only.", ephemeral=True)
+    status, data = api(f"/api/admin/accounts/{user.lower()}/reset-hwid", "POST", {})
+    if status == 200:
+        await ctx.respond(f"✅ HWID reset for `{user.lower()}`. Next login from any machine rebinds the account.", ephemeral=True)
+    else:
+        await ctx.respond(f"❌ {data.get('message') or 'account not found'}", ephemeral=True)
+
+
+@bot.slash_command(name="ban", guild_ids=[GUILD_ID], description="Ban an account (admin)")
+async def ban(ctx: discord.ApplicationContext, user: str, reason: str = None):
+    if not admin_only(ctx):
+        return await ctx.respond("❌ Admin only.", ephemeral=True)
+    status, data = api(f"/api/admin/accounts/{user.lower()}/ban", "POST", {"reason": reason})
+    if status == 200:
+        await ctx.respond(f"✅ Banned `{user.lower()}`. Their session dies on the next heartbeat.", ephemeral=True)
+    else:
+        await ctx.respond(f"❌ {data.get('message') or 'account not found'}", ephemeral=True)
+
+
+@bot.slash_command(name="unban", guild_ids=[GUILD_ID], description="Unban an account (admin)")
+async def unban(ctx: discord.ApplicationContext, user: str):
+    if not admin_only(ctx):
+        return await ctx.respond("❌ Admin only.", ephemeral=True)
+    status, data = api(f"/api/admin/accounts/{user.lower()}/unban", "POST", {})
+    if status == 200:
+        await ctx.respond(f"✅ Unbanned `{user.lower()}`.", ephemeral=True)
+    else:
+        await ctx.respond(f"❌ {data.get('message') or 'account not found'}", ephemeral=True)
+
+
+@bot.slash_command(name="userinfo", guild_ids=[GUILD_ID], description="Full account status (admin)")
+async def userinfo(ctx: discord.ApplicationContext, user: str):
+    if not admin_only(ctx):
+        return await ctx.respond("❌ Admin only.", ephemeral=True)
+    status, a = api(f"/api/admin/accounts/{user.lower()}")
+    if status != 200:
+        return await ctx.respond("❌ Account not found.", ephemeral=True)
+    u = a.get("user")
+    ban_suffix = f" ({a['banReason']})" if a["banReason"] else ""
+    lines = [
+        f"Account: `{a['username']}`{' — BANNED' if a['banned'] else ''}{ban_suffix}",
+        f"Key: `{a['keyMasked'] or '?'}`",
+        f"Plan: {a['plan'] or '?'} — key status {a['keyStatus'] or '?'}",
+        f"Expires: {fmt_expiry(a['expiresAt'])}",
+        f"Discord: {a['discordTag'] or '—'}",
+    ]
+    if u:
+        import datetime
+        last = datetime.datetime.utcfromtimestamp(u["lastLoginAt"] / 1000).strftime("%Y-%m-%d %H:%M")
+        lines.append(
+            f"Machine: hwid `{u['hwidHash']}`\nLast login: {last} from {u['lastIp']}\n"
+            f"Logins: {u['loginCount']}\nHWID reset pending: {'yes' if u['hwidReset'] else 'no'}")
+    else:
+        lines.append("Machine: not bound yet")
+    await ctx.respond("\n".join(lines), ephemeral=True)
+
+
+if __name__ == "__main__":
+    if not DISCORD.get("enabled") or not DISCORD.get("botToken"):
+        print("[bot] disabled — set discord.enabled and discord.botToken in config.json")
+        raise SystemExit(0)
+    bot.run(DISCORD["botToken"])

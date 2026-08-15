@@ -1,5 +1,6 @@
 package kat.respect.b2.gui.components;
 
+import kat.respect.b2.gui.GuiTheme;
 import kat.respect.b2.gui.NvgUtil;
 import kat.respect.b2.gui.SettingComponent;
 import kat.respect.b2.module.setting.KeySetting;
@@ -34,7 +35,7 @@ public class KeyComponent extends SettingComponent {
         KeySetting ks = getSetting();
 
         if (hovered || listening) {
-            NvgUtil.setColor(col, 0xFF1B1B1B);
+            NvgUtil.setColor(col, GuiTheme.current().subHover);
             NvgUtil.fillRect(vg, col, x, y, width, height);
         }
 

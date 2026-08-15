@@ -1,0 +1,85 @@
+// Respect licensing + module server entrypoint.
+
+import { config } from "./config.ts";
+import * as api from "./api.ts";
+import { ApiError } from "./api.ts";
+import * as db from "./db.ts";
+
+async function route(req: Request): Promise<Response> {
+  const url = new URL(req.url);
+  const path = url.pathname;
+  const method = req.method;
+
+  try {
+    if (method === "GET" && path === "/api/health") {
+      return new Response(JSON.stringify({ ok: true, name: "respect-auth", version: 1 }));
+    }
+
+    // ---- auth ----
+    if (method === "POST" && path === "/api/auth/login") return await api.handleLogin(req);
+    if (method === "GET" && path === "/api/auth/pending") return await api.handlePending(req);
+    if (method === "POST" && path === "/api/auth/heartbeat") return await api.handleHeartbeat(req);
+    if (method === "POST" && path === "/api/auth/logout") return await api.handleLogout(req);
+
+    // ---- modules (session-gated) ----
+    if (method === "GET" && path === "/api/modules/manifest") return await api.handleManifest(req);
+    const dl = path.match(/^\/api\/modules\/download\/([A-Za-z0-9._-]+)$/);
+    if (method === "GET" && dl) return await api.handleModuleDownload(req, decodeURIComponent(dl[1]));
+
+    // ---- admin ----
+    if (method === "POST" && path === "/api/admin/authorize") return await api.handleDiscordAuthorize(req);
+    if (method === "GET" && path === "/api/admin/panel") return await api.adminPanel(req);
+    if (method === "POST" && path === "/api/admin/reload-modules") return await api.adminReloadModules(req);
+    if (method === "GET" && path === "/api/admin/keys") return await api.adminListKeys(req);
+    if (method === "POST" && path === "/api/admin/keys") return await api.adminCreateKeys(req);
+    if (method === "POST" && path === "/api/admin/keys/lookup") return await api.adminLookupKey(req);
+    if (method === "POST" && path === "/api/admin/accounts") return await api.adminCreateAccount(req);
+    const accAct = path.match(/^\/api\/admin\/accounts\/([a-z0-9_]+)\/(reset-hwid|ban|unban)$/);
+    if (method === "POST" && accAct) return await api.adminAccountAction(req, accAct[1], accAct[2]);
+    if (method === "GET" && path.startsWith("/api/admin/accounts/")) {
+      return await api.adminGetAccount(req, decodeURIComponent(path.slice("/api/admin/accounts/".length)));
+    }
+    const keyAct = path.match(/^\/api\/admin\/keys\/([A-Za-z0-9]+)\/(revoke|restore|extend)$/);
+    if (method === "POST" && keyAct) return await api.adminKeyAction(req, keyAct[1], keyAct[2]);
+    if (method === "GET" && path === "/api/admin/users") return await api.adminListUsers(req);
+    const userAct = path.match(/^\/api\/admin\/users\/([A-Za-z0-9]+)\/(reset-hwid|ban|unban|unbind)$/);
+    if (method === "POST" && userAct) return await api.adminUserAction(req, userAct[1], userAct[2]);
+
+    return new Response(JSON.stringify({ error: "NOT_FOUND" }), { status: 404 });
+  } catch (e) {
+    if (e instanceof ApiError) {
+      return new Response(
+        JSON.stringify({ error: e.code, message: e.message }),
+        { status: e.status, headers: { "content-type": "application/json" } },
+      );
+    }
+    console.error("[error]", e);
+    return new Response(JSON.stringify({ error: "INTERNAL", message: String(e) }), {
+      status: 500,
+      headers: { "content-type": "application/json" },
+    });
+  }
+}
+
+if (!config.ed25519.privateKey || !config.moduleMasterKey || !config.adminToken) {
+  console.error(
+    "Missing secrets. Create server/config.json with ed25519 keys, moduleMasterKey and adminToken.\n" +
+      "Generate them with:  deno task gen-keys",
+  );
+  Deno.exit(1);
+}
+
+Deno.serve({ port: config.port, hostname: config.host }, async (req) => {
+  const started = performance.now();
+  const res = await route(req);
+  console.log(
+    `[http] ${req.method} ${new URL(req.url).pathname} ${res.status} ${Math.round(performance.now() - started)}ms`,
+  );
+  return res;
+});
+
+// periodic session cleanup
+setInterval(() => {
+  db.cleanupSessions(Date.now());
+  api.purgePendingLaunches();
+}, 3600_000).unref?.();

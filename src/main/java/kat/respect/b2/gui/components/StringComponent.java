@@ -1,5 +1,6 @@
 package kat.respect.b2.gui.components;
 
+import kat.respect.b2.gui.GuiTheme;
 import kat.respect.b2.gui.NvgUtil;
 import kat.respect.b2.gui.SettingComponent;
 import kat.respect.b2.module.setting.StringSetting;
@@ -34,7 +35,7 @@ public class StringComponent extends SettingComponent {
 
         // Sub-row background (hover only)
         if (hovered || focused) {
-            NvgUtil.setColor(col, 0xFF141726);
+            NvgUtil.setColor(col, GuiTheme.current().pickerBg);
             NvgUtil.fillRect(vg, col, x, y, width, height);
         }
 

@@ -297,15 +297,7 @@ public final class PacketUtils {
         if (mc.player == null || menu == null) return;
         sendContainerClick(menu.containerId, menu.getStateId(), (short) slotId, (byte) button, input, new Int2ObjectArrayMap<>(), HashedStack.EMPTY);
         try {
-            if (input == ContainerInput.SWAP) {
-                int targetSlot = button == 40 ? 45 : button + 36;
-                ItemStack slotStack = menu.getSlot(slotId).getItem().copy();
-                ItemStack targetStack = menu.getSlot(targetSlot).getItem().copy();
-                menu.getSlot(slotId).set(targetStack);
-                menu.getSlot(targetSlot).set(slotStack);
-            } else if (input == ContainerInput.QUICK_MOVE) {
-                menu.quickMoveStack(mc.player, slotId);
-            }
+            menu.clicked(slotId, button, input, mc.player);
         } catch (Exception ignored) {}
     }
 

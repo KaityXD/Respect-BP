@@ -2,7 +2,7 @@ package kat.respect.b2.gui;
 
 import kat.respect.b2.gui.components.*;
 import kat.respect.b2.module.Module;
-import kat.respect.b2.module.modules.client.ClickGUI;
+import kat.respect.b2.bridge.ClickGuiSettings;
 import kat.respect.b2.module.setting.*;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
@@ -73,7 +73,7 @@ public class ModuleButton {
     }
 
     public int getRowHeight() {
-        String mMode = ClickGUI.moduleHeight.getValue();
+        String mMode = ClickGuiSettings.moduleHeight.getValue();
         if ("Slim (14px)".equals(mMode)) return 14;
         if ("Tall (18px)".equals(mMode)) return 18;
         return 16;
@@ -101,8 +101,9 @@ public class ModuleButton {
         boolean hovered = isHeaderHovered((int) mouseX, (int) mouseY, x, y, width);
         boolean enabled = module.isEnabled();
 
-        // Row background (#141414 idle, #1E1E1E hover)
-        NvgUtil.setColor(col, hovered ? 0xFF1E1E1E : 0xFF141414);
+        // Row background
+        GuiTheme theme = GuiTheme.current();
+        NvgUtil.setColor(col, hovered ? theme.rowHover : theme.rowBg);
         NvgUtil.fillRect(vg, col, x, y, width, rowH);
 
         float fontSize = rowH >= 18 ? 10.5f : (rowH >= 16 ? 10.0f : 9.5f);
@@ -113,7 +114,7 @@ public class ModuleButton {
             NvgUtil.setColor(col, accentColor | 0xFF000000);
             NvgUtil.drawText(vg, col, module.getName(), x + 5f, y + textOffsetY, fontSize, NvgUtil.ALIGN_LEFT_TOP);
         } else {
-            NvgUtil.setColor(col, hovered ? (fontColor | 0xFF000000) : 0xFFCCCCCC);
+            NvgUtil.setColor(col, hovered ? (fontColor | 0xFF000000) : theme.dimText);
             NvgUtil.drawText(vg, col, module.getName(), x + 5f, y + textOffsetY, fontSize, NvgUtil.ALIGN_LEFT_TOP);
         }
 
@@ -138,7 +139,7 @@ public class ModuleButton {
         }
     }
 
-    public boolean mouseClicked(MouseButtonEvent event, int x, int y, int width) {
+    public boolean mouseClicked(MouseButtonEvent event, int x, int y, int width, float visibleBottom) {
         int mouseX = (int) event.x();
         int mouseY = (int) event.y();
         int btn = event.buttonInfo().button();
@@ -161,13 +162,14 @@ public class ModuleButton {
             for (SettingComponent sc : settingComponents) {
                 if (sc.getSetting().isVisible()) {
                     sc.setPosition(x + childIndent, currentY, childWidth);
-                    if (sc.mouseClicked(event, false)) return true;
+                    // clipped out of view — ignore, so the panel below gets the click
+                    if (currentY < visibleBottom && sc.mouseClicked(event, false)) return true;
                     currentY += sc.getHeight();
                 }
             }
 
             moduleKeybindComponent.setPosition(x + childIndent, currentY, childWidth);
-            if (moduleKeybindComponent.mouseClicked(event, false)) return true;
+            if (currentY < visibleBottom && moduleKeybindComponent.mouseClicked(event, false)) return true;
         }
 
         return false;

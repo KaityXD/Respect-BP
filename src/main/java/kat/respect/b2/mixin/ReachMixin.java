@@ -1,6 +1,6 @@
 package kat.respect.b2.mixin;
 
-import kat.respect.b2.module.modules.combat.Reach;
+import kat.respect.b2.bridge.ReachBridge;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -28,13 +28,13 @@ public class ReachMixin {
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;entityInteractionRange()D")
     )
     private double respectB2$extendReach(LocalPlayer player, float partialTick, Entity camera) {
-        return Math.max(Reach.getActiveReachDistance(), player.entityInteractionRange());
+        return Math.max(ReachBridge.getActiveReachDistance(), player.entityInteractionRange());
     }
 
     /** Vape's Vertical Check: a target more than 0.2 blocks above/below you is not hittable. */
     @Inject(method = "raycastHitResult", at = @At("RETURN"), cancellable = true)
     private void respectB2$verticalCheck(float partialTick, Entity camera, CallbackInfoReturnable<HitResult> cir) {
-        if (!Reach.isVerticalCheckEnabled()) return;
+        if (!ReachBridge.isVerticalCheckEnabled()) return;
         LocalPlayer player = (LocalPlayer) (Object) this;
         if (cir.getReturnValue() instanceof EntityHitResult ehr) {
             Entity target = ehr.getEntity();

@@ -1,7 +1,7 @@
 package kat.respect.b2.gui;
 
 import kat.respect.b2.module.Category;
-import kat.respect.b2.module.modules.client.ClickGUI;
+import kat.respect.b2.bridge.ClickGuiSettings;
 import kat.respect.b2.nanovg.NanoVGFrame;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -27,7 +27,20 @@ public class ClickGuiScreen extends Screen {
 
     private final List<CategoryPanel> panels = new ArrayList<>();
     private ConfigPanel configPanel;
+    private PanelModeGui panelMode;
     private String hoveredDescription = "";
+
+    /** Window-mode panel width — restored when leaving Panel mode. */
+    private static final int WINDOW_PANEL_WIDTH = 135;
+
+    private static final Category[] DISPLAY_CATEGORIES = {
+            Category.COMBAT,
+            Category.MOVEMENT,
+            Category.RENDER,
+            Category.WORLD,
+            Category.MISC,
+            Category.INTERFACE
+    };
 
     private int leftTexId = -1;
     private int rightTexId = -1;
@@ -70,17 +83,10 @@ public class ClickGuiScreen extends Screen {
 
         int startX = 15;
         int startY = 15;
-        int panelWidth = 135;
+        int panelWidth = WINDOW_PANEL_WIDTH;
         int spacing = 142;
 
-        Category[] displayCategories = new Category[] {
-                Category.COMBAT,
-                Category.MOVEMENT,
-                Category.RENDER,
-                Category.WORLD,
-                Category.MISC,
-                Category.INTERFACE
-        };
+        Category[] displayCategories = DISPLAY_CATEGORIES;
 
         for (int i = 0; i < displayCategories.length; i++) {
             panels.add(new CategoryPanel(displayCategories[i], startX + (i * spacing), startY, panelWidth));
@@ -88,29 +94,71 @@ public class ClickGuiScreen extends Screen {
 
         configPanel = new ConfigPanel(startX + (displayCategories.length * spacing), startY, panelWidth);
         configPanel.refresh();
+
+        panelMode = new PanelModeGui(configPanel);
+    }
+
+    /** Puts every panel back to its default position (used by Reset Positions). */
+    public void resetPanelPositions() {
+        int startX = 15;
+        int startY = 15;
+        int spacing = 142;
+
+        for (CategoryPanel panel : panels) {
+            int idx = -1;
+            for (int i = 0; i < DISPLAY_CATEGORIES.length; i++) {
+                if (DISPLAY_CATEGORIES[i] == panel.getCategory()) {
+                    idx = i;
+                    break;
+                }
+            }
+            if (idx >= 0) {
+                panel.setX(startX + idx * spacing);
+                panel.setY(startY);
+            }
+        }
+
+        if (configPanel != null) {
+            configPanel.setEmbedded(false, 200);
+            configPanel.setX(startX + DISPLAY_CATEGORIES.length * spacing);
+            configPanel.setY(startY);
+            configPanel.setWidth(WINDOW_PANEL_WIDTH);
+        }
+
+        if (panelMode != null) {
+            panelMode.resetPosition();
+        }
     }
 
     public ConfigPanel getConfigPanel() {
         return configPanel;
     }
 
+    public PanelModeGui getPanelMode() {
+        return panelMode;
+    }
+
+    public boolean isPanelMode() {
+        return ClickGuiSettings.mode.isMode("Panel");
+    }
+
     public int getHeaderColor() {
-        return ClickGUI.clientColour.getValue();
+        return GuiTheme.current().headerColor;
     }
 
     public int getFontColor() {
-        return ClickGUI.fontColour.getValue();
+        return GuiTheme.current().fontColor;
     }
 
     public int getAccentColor() {
-        return ClickGUI.accentColour.getValue();
+        return GuiTheme.current().accentColor;
     }
 
     public float getScale() {
         if (isDraggingAny) {
             return lockedScale;
         }
-        float rawScale = ClickGUI.scale.getValue().floatValue();
+        float rawScale = ClickGuiSettings.scale.getValue().floatValue();
         return Math.max(0.7f, Math.min(1.3f, rawScale));
     }
 
@@ -146,7 +194,7 @@ public class ClickGuiScreen extends Screen {
             if (openProgress > 0.995f) openProgress = 1f;
         }
 
-        if (!"None".equalsIgnoreCase(ClickGUI.background.getValue())) {
+        if (!"None".equalsIgnoreCase(ClickGuiSettings.background.getValue())) {
             RenderUtil.fillRect(graphics, 0, 0, this.width, this.height, 0x66000000);
         }
     }
@@ -175,12 +223,17 @@ public class ClickGuiScreen extends Screen {
             int fontColor = getFontColor();
             int accentColor = getAccentColor();
 
-            int panelCount = panels.size();
-            for (int i = 0; i < panelCount; i++) {
-                panels.get(i).renderNanoVG(vg, col, paint, mX, mY, headerColor, fontColor, accentColor, descOut, w, h);
-            }
-            if (configPanel != null) {
-                configPanel.renderNanoVG(vg, col, paint, mX, mY, headerColor, fontColor, accentColor, descOut, w, h);
+            if (isPanelMode()) {
+                panelMode.renderNanoVG(vg, col, paint, mX, mY, headerColor, fontColor, accentColor, descOut, w, h);
+            } else {
+                int panelCount = panels.size();
+                for (int i = 0; i < panelCount; i++) {
+                    panels.get(i).renderNanoVG(vg, col, paint, mX, mY, headerColor, fontColor, accentColor, descOut, w, h);
+                }
+                if (configPanel != null) {
+                    configPanel.setEmbedded(false, 200);
+                    configPanel.renderNanoVG(vg, col, paint, mX, mY, headerColor, fontColor, accentColor, descOut, w, h);
+                }
             }
             hoveredDescription = descOut[0];
 
@@ -191,12 +244,12 @@ public class ClickGuiScreen extends Screen {
     }
 
     private void renderCornerImages(long vg, NVGPaint paint, float w, float h) {
-        if (!ClickGUI.renderImages.getValue()) return;
+        if (!ClickGuiSettings.renderImages.getValue()) return;
 
-        float alpha = ClickGUI.imageOpacity.getValue().floatValue() * openProgress;
+        float alpha = ClickGuiSettings.imageOpacity.getValue().floatValue() * openProgress;
         if (alpha <= 0.001f) return;
 
-        boolean withBg = ClickGUI.imageBackground.getValue();
+        boolean withBg = ClickGuiSettings.imageBackground.getValue();
         leftTexId = loadSideTexture(vg, leftTexId, leftTexWithBg, withBg, true);
         leftTexWithBg = withBg;
         rightTexId = loadSideTexture(vg, rightTexId, rightTexWithBg, withBg, false);
@@ -248,7 +301,7 @@ public class ClickGuiScreen extends Screen {
     }
 
     private void renderBackgroundNvg(long vg, NVGColor col, NVGPaint paint, float w, float h) {
-        String bgMode = ClickGUI.background.getValue();
+        String bgMode = ClickGuiSettings.background.getValue();
         if ("Dim".equalsIgnoreCase(bgMode)) {
             NvgUtil.setColor(col, 0x66000000);
             NvgUtil.fillRect(vg, col, 0, 0, w, h);
@@ -257,7 +310,7 @@ public class ClickGuiScreen extends Screen {
 
     private void renderTooltipNvg(long vg, NVGColor col, NVGPaint paint, float mX, float mY, int headerColor, int fontColor, float w, float h) {
         if (hoveredDescription == null || hoveredDescription.isEmpty()) return;
-        String mode = ClickGUI.descriptions.getValue();
+        String mode = ClickGuiSettings.descriptions.getValue();
         if ("Off".equalsIgnoreCase(mode)) return;
 
         float size = 9.0f;
@@ -276,7 +329,8 @@ public class ClickGuiScreen extends Screen {
         if (x + boxW > w - 4) x = mX - boxW - 4;
         if (y + boxH > h - 4) y = mY - boxH - 4;
 
-        NvgUtil.setColor(col, 0xF0101010);
+        GuiTheme theme = GuiTheme.current();
+        NvgUtil.setColor(col, NvgUtil.withAlpha(theme.panelBg, 0xF0));
         NvgUtil.fillRect(vg, col, x, y, boxW, boxH);
 
         NvgUtil.setColor(col, headerColor | 0xFF000000);
@@ -290,9 +344,13 @@ public class ClickGuiScreen extends Screen {
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         MouseButtonEvent scaled = scaledEvent(event);
 
-        float newLockedScale = Math.max(0.7f, Math.min(1.3f, ClickGUI.scale.getValue().floatValue()));
+        float newLockedScale = Math.max(0.7f, Math.min(1.3f, ClickGuiSettings.scale.getValue().floatValue()));
         isDraggingAny = true;
         lockedScale = newLockedScale;
+
+        if (isPanelMode()) {
+            return panelMode.mouseClicked(scaled, doubleClick) || super.mouseClicked(event, doubleClick);
+        }
 
         if (configPanel != null && configPanel.mouseClicked(scaled, doubleClick)) {
             return true;
@@ -312,6 +370,10 @@ public class ClickGuiScreen extends Screen {
     @Override
     public boolean mouseReleased(MouseButtonEvent event) {
         isDraggingAny = false;
+        if (isPanelMode()) {
+            panelMode.mouseReleased(scaledEvent(event));
+            return super.mouseReleased(event);
+        }
         if (configPanel != null) {
             configPanel.mouseReleased(scaledEvent(event));
         }
@@ -324,6 +386,10 @@ public class ClickGuiScreen extends Screen {
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
         MouseButtonEvent scaled = scaledEvent(event);
+        if (isPanelMode()) {
+            if (panelMode.mouseDragged(scaled, dragX / getTotalScale(), dragY / getTotalScale())) return true;
+            return super.mouseDragged(event, dragX, dragY);
+        }
         if (configPanel != null && configPanel.mouseDragged(scaled, dragX / getTotalScale(), dragY / getTotalScale())) return true;
         for (CategoryPanel panel : panels) {
             if (panel.mouseDragged(scaled, dragX / getTotalScale(), dragY / getTotalScale())) return true;
@@ -333,18 +399,26 @@ public class ClickGuiScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
-        if (configPanel != null && configPanel.mouseScrolled(sx(mouseX), sy(mouseY), scrollY, ClickGUI.scrollSpeed.getValue())) return true;
+        if (isPanelMode()) {
+            return panelMode.mouseScrolled(sx(mouseX), sy(mouseY), scrollY, ClickGuiSettings.scrollSpeed.getValue())
+                    || super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
+        }
+        if (configPanel != null && configPanel.mouseScrolled(sx(mouseX), sy(mouseY), scrollY, ClickGuiSettings.scrollSpeed.getValue())) return true;
         for (CategoryPanel panel : panels) {
-            if (panel.mouseScrolled(sx(mouseX), sy(mouseY), scrollY, ClickGUI.scrollSpeed.getValue())) return true;
+            if (panel.mouseScrolled(sx(mouseX), sy(mouseY), scrollY, ClickGuiSettings.scrollSpeed.getValue())) return true;
         }
         return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
     }
 
     @Override
     public boolean keyPressed(KeyEvent event) {
-        if (configPanel != null && configPanel.keyPressed(event)) return true;
-        for (CategoryPanel panel : panels) {
-            if (panel.keyPressed(event)) return true;
+        if (isPanelMode()) {
+            if (panelMode.keyPressed(event)) return true;
+        } else {
+            if (configPanel != null && configPanel.keyPressed(event)) return true;
+            for (CategoryPanel panel : panels) {
+                if (panel.keyPressed(event)) return true;
+            }
         }
         if (event.key() == GLFW.GLFW_KEY_ESCAPE) {
             this.onClose();
@@ -355,6 +429,9 @@ public class ClickGuiScreen extends Screen {
 
     @Override
     public boolean charTyped(CharacterEvent event) {
+        if (isPanelMode()) {
+            return panelMode.charTyped(event) || super.charTyped(event);
+        }
         if (configPanel != null && configPanel.charTyped(event)) return true;
         for (CategoryPanel panel : panels) {
             if (panel.charTyped(event)) return true;
@@ -364,7 +441,7 @@ public class ClickGuiScreen extends Screen {
 
     @Override
     public boolean isPauseScreen() {
-        return "Pause".equalsIgnoreCase(ClickGUI.pauseGame.getValue());
+        return "Pause".equalsIgnoreCase(ClickGuiSettings.pauseGame.getValue());
     }
 
     @Override

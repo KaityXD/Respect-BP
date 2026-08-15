@@ -1,6 +1,6 @@
 package kat.respect.b2.mixin;
 
-import kat.respect.b2.module.modules.movement.MovementFix;
+import kat.respect.b2.bridge.MovementBridge;
 import net.minecraft.client.player.ClientInput;
 import net.minecraft.client.player.KeyboardInput;
 import net.minecraft.world.entity.player.Input;
@@ -15,6 +15,6 @@ public abstract class KeyboardInputMixin extends ClientInput {
             at = @At(value = "NEW", target = "(ZZZZZZZ)Lnet/minecraft/world/entity/player/Input;")
     )
     private Input respectB2$modifyMovementInput(Input original) {
-        return MovementFix.correctInput(original);
+        return MovementBridge.correctInput(original);
     }
 }

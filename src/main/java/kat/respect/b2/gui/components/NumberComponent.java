@@ -1,5 +1,6 @@
 package kat.respect.b2.gui.components;
 
+import kat.respect.b2.gui.GuiTheme;
 import kat.respect.b2.gui.NvgUtil;
 import kat.respect.b2.gui.SettingComponent;
 import kat.respect.b2.module.setting.NumberSetting;
@@ -30,7 +31,7 @@ public class NumberComponent extends SettingComponent {
         NumberSetting ns = getSetting();
 
         if (hovered || dragging) {
-            NvgUtil.setColor(col, 0xFF1B1B1B);
+            NvgUtil.setColor(col, GuiTheme.current().subHover);
             NvgUtil.fillRect(vg, col, x, y, width, height);
         }
 
@@ -54,7 +55,7 @@ public class NumberComponent extends SettingComponent {
         double pct = Math.max(0.0, Math.min(1.0, (val - min) / (max - min)));
         float fillW = (float) Math.max(1.0, trackW * pct);
 
-        NvgUtil.setColor(col, 0xFF2A2A2A);
+        NvgUtil.setColor(col, GuiTheme.current().sliderTrack);
         NvgUtil.fillRect(vg, col, trackX, trackY, trackW, trackH);
 
         NvgUtil.setColor(col, accentColor | 0xFF000000);
@@ -65,7 +66,7 @@ public class NumberComponent extends SettingComponent {
         float handleH = 5f;
         float handleX = trackX + fillW - handleW / 2f;
         float handleY = trackY + trackH / 2f - handleH / 2f;
-        NvgUtil.setColor(col, 0xFFFFFFFF);
+        NvgUtil.setColor(col, fontColor | 0xFF000000);
         NvgUtil.fillRect(vg, col, handleX, handleY, handleW, handleH);
     }
 
@@ -97,10 +98,9 @@ public class NumberComponent extends SettingComponent {
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
         if (dragging) {
-            NumberSetting ns = getSetting();
-            double trackW = Math.max(1.0, width - 20f);
-            double delta = dragX / trackW * (ns.getMax() - ns.getMin());
-            ns.setValue(ns.getValue() + delta);
+            // Track the absolute mouse position — immune to accumulated-delta
+            // semantics, so the slider follows the cursor exactly at any scale.
+            updateValue((float) event.x());
             return true;
         }
         return false;
