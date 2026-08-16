@@ -3,6 +3,7 @@ package kat.respect.b2.mixin;
 import kat.respect.b2.event.EventBus;
 import kat.respect.b2.event.events.MotionEvent;
 import kat.respect.b2.event.events.PlayerTickEvent;
+import kat.respect.b2.rotation.RotationManager;
 import kat.respect.b2.util.RotationHandler;
 import kat.respect.b2.util.ServerRotationHandler;
 import net.minecraft.client.player.LocalPlayer;
@@ -18,6 +19,11 @@ public class LocalPlayerMixin {
     @Inject(method = {"sendPosition", "method_5859"}, at = @At("RETURN"))
     private void onSendPositionPost(CallbackInfo ci) {
         LocalPlayer player = (LocalPlayer) (Object) this;
+
+        // Managed rotation engine: the move packet just went out, so restore the
+        // real rotation and the remapped WASD states before the POST MotionEvent
+        // and the render thread see them.
+        RotationManager.INSTANCE.onSendPositionPost(player);
 
         if (ServerRotationHandler.isHasSilentRotation()) {
             player.yHeadRot = ServerRotationHandler.getServerYaw();
@@ -70,6 +76,11 @@ public class LocalPlayerMixin {
     private void onAiStepPre(CallbackInfo ci) {
         LocalPlayer player = (LocalPlayer) (Object) this;
 
+        // Managed rotation engine: advance the active controller and apply the
+        // managed yaw/pitch to the real rotation before the silent handlers
+        // snapshot it, so vanilla sends the rotation with the move packets.
+        RotationManager.INSTANCE.onPlayerTickHead(player);
+
         RotationHandler.startTick();
         RotationHandler.setOriginal(player.getYRot(), player.getXRot());
 
@@ -115,5 +126,13 @@ public class LocalPlayerMixin {
                 }
             }
         }
+    }
+
+    @Inject(method = {"tick", "method_5773"}, at = @At("RETURN"))
+    private void onPlayerTickReturn(CallbackInfo ci) {
+        // Fallback restore: sendPosition is not called every tick (e.g. while
+        // airborne), so make sure the managed rotation and key remaps never leak
+        // past the tick.
+        RotationManager.INSTANCE.onPlayerTickReturn((LocalPlayer) (Object) this);
     }
 }

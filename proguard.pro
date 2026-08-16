@@ -39,6 +39,7 @@
 -keep class kat.respect.b2.friend.** { *; }
 -keep class kat.respect.b2.gui.ClickGuiScreen { *; }
 -keep class kat.respect.b2.module.** { *; }
+-keep class kat.respect.b2.rotation.** { *; }
 -keep class kat.respect.b2.util.** { *; }
 
 # noise from nested-jar libs that aren't on the library classpath

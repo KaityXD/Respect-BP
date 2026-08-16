@@ -1,6 +1,10 @@
 package kat.respect.b2.util;
 
 import kat.respect.b2.module.Module;
+import kat.respect.b2.rotation.AdaptiveRotationController;
+import kat.respect.b2.rotation.MouseRotationController;
+import kat.respect.b2.rotation.RotationAngles;
+import kat.respect.b2.rotation.RotationManager;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -19,6 +23,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.Optional;
 import java.util.function.Consumer;
 
 /**
@@ -256,40 +261,113 @@ public final class RotationEngine {
         public boolean execute() {
             if (mc.player == null) return false;
 
-            boolean rotated = false;
             if (directYaw != null && directPitch != null) {
-                float[] targetRot = new float[]{directYaw, directPitch};
-                float[] base = silent ? RotationUtils.getLastRotations() : new float[]{mc.player.getYRot(), mc.player.getXRot()};
-                targetRot = RotationUtils.ensureContinuity(base, targetRot);
-                float[] fixed = RotationUtils.getFixedRotations(base,
-                        RotationUtils.getTargetRotations(base, targetRot, yawSpeed, pitchSpeed, silent, aimType));
-
-                if (silent) {
-                    RotationUtils.applySilentRotations(fixed);
-                } else {
-                    RotationUtils.applyClientRotations(fixed);
-                }
-                rotated = true;
-            } else if (entityTarget != null) {
+                return aimFixed(directYaw, directPitch);
+            }
+            if (entityTarget != null) {
+                Vec3 aimPoint;
                 if (predictTicks > 0) {
-                    Vec3 predicted = RotationUtils.predictAimPoint(entityTarget, predictTicks, points);
-                    rotated = RotationUtils.rotateTo(predicted, yawSpeed, pitchSpeed, silent, aimType, requester, priority);
+                    aimPoint = RotationUtils.predictAimPoint(entityTarget, predictTicks, points);
                 } else {
-                    rotated = RotationUtils.rotateTo(entityTarget, yawSpeed, pitchSpeed, silent, aimType, points, multipoint, random, throughWalls, requester, priority);
+                    float pt = mc.getDeltaTracker().getGameTimeDeltaPartialTick(false);
+                    float shrink = multipoint * 0.01f;
+                    Optional<Vec3> opt = RotationUtils.getPossiblePoints(entityTarget, shrink, points, random, throughWalls, pt);
+                    if (opt.isEmpty()) return false;
+                    aimPoint = opt.get();
                 }
-            } else if (vecTarget != null) {
-                rotated = RotationUtils.rotateTo(vecTarget, yawSpeed, pitchSpeed, silent, aimType, requester, priority);
+                return aimAt(aimPoint);
             }
+            if (vecTarget != null) {
+                return aimAt(vecTarget);
+            }
+            return false;
+        }
 
-            if (rotated) {
-                if (onTick != null) {
-                    onTick.accept(RotationUtils.getLastRotations());
+        // =================================================================
+        //  Managed engine backends (kat.respect.b2.rotation)
+        // =================================================================
+
+        private boolean aimAt(Vec3 point) {
+            RotationManager rm = RotationManager.INSTANCE;
+            rm.rotationControlClaim.setPriority(requester, priority.getValue());
+            if (!rm.rotationControlClaim.acquire(requester, true)) return false;
+
+            MouseRotationController controller = reuseOrCreate(rm);
+            if (!(controller instanceof AdaptiveRotationController adaptive)) return false;
+            adaptive.setTarget(point);
+            configureController(adaptive);
+            rm.setController(adaptive);
+            rm.setCameraMode(!silent);
+            if (aimType == RotationUtils.AimType.BLATANT) {
+                RotationAngles target = adaptive.calculateRotation(point);
+                rm.snapControllerToTarget(target.getYaw(), target.getPitch());
+            } else {
+                rm.advanceAndApplyNow(1);
+            }
+            fireCallbacks();
+            return true;
+        }
+
+        private boolean aimFixed(float yaw, float pitch) {
+            RotationManager rm = RotationManager.INSTANCE;
+            rm.rotationControlClaim.setPriority(requester, priority.getValue());
+            if (!rm.rotationControlClaim.acquire(requester, true)) return false;
+
+            MouseRotationController controller = reuseOrCreate(rm);
+            if (!(controller instanceof AdaptiveRotationController adaptive)) return false;
+            adaptive.setTargetRotation(yaw, pitch);
+            configureController(adaptive);
+            rm.setController(adaptive);
+            rm.setCameraMode(!silent);
+            if (aimType == RotationUtils.AimType.BLATANT) {
+                rm.snapControllerToTarget(yaw, pitch);
+            } else {
+                rm.advanceAndApplyNow(1);
+            }
+            fireCallbacks();
+            return true;
+        }
+
+        /**
+         * Reuses the controller the requester already owns when re-aiming, so
+         * per-tick execute() calls keep rotation continuity instead of
+         * recreating the controller and resetting its state every tick.
+         */
+        private MouseRotationController reuseOrCreate(RotationManager rm) {
+            MouseRotationController active = rm.getActiveController();
+            if (active instanceof AdaptiveRotationController && rm.rotationControlClaim.isOwnedBy(requester)) {
+                return active;
+            }
+            return new AdaptiveRotationController();
+        }
+
+        private void configureController(AdaptiveRotationController controller) {
+            // Old speeds were degrees/second; the engine consumes pixels per
+            // update with ~50 updates/tick, so deg/s maps to speed via /37.5
+            // (matches Vape's scaleAngleToRotationSpeed).
+            controller.setSpeed(Math.max(yawSpeed, pitchSpeed) / 37.5f);
+            controller.setTolerance(3.0f);
+            switch (aimType) {
+                case WINDMOUSE -> {
+                    controller.setLinearAcceleration(true);
+                    controller.setRandomizeMovement(true);
                 }
-                if (onComplete != null) {
-                    onComplete.run();
+                case BLATANT -> controller.setClampStepToRemaining(true);
+                case REGULAR -> {
                 }
             }
-            return rotated;
+        }
+
+        private void fireCallbacks() {
+            if (onTick != null) {
+                onTick.accept(new float[]{
+                        RotationManager.INSTANCE.getManagedYaw(),
+                        RotationManager.INSTANCE.getManagedPitch()
+                });
+            }
+            if (onComplete != null) {
+                onComplete.run();
+            }
         }
     }
 
@@ -880,12 +958,19 @@ public final class RotationEngine {
         }
 
         public boolean execute() {
-            boolean stillRotating = RotationUtils.rotateBack(silent, speed, speed, aimType, scaleSpeed);
-            if (!stillRotating) {
-                RotationUtils.releaseControl(requester);
-                if (onComplete != null) onComplete.run();
+            RotationManager rm = RotationManager.INSTANCE;
+            if (requester != null) {
+                rm.releaseOwned(requester);
+            } else if (rm.getActiveController() != null) {
+                rm.releaseController(rm.getActiveController());
             }
-            return !stillRotating;
+            if (rm.isStillReturning()) {
+                return true;
+            }
+            if (onComplete != null) {
+                onComplete.run();
+            }
+            return false;
         }
     }
 
