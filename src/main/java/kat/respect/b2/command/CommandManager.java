@@ -53,6 +53,8 @@ public final class CommandManager {
             ChatUtils.info(" .config load <name> - Load config");
             ChatUtils.info(" .config list - List all configs");
             ChatUtils.info(" .config delete <name> - Delete config");
+            ChatUtils.info(" .config share <name> - Upload a config + get a share code");
+            ChatUtils.info(" .config import <code> - Import a config by share code");
         } else {
             ChatUtils.error("Unknown command. Type .help for a list of commands.");
         }
@@ -60,7 +62,7 @@ public final class CommandManager {
 
     private void handleConfigCommand(String[] args) {
         if (args.length < 2) {
-            ChatUtils.warn("Usage: .config <save|load|list|delete> [name]");
+            ChatUtils.warn("Usage: .config <save|load|list|delete|share|import> [name|code]");
             return;
         }
 
@@ -109,7 +111,65 @@ public final class CommandManager {
                     ChatUtils.error("Config file not found to delete: " + name);
                 }
             }
-            default -> ChatUtils.warn("Usage: .config <save|load|list|delete> [name]");
+            case "share", "upload" -> {
+                if (args.length < 3) {
+                    ChatUtils.warn("Usage: .config share <name>");
+                    return;
+                }
+                String name = args[2];
+                String content = ConfigManager.getInstance().exportConfig(name);
+                if (content == null) {
+                    ChatUtils.error("Config not found: " + name);
+                    return;
+                }
+                ChatUtils.info("Uploading config \"" + name + "\" to the cloud…");
+                Thread t = new Thread(() -> {
+                    String code = kat.respect.b2.auth.AuthClient.uploadConfig(name, content);
+                    net.minecraft.client.Minecraft.getInstance().execute(() -> {
+                        if (code == null) {
+                            ChatUtils.error("Upload failed.");
+                        } else if (code.startsWith("ERR:")) {
+                            ChatUtils.error(code.substring(4));
+                        } else {
+                            ChatUtils.info("Shared! Code: §a" + code);
+                            ChatUtils.info("Anyone can import it with §a.config import " + code
+                                    + "§f, or fetch it in Discord with /config get.");
+                        }
+                    });
+                }, "respect-config-share");
+                t.setDaemon(true);
+                t.start();
+            }
+            case "import", "get" -> {
+                if (args.length < 3) {
+                    ChatUtils.warn("Usage: .config import <code>");
+                    return;
+                }
+                String code = args[2];
+                ChatUtils.info("Fetching shared config…");
+                Thread t = new Thread(() -> {
+                    String[] cfg = kat.respect.b2.auth.AuthClient.importConfig(code);
+                    net.minecraft.client.Minecraft.getInstance().execute(() -> {
+                        if (cfg == null) {
+                            ChatUtils.error("Could not fetch config (bad code, expired session, or server offline).");
+                            return;
+                        }
+                        String name = cfg[0];
+                        if (ConfigManager.getInstance().writeConfig(name, cfg[1])) {
+                            if (ConfigManager.getInstance().loadConfig(name)) {
+                                ChatUtils.info("Imported and applied config: " + name);
+                            } else {
+                                ChatUtils.info("Downloaded config: " + name + " (run .config load " + name + " to apply)");
+                            }
+                        } else {
+                            ChatUtils.error("Failed to save the downloaded config.");
+                        }
+                    });
+                }, "respect-config-import");
+                t.setDaemon(true);
+                t.start();
+            }
+            default -> ChatUtils.warn("Usage: .config <save|load|list|delete|share|import> [name|code]");
         }
     }
 }

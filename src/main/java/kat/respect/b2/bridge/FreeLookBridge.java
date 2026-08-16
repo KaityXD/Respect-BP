@@ -18,30 +18,53 @@ public final class FreeLookBridge {
         float getCameraPitch();
     }
 
-    private static Hook hook;
+    private static final java.util.List<Hook> hooks = new java.util.concurrent.CopyOnWriteArrayList<>();
 
     public static void register(Hook h) {
-        hook = h;
+        if (h != null && !hooks.contains(h)) {
+            hooks.add(h);
+        }
+    }
+
+    public static void unregister(Hook h) {
+        hooks.remove(h);
+    }
+
+    private static Hook getActiveHook() {
+        for (int i = hooks.size() - 1; i >= 0; i--) {
+            Hook h = hooks.get(i);
+            if (h != null && h.isEnabled()) {
+                return h;
+            }
+        }
+        return null;
     }
 
     public static boolean isActive() {
-        return hook != null && hook.isEnabled();
+        return getActiveHook() != null;
     }
 
     public static void applyTurn(double x, double y) {
-        if (hook != null && hook.isEnabled()) hook.applyTurn(x, y);
+        Hook active = getActiveHook();
+        if (active != null) active.applyTurn(x, y);
     }
 
     public static void onFrame() {
-        if (hook != null) hook.onFrame();
+        for (Hook h : hooks) {
+            if (h != null && h.isEnabled()) {
+                h.onFrame();
+            }
+        }
     }
 
     public static float getCameraYaw() {
-        return hook == null ? Float.NaN : hook.getCameraYaw();
+        Hook active = getActiveHook();
+        return active == null ? Float.NaN : active.getCameraYaw();
     }
 
     public static float getCameraPitch() {
-        return hook == null ? Float.NaN : hook.getCameraPitch();
+        Hook active = getActiveHook();
+        return active == null ? Float.NaN : active.getCameraPitch();
     }
 
     private FreeLookBridge() {

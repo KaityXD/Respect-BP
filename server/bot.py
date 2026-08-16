@@ -206,6 +206,19 @@ async def reset_hwid(ctx: discord.ApplicationContext, user: str):
         await ctx.respond(f"❌ {data.get('message') or 'account not found'}", ephemeral=True)
 
 
+@bot.slash_command(name="rekey", guild_ids=[GUILD_ID], description="Swap the license key on an existing account (admin)")
+async def rekey(ctx: discord.ApplicationContext, user: str, key: str):
+    if not admin_only(ctx):
+        return await ctx.respond("❌ Admin only.", ephemeral=True)
+    status, data = api(f"/api/admin/accounts/{user.lower()}/rekey", "POST", {"key": key})
+    if status == 200:
+        await ctx.respond(
+            f"✅ New key applied to `{user.lower()}`. They need to log in again — "
+            f"old sessions were killed.", ephemeral=True)
+    else:
+        await ctx.respond(f"❌ {data.get('message') or 'rekey failed'}", ephemeral=True)
+
+
 @bot.slash_command(name="ban", guild_ids=[GUILD_ID], description="Ban an account (admin)")
 async def ban(ctx: discord.ApplicationContext, user: str, reason: str = None):
     if not admin_only(ctx):
@@ -253,6 +266,86 @@ async def userinfo(ctx: discord.ApplicationContext, user: str):
     else:
         lines.append("Machine: not bound yet")
     await ctx.respond("\n".join(lines), ephemeral=True)
+
+
+# ---------------------------------------------------------------------------
+# Config sharing — account-scoped, shareable by code
+#   /config list           your configs + share codes
+#   /config upload         store a config under your account
+#   /config get <code>     fetch any shared config by code
+#   /config delete <name>  remove one of your configs
+# ---------------------------------------------------------------------------
+
+config_group = bot.create_group("config", "Respect config sharing", guild_ids=[GUILD_ID])
+
+
+@config_group.command(name="list", description="List your shared configs")
+async def config_list(ctx: discord.ApplicationContext):
+    status, data = api("/api/admin/configs/list", "POST", {"discordUserId": str(ctx.author.id)})
+    if status != 200:
+        return await ctx.respond(
+            f"❌ {data.get('message') or 'failed'} — link your account first with /register.",
+            ephemeral=True)
+    cfgs = data["configs"]
+    if not cfgs:
+        return await ctx.respond(
+            "No shared configs yet. Upload one in-game with `.config share <name>`, "
+            "or here with `/config upload`.",
+            ephemeral=True)
+    lines = [f"`{c['name']}` — code `{c['shareCode']}`" for c in cfgs]
+    await ctx.respond("Your configs:\n" + "\n".join(lines), ephemeral=True)
+
+
+@config_group.command(name="upload", description="Upload a config to your account (shareable)")
+async def config_upload(ctx: discord.ApplicationContext,
+                        name: str,
+                        content: str = None,
+                        file: discord.Attachment = None):
+    name = re.sub(r"[^a-zA-Z0-9_-]", "", name or "")[:32]
+    if not name:
+        return await ctx.respond("❌ Config name can only contain a-z 0-9 _ -", ephemeral=True)
+    if content is None and file is None:
+        return await ctx.respond("Paste the config JSON in the `content` option, or attach the .json file.", ephemeral=True)
+    if content is None:
+        try:
+            content = (await file.read()).decode("utf-8")
+        except Exception:
+            return await ctx.respond("❌ Could not read that attachment.", ephemeral=True)
+    status, data = api("/api/admin/configs/upload", "POST", {
+        "discordUserId": str(ctx.author.id),
+        "name": name,
+        "content": content,
+    })
+    if status != 200:
+        return await ctx.respond(f"❌ {data.get('message') or 'upload failed'}", ephemeral=True)
+    await ctx.respond(
+        f"✅ Config `{name}` uploaded.\nShare code: `{data['shareCode']}`\n"
+        f"Import in-game with `.config import {data['shareCode']}`",
+        ephemeral=True)
+
+
+@config_group.command(name="get", description="Fetch any shared config by code")
+async def config_get(ctx: discord.ApplicationContext, code: str):
+    status, data = api("/api/admin/configs/fetch", "POST", {"code": code})
+    if status != 200:
+        return await ctx.respond(f"❌ {data.get('message') or 'no config with that code'}", ephemeral=True)
+    import io
+    filename = re.sub(r"[^a-zA-Z0-9_-]", "", data["name"]) + ".json"
+    await ctx.respond(
+        f"Config `{data['name']}` — import in-game with `.config import {code.upper()}`",
+        file=discord.File(io.BytesIO(data["content"].encode("utf-8")), filename=filename),
+        ephemeral=True)
+
+
+@config_group.command(name="delete", description="Delete one of your shared configs")
+async def config_delete(ctx: discord.ApplicationContext, name: str):
+    status, data = api("/api/admin/configs/delete", "POST", {
+        "discordUserId": str(ctx.author.id),
+        "name": name,
+    })
+    if status != 200:
+        return await ctx.respond(f"❌ {data.get('message') or 'config not found'}", ephemeral=True)
+    await ctx.respond(f"✅ Deleted config `{name}`.", ephemeral=True)
 
 
 if __name__ == "__main__":

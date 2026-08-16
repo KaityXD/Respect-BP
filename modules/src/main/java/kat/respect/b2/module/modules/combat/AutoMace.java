@@ -177,10 +177,8 @@ public class AutoMace extends Module {
         if (event.getState() != MotionEvent.State.PRE) return;
         if (mc.player == null || mc.level == null) return;
 
-        KeyAnchor autoAnchor = kat.respect.b2.module.ModuleManager.INSTANCE.getModule(KeyAnchor.class);
         SafeAnchor safeAnchor = kat.respect.b2.module.ModuleManager.INSTANCE.getModule(SafeAnchor.class);
-        if ((autoAnchor != null && autoAnchor.isEnabled() && autoAnchor.isMacroActive())
-                || (safeAnchor != null && safeAnchor.isEnabled() && safeAnchor.isMacroActive())) {
+        if (safeAnchor != null && safeAnchor.isEnabled() && safeAnchor.isMacroActive()) {
             return;
         }
 

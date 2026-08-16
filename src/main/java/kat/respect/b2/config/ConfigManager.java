@@ -281,6 +281,33 @@ public class ConfigManager {
         return false;
     }
 
+    /** Returns the raw JSON content of a saved config, or null if it doesn't exist. */
+    public String exportConfig(String name) {
+        if (name == null || name.isBlank()) return null;
+        name = sanitizeName(name);
+        File file = getConfigDir().resolve(name + ".json").toFile();
+        if (!file.exists()) return null;
+        try {
+            return Files.readString(file.toPath());
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    /** Writes a config file (used by cloud import). Returns true on success. */
+    public boolean writeConfig(String name, String content) {
+        if (name == null || name.isBlank() || content == null) return false;
+        name = sanitizeName(name);
+        try {
+            Path dir = getConfigDir();
+            Files.createDirectories(dir);
+            Files.writeString(dir.resolve(name + ".json"), content);
+            return true;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
     private String sanitizeName(String name) {
         return name.replaceAll("[^a-zA-Z0-9_-]", "");
     }

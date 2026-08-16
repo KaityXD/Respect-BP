@@ -42,6 +42,7 @@ public class PanelModeGui {
     private static final NVGColor col2 = NVGColor.create();
 
     private final Map<Category, List<ModuleButton>> moduleButtons = new EnumMap<>(Category.class);
+    private final Map<Category, List<ModuleButton>> allModuleButtons = new EnumMap<>(Category.class);
     private final Map<Category, String> counterTags = new EnumMap<>(Category.class);
     private final ConfigPanel embeddedConfig;
 
@@ -66,9 +67,27 @@ public class PanelModeGui {
             for (Module mod : mods) {
                 buttons.add(new ModuleButton(mod));
             }
-            moduleButtons.put(cat, buttons);
+            allModuleButtons.put(cat, buttons);
+            moduleButtons.put(cat, new ArrayList<>(buttons));
             counterTags.put(cat, "[0/0]");
         }
+    }
+
+    /** Filters the module lists by name/description (case-insensitive). Empty query shows everything. */
+    public void applySearchFilter(String query) {
+        String q = query == null ? "" : query.trim().toLowerCase();
+        for (Category cat : CATEGORIES) {
+            List<ModuleButton> filtered = new ArrayList<>();
+            for (ModuleButton b : allModuleButtons.get(cat)) {
+                if (q.isEmpty() || b.getModule().getName().toLowerCase().contains(q)
+                        || b.getModule().getDescription().toLowerCase().contains(q)) {
+                    filtered.add(b);
+                }
+            }
+            moduleButtons.put(cat, filtered);
+        }
+        updateCounterTags();
+        scrollOffset = 0;
     }
 
     public int getX() {
@@ -102,9 +121,9 @@ public class PanelModeGui {
 
     private void clampPosition(float screenW, float screenH) {
         if (x < 4) x = 4;
-        if (y < 4) y = 4;
+        if (y < ClickGuiScreen.PANELS_TOP) y = ClickGuiScreen.PANELS_TOP;
         if (x > screenW - panelWidth() - 4) x = Math.max(4, (int) (screenW - panelWidth() - 4));
-        if (y > screenH - HEADER_H - 4) y = Math.max(4, (int) (screenH - HEADER_H - 4));
+        if (y > screenH - HEADER_H - 4) y = Math.max(ClickGuiScreen.PANELS_TOP, (int) (screenH - HEADER_H - 4));
     }
 
     private boolean isHeaderHovered(int mouseX, int mouseY) {

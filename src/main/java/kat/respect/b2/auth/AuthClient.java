@@ -61,6 +61,42 @@ public final class AuthClient {
         }
     }
 
+    /** Uploads a config to the cloud, tied to the current session's account.
+     *  Returns the share code, or a message prefixed with "ERR:" on failure. */
+    public static String uploadConfig(String name, String content) {
+        SessionStore.Session s = AuthManager.INSTANCE.getSession();
+        if (s == null) return "ERR:not authenticated";
+        try {
+            String body = "{\"name\":\"" + jsonEscape(name) + "\",\"content\":\"" + jsonEscape(content) + "\"}";
+            HttpResponse<String> resp = PinnedHttpClient.post("/api/configs", body, s.token);
+            if (resp.statusCode() != 200) {
+                String msg = JsonMini.strVal(resp.body(), "message");
+                return "ERR:" + (msg == null || msg.isEmpty() ? "upload failed (" + resp.statusCode() + ")" : msg);
+            }
+            return JsonMini.strVal(resp.body(), "shareCode");
+        } catch (Exception e) {
+            return "ERR:could not reach the auth server (" + e.getClass().getSimpleName() + ")";
+        }
+    }
+
+    /** Fetches a shared config by code. Returns {name, content} or null on failure. */
+    public static String[] importConfig(String code) {
+        SessionStore.Session s = AuthManager.INSTANCE.getSession();
+        if (s == null) return null;
+        try {
+            HttpResponse<String> resp = PinnedHttpClient.get(
+                    "/api/configs/code/" + java.net.URLEncoder.encode(code.trim().toUpperCase(), StandardCharsets.UTF_8),
+                    s.token);
+            if (resp.statusCode() != 200) return null;
+            String name = JsonMini.strVal(resp.body(), "name");
+            String content = JsonMini.strVal(resp.body(), "content");
+            if (name == null || content == null) return null;
+            return new String[] { name, content };
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     /** Parses + verifies a signed login/pending response into a session. */
     private static LoginResult parseSession(String raw) {
         String signature = JsonMini.strVal(raw, "signature");

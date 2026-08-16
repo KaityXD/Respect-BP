@@ -37,5 +37,17 @@ public final class RespectB2 {
         EventBus.INSTANCE.post(new TickEvent(TickEvent.Phase.PRE));
         EventBus.INSTANCE.post(new PlayerTickEvent());
         EventBus.INSTANCE.post(new TickEvent(TickEvent.Phase.POST));
+
+        // Periodic autosave (every 60s while in-game) so setting changes survive
+        // crashes, even if the ClickGUI was never closed.
+        long now = System.currentTimeMillis();
+        if (now - lastAutosave > 60_000) {
+            lastAutosave = now;
+            if (net.minecraft.client.Minecraft.getInstance().player != null) {
+                kat.respect.b2.config.ConfigManager.getInstance().saveDefault();
+            }
+        }
     }
+
+    private long lastAutosave = 0L;
 }

@@ -193,6 +193,50 @@ export async function cleanupSessions(now: number): Promise<void> {
 }
 
 // ---------------------------------------------------------------------------
+// Shared configs (account-scoped, shareable by code)
+// ---------------------------------------------------------------------------
+
+export interface SharedConfig {
+  accountId: string;   // username
+  name: string;
+  content: string;     // raw config JSON
+  shareCode: string;   // CFG-XXXX-XXXX
+  updatedAt: number;
+}
+
+const CKEY = ["configs2"];
+const CODEKEY = ["configCodes"];
+
+export async function putConfig(c: SharedConfig): Promise<void> {
+  await kv.set([...CKEY, c.accountId, c.name], c);
+  await kv.set([...CODEKEY, c.shareCode], c);
+}
+
+export async function getConfig(accountId: string, name: string): Promise<SharedConfig | null> {
+  const r = await kv.get<SharedConfig>([...CKEY, accountId, name]);
+  return r.value ?? null;
+}
+
+export async function listConfigs(accountId: string): Promise<SharedConfig[]> {
+  const out: SharedConfig[] = [];
+  const it = kv.list<SharedConfig>({ prefix: [...CKEY, accountId] });
+  for await (const { value } of it) out.push(value);
+  out.sort((a, b) => b.updatedAt - a.updatedAt);
+  return out;
+}
+
+export async function getConfigByCode(code: string): Promise<SharedConfig | null> {
+  const r = await kv.get<SharedConfig>([...CODEKEY, code]);
+  return r.value ?? null;
+}
+
+export async function deleteConfig(accountId: string, name: string): Promise<void> {
+  const existing = await getConfig(accountId, name);
+  if (existing) await kv.delete([...CODEKEY, existing.shareCode]);
+  await kv.delete([...CKEY, accountId, name]);
+}
+
+// ---------------------------------------------------------------------------
 // Misc helpers
 // ---------------------------------------------------------------------------
 

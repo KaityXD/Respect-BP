@@ -24,3 +24,4 @@ server/modules/*.jar
 server/modules/manifest.json
 modules/build/
 .venv/
+__pycache__/

@@ -53,7 +53,6 @@ def moduleMains = [
         'combat.shieldstun'         : 'kat.respect.b2.module.modules.combat.ShieldStun',
         'combat.anchor'             : 'kat.respect.b2.module.modules.combat.Anchor',
         'combat.safeanchor'         : 'kat.respect.b2.module.modules.combat.SafeAnchor',
-        'combat.keyanchor'          : 'kat.respect.b2.module.modules.combat.KeyAnchor',
         'combat.maceswap'           : 'kat.respect.b2.module.modules.combat.MaceSwap',
         'combat.lungeassist'        : 'kat.respect.b2.module.modules.combat.LungeAssist',
         'combat.automace'           : 'kat.respect.b2.module.modules.combat.AutoMace',

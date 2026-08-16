@@ -29,7 +29,9 @@ public class CategoryPanel {
     /** Screen height from the last render — used to clip hit tests to the visible band. */
     private float lastScreenH = 720f;
 
+    private final List<ModuleButton> allButtons = new ArrayList<>();
     private final List<ModuleButton> buttons = new ArrayList<>();
+    private String searchFilter = "";
     private final String titleText;
     private String cachedCounterTag = "[0/0]";
 
@@ -44,12 +46,40 @@ public class CategoryPanel {
     }
 
     public void rebuildButtons() {
-        buttons.clear();
+        allButtons.clear();
         List<Module> mods = ModuleManager.INSTANCE.getByCategory(category);
         for (Module mod : mods) {
-            buttons.add(new ModuleButton(mod));
+            allButtons.add(new ModuleButton(mod));
+        }
+        applySearchFilter();
+    }
+
+    /** Filters the module list by name/description (case-insensitive). Empty query shows everything. */
+    public void setSearchFilter(String query) {
+        searchFilter = query == null ? "" : query.trim().toLowerCase();
+        applySearchFilter();
+    }
+
+    private void applySearchFilter() {
+        buttons.clear();
+        if (searchFilter.isEmpty()) {
+            buttons.addAll(allButtons);
+        } else {
+            for (ModuleButton button : allButtons) {
+                Module mod = button.getModule();
+                if (mod.getName().toLowerCase().contains(searchFilter)
+                        || mod.getDescription().toLowerCase().contains(searchFilter)) {
+                    buttons.add(button);
+                }
+            }
         }
         updateCounterTag();
+        scrollOffset = 0;
+    }
+
+    /** Whether the current filter leaves any buttons visible (used to hide empty panels). */
+    public boolean hasMatches() {
+        return !buttons.isEmpty();
     }
 
     private void updateCounterTag() {
@@ -118,9 +148,9 @@ public class CategoryPanel {
         lastScreenH = screenH;
         int headerH = getHeaderHeight();
         if (x < 4) x = 4;
-        if (y < 4) y = 4;
+        if (y < ClickGuiScreen.PANELS_TOP) y = ClickGuiScreen.PANELS_TOP;
         if (x > screenW - width - 4) x = Math.max(4, (int) (screenW - width - 4));
-        if (y > screenH - headerH - 4) y = Math.max(4, (int) (screenH - headerH - 4));
+        if (y > screenH - headerH - 4) y = Math.max(ClickGuiScreen.PANELS_TOP, (int) (screenH - headerH - 4));
     }
 
     public void renderNanoVG(long vg, NVGColor col, NVGPaint paint, float mouseX, float mouseY, int headerColor, int fontColor, int accentColor, String hoveredDescriptionOut[], float screenW, float screenH) {
@@ -134,8 +164,17 @@ public class CategoryPanel {
 
         int headerH = getHeaderHeight();
         int contentH = getTotalContentHeight();
-        float panelH = headerH + contentH;
+        // The panel only owns (draws and accepts clicks for) the region between
+        // its header and the bottom of the screen. Anything past that is not
+        // rendered, so a tall panel can never overlap panels below it.
+        float visibleContentH = collapsed ? 0f : Math.max(0f, screenH - y - headerH - 4f);
+        float panelH = headerH + Math.min(contentH, visibleContentH);
         boolean headerHovered = isHeaderHovered((int) mouseX, (int) mouseY);
+
+        NanoVG.nvgSave(vg);
+        if (panelH > 0) {
+            NanoVG.nvgIntersectScissor(vg, x, y, width, panelH);
+        }
 
         // Panel Body
         NvgUtil.setColor(col, GuiTheme.current().panelBg);
@@ -164,9 +203,8 @@ public class CategoryPanel {
         }
 
         // Module buttons rendering
-        if (!collapsed) {
-            NanoVG.nvgSave(vg);
-            float maxVisibleH = screenH - y - headerH - 4f;
+        if (!collapsed && panelH > headerH) {
+            float maxVisibleH = Math.min(contentH, visibleContentH);
             if (maxVisibleH > 0) {
                 NanoVG.nvgIntersectScissor(vg, x, y + headerH, width, maxVisibleH);
             }
@@ -184,9 +222,9 @@ public class CategoryPanel {
 
                 currentY += buttonH;
             }
-
-            NanoVG.nvgRestore(vg);
         }
+
+        NanoVG.nvgRestore(vg);
     }
 
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
@@ -207,8 +245,17 @@ public class CategoryPanel {
         }
 
         if (!collapsed) {
-            int currentY = y + getHeaderHeight() + scrollOffset;
+            int headerH = getHeaderHeight();
             float visibleBottom = lastScreenH - 4f;
+            // The panel owns every click inside its visible band (header + body
+            // up to the bottom of the screen). A click that misses all buttons
+            // is still consumed here so it can never fall through to a panel
+            // underneath — that was what caused "can't toggle the module" when
+            // another window overlapped the button.
+            boolean insideBody = mouseX >= x && mouseX <= x + width
+                    && mouseY >= y + headerH && mouseY <= visibleBottom;
+
+            int currentY = y + headerH + scrollOffset;
             int btnCount = buttons.size();
             for (int i = 0; i < btnCount; i++) {
                 ModuleButton button = buttons.get(i);
@@ -220,6 +267,9 @@ public class CategoryPanel {
                     return true;
                 }
                 currentY += buttonH;
+            }
+            if (insideBody) {
+                return true;
             }
         }
         return false;

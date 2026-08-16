@@ -33,6 +33,15 @@ public class ClickGuiScreen extends Screen {
     /** Window-mode panel width — restored when leaving Panel mode. */
     private static final int WINDOW_PANEL_WIDTH = 135;
 
+    /** Panels are clamped below the search bar so they can never cover it. */
+    public static final int PANELS_TOP = 26;
+    private static final float SEARCH_BAR_W = 200f;
+    private static final float SEARCH_BAR_H = 15f;
+
+    private String searchQuery = "";
+    private boolean searchFocused = false;
+    private float lastScaleW = 1280f;
+
     private static final Category[] DISPLAY_CATEGORIES = {
             Category.COMBAT,
             Category.MOVEMENT,
@@ -82,7 +91,7 @@ public class ClickGuiScreen extends Screen {
         panels.clear();
 
         int startX = 15;
-        int startY = 15;
+        int startY = PANELS_TOP;
         int panelWidth = WINDOW_PANEL_WIDTH;
         int spacing = 142;
 
@@ -101,7 +110,7 @@ public class ClickGuiScreen extends Screen {
     /** Puts every panel back to its default position (used by Reset Positions). */
     public void resetPanelPositions() {
         int startX = 15;
-        int startY = 15;
+        int startY = PANELS_TOP;
         int spacing = 142;
 
         for (CategoryPanel panel : panels) {
@@ -214,6 +223,7 @@ public class ClickGuiScreen extends Screen {
             float h = screenH / totalScale;
             float mX = lastMouseX / totalScale;
             float mY = lastMouseY / totalScale;
+            lastScaleW = w;
 
             renderBackgroundNvg(vg, col, paint, w, h);
             renderCornerImages(vg, paint, w, h);
@@ -223,12 +233,16 @@ public class ClickGuiScreen extends Screen {
             int fontColor = getFontColor();
             int accentColor = getAccentColor();
 
+            renderSearchBar(vg, col, w);
+
             if (isPanelMode()) {
                 panelMode.renderNanoVG(vg, col, paint, mX, mY, headerColor, fontColor, accentColor, descOut, w, h);
             } else {
                 int panelCount = panels.size();
                 for (int i = 0; i < panelCount; i++) {
-                    panels.get(i).renderNanoVG(vg, col, paint, mX, mY, headerColor, fontColor, accentColor, descOut, w, h);
+                    CategoryPanel panel = panels.get(i);
+                    if (!searchQuery.isEmpty() && !panel.hasMatches()) continue;
+                    panel.renderNanoVG(vg, col, paint, mX, mY, headerColor, fontColor, accentColor, descOut, w, h);
                 }
                 if (configPanel != null) {
                     configPanel.setEmbedded(false, 200);
@@ -308,6 +322,40 @@ public class ClickGuiScreen extends Screen {
         }
     }
 
+    private void renderSearchBar(long vg, NVGColor col, float w) {
+        float barX = w / 2f - SEARCH_BAR_W / 2f;
+        float barY = 5f;
+
+        GuiTheme theme = GuiTheme.current();
+        NvgUtil.setColor(col, searchFocused ? theme.textboxFocusBg : theme.textboxBg);
+        NvgUtil.fillRect(vg, col, barX, barY, SEARCH_BAR_W, SEARCH_BAR_H);
+        NvgUtil.setColor(col, searchFocused ? (getAccentColor() | 0xFF000000) : theme.textboxBorder);
+        NvgUtil.strokeRect(vg, col, barX - 0.5f, barY - 0.5f, SEARCH_BAR_W + 1f, SEARCH_BAR_H + 1f, 1f);
+
+        String shown = searchFocused ? searchQuery + "_" : searchQuery;
+        float textY = barY + (SEARCH_BAR_H - 10f) / 2f - 0.5f;
+        if (shown.isEmpty()) {
+            shown = "search modules...";
+            NvgUtil.setColor(col, NvgUtil.darken(theme.dimText, 0.45f));
+        } else {
+            NvgUtil.setColor(col, searchQuery.isEmpty() ? NvgUtil.darken(theme.dimText, 0.2f) : (getFontColor() | 0xFF000000));
+        }
+        NvgUtil.drawText(vg, col, shown, barX + 4f, textY, 9.5f, NvgUtil.ALIGN_LEFT_TOP);
+    }
+
+    private boolean isInsideSearchBar(float mouseX, float mouseY) {
+        float barX = lastScaleW / 2f - SEARCH_BAR_W / 2f;
+        return mouseX >= barX && mouseX <= barX + SEARCH_BAR_W
+                && mouseY >= 5f && mouseY <= 5f + SEARCH_BAR_H;
+    }
+
+    private void applySearch() {
+        for (CategoryPanel panel : panels) {
+            panel.setSearchFilter(searchQuery);
+        }
+        panelMode.applySearchFilter(searchQuery);
+    }
+
     private void renderTooltipNvg(long vg, NVGColor col, NVGPaint paint, float mX, float mY, int headerColor, int fontColor, float w, float h) {
         if (hoveredDescription == null || hoveredDescription.isEmpty()) return;
         String mode = ClickGuiSettings.descriptions.getValue();
@@ -344,6 +392,13 @@ public class ClickGuiScreen extends Screen {
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         MouseButtonEvent scaled = scaledEvent(event);
 
+        // Search bar owns clicks in its box; any click elsewhere unfocuses it.
+        if (isInsideSearchBar((float) scaled.x(), (float) scaled.y())) {
+            searchFocused = true;
+            return true;
+        }
+        searchFocused = false;
+
         float newLockedScale = Math.max(0.7f, Math.min(1.3f, ClickGuiSettings.scale.getValue().floatValue()));
         isDraggingAny = true;
         lockedScale = newLockedScale;
@@ -358,6 +413,7 @@ public class ClickGuiScreen extends Screen {
 
         for (int i = panels.size() - 1; i >= 0; i--) {
             CategoryPanel panel = panels.get(i);
+            if (!searchQuery.isEmpty() && !panel.hasMatches()) continue;
             if (panel.mouseClicked(scaled, doubleClick)) {
                 panels.remove(i);
                 panels.add(panel);
@@ -378,6 +434,7 @@ public class ClickGuiScreen extends Screen {
             configPanel.mouseReleased(scaledEvent(event));
         }
         for (CategoryPanel panel : panels) {
+            if (!searchQuery.isEmpty() && !panel.hasMatches()) continue;
             panel.mouseReleased(scaledEvent(event));
         }
         return super.mouseReleased(event);
@@ -392,6 +449,7 @@ public class ClickGuiScreen extends Screen {
         }
         if (configPanel != null && configPanel.mouseDragged(scaled, dragX / getTotalScale(), dragY / getTotalScale())) return true;
         for (CategoryPanel panel : panels) {
+            if (!searchQuery.isEmpty() && !panel.hasMatches()) continue;
             if (panel.mouseDragged(scaled, dragX / getTotalScale(), dragY / getTotalScale())) return true;
         }
         return super.mouseDragged(event, dragX, dragY);
@@ -405,6 +463,7 @@ public class ClickGuiScreen extends Screen {
         }
         if (configPanel != null && configPanel.mouseScrolled(sx(mouseX), sy(mouseY), scrollY, ClickGuiSettings.scrollSpeed.getValue())) return true;
         for (CategoryPanel panel : panels) {
+            if (!searchQuery.isEmpty() && !panel.hasMatches()) continue;
             if (panel.mouseScrolled(sx(mouseX), sy(mouseY), scrollY, ClickGuiSettings.scrollSpeed.getValue())) return true;
         }
         return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
@@ -412,6 +471,29 @@ public class ClickGuiScreen extends Screen {
 
     @Override
     public boolean keyPressed(KeyEvent event) {
+        if (searchFocused) {
+            if (event.key() == GLFW.GLFW_KEY_BACKSPACE) {
+                if (!searchQuery.isEmpty()) {
+                    searchQuery = searchQuery.substring(0, searchQuery.length() - 1);
+                    applySearch();
+                }
+                return true;
+            }
+            if (event.key() == GLFW.GLFW_KEY_ESCAPE) {
+                searchFocused = false;
+                if (!searchQuery.isEmpty()) {
+                    searchQuery = "";
+                    applySearch();
+                }
+                return true;
+            }
+            if (event.key() == GLFW.GLFW_KEY_ENTER || event.key() == GLFW.GLFW_KEY_TAB) {
+                searchFocused = false;
+                return true;
+            }
+            return true; // swallow everything else while searching
+        }
+
         if (isPanelMode()) {
             if (panelMode.keyPressed(event)) return true;
         } else {
@@ -429,6 +511,16 @@ public class ClickGuiScreen extends Screen {
 
     @Override
     public boolean charTyped(CharacterEvent event) {
+        if (searchFocused) {
+            if (event.isAllowedChatCharacter()) {
+                if (searchQuery.length() < 40) {
+                    searchQuery += event.codepointAsString();
+                    applySearch();
+                }
+                return true;
+            }
+            return true;
+        }
         if (isPanelMode()) {
             return panelMode.charTyped(event) || super.charTyped(event);
         }
@@ -448,6 +540,11 @@ public class ClickGuiScreen extends Screen {
     public void onClose() {
         isDraggingAny = false;
         openProgress = 0f;
+        searchFocused = false;
+        if (!searchQuery.isEmpty()) {
+            searchQuery = "";
+            applySearch();
+        }
         kat.respect.b2.gui.components.KeyComponent.cancelCurrentListening();
         kat.respect.b2.config.ConfigManager.getInstance().saveDefault();
         super.onClose();

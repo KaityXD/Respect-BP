@@ -372,6 +372,124 @@ export async function handleModuleDownload(req: Request, id: string): Promise<Re
 }
 
 // ---------------------------------------------------------------------------
+// Shared configs (session-gated for the client, admin-gated for the bot)
+// ---------------------------------------------------------------------------
+
+const CFG_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // no ambiguous chars
+const CFG_MAX_BYTES = 256 * 1024;
+
+function sanitizeConfigName(name: string): string {
+  return (name ?? "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 32);
+}
+
+function generateShareCode(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(12));
+  const chars = [...bytes].map((b) => CFG_CODE_ALPHABET[b % CFG_CODE_ALPHABET.length]).join("");
+  return `CFG-${chars.match(/.{1,4}/g)!.join("-")}`;
+}
+
+function validateConfigContent(content: string): void {
+  if (!content || !content.trim()) throw new ApiError(400, "BAD_CONTENT", "config content required");
+  if (content.length > CFG_MAX_BYTES) throw new ApiError(400, "TOO_BIG", "config too large (max 256KB)");
+  try {
+    JSON.parse(content);
+  } catch {
+    throw new ApiError(400, "BAD_JSON", "config is not valid json");
+  }
+}
+
+async function upsertConfig(accountId: string, name: string, content: string): Promise<string> {
+  const existing = await db.getConfig(accountId, name);
+  const shareCode = existing?.shareCode ?? generateShareCode();
+  await db.putConfig({
+    accountId, name, content, shareCode, updatedAt: Date.now(),
+  });
+  return shareCode;
+}
+
+export async function handleConfigUpload(req: Request): Promise<Response> {
+  const session = await sessionFromToken(bearer(req));
+  const ip = req.headers.get("x-forwarded-for")?.split(",")[0] ?? "local";
+  checkRate(ip);
+  const body = await readJson<{ name?: string; content?: string }>(req);
+  const name = sanitizeConfigName(body.name ?? "");
+  if (!name) throw new ApiError(400, "BAD_NAME", "config name: a-z 0-9 _ - only");
+  validateConfigContent(body.content ?? "");
+  const shareCode = await upsertConfig(session.accountId, name, body.content!);
+  console.log(`[configs] upload  user=${session.accountId} name=${name} code=${shareCode}`);
+  return json(req, 200, { ok: true, name, shareCode });
+}
+
+export async function handleConfigList(req: Request): Promise<Response> {
+  const session = await sessionFromToken(bearer(req));
+  const configs = await db.listConfigs(session.accountId);
+  return json(req, 200, {
+    configs: configs.map((c) => ({ name: c.name, shareCode: c.shareCode, updatedAt: c.updatedAt })),
+  });
+}
+
+export async function handleConfigImport(req: Request, code: string): Promise<Response> {
+  await sessionFromToken(bearer(req));
+  const c = await db.getConfigByCode(code.toUpperCase());
+  if (!c) throw new ApiError(404, "NO_CONFIG", "no config with that code");
+  return json(req, 200, { name: c.name, content: c.content });
+}
+
+export async function handleConfigDelete(req: Request): Promise<Response> {
+  const session = await sessionFromToken(bearer(req));
+  const body = await readJson<{ name?: string }>(req);
+  const name = sanitizeConfigName(body.name ?? "");
+  if (!name) throw new ApiError(400, "BAD_NAME", "config name required");
+  await db.deleteConfig(session.accountId, name);
+  return json(req, 200, { ok: true });
+}
+
+// --- bot-facing (admin token) ---
+
+export async function handleAdminConfigUpload(req: Request): Promise<Response> {
+  requireAdmin(req);
+  const body = await readJson<{ discordUserId?: string; name?: string; content?: string }>(req);
+  const account = await db.findAccountByDiscordId((body.discordUserId ?? "").trim());
+  if (!account) throw new ApiError(404, "ACCOUNT_NOT_LINKED", "no account linked to this discord user — run /register first");
+  const name = sanitizeConfigName(body.name ?? "");
+  if (!name) throw new ApiError(400, "BAD_NAME", "config name: a-z 0-9 _ - only");
+  validateConfigContent(body.content ?? "");
+  const shareCode = await upsertConfig(account.username, name, body.content!);
+  console.log(`[configs] bot upload user=${account.username} name=${name} code=${shareCode}`);
+  return json(req, 200, { ok: true, name, shareCode });
+}
+
+export async function handleAdminConfigList(req: Request): Promise<Response> {
+  requireAdmin(req);
+  const body = await readJson<{ discordUserId?: string }>(req);
+  const account = await db.findAccountByDiscordId((body.discordUserId ?? "").trim());
+  if (!account) throw new ApiError(404, "ACCOUNT_NOT_LINKED", "no account linked to this discord user — run /register first");
+  const configs = await db.listConfigs(account.username);
+  return json(req, 200, {
+    configs: configs.map((c) => ({ name: c.name, shareCode: c.shareCode, updatedAt: c.updatedAt })),
+  });
+}
+
+export async function handleAdminConfigFetch(req: Request): Promise<Response> {
+  requireAdmin(req);
+  const body = await readJson<{ code?: string }>(req);
+  const c = await db.getConfigByCode((body.code ?? "").trim().toUpperCase());
+  if (!c) throw new ApiError(404, "NO_CONFIG", "no config with that code");
+  return json(req, 200, { name: c.name, content: c.content });
+}
+
+export async function handleAdminConfigDelete(req: Request): Promise<Response> {
+  requireAdmin(req);
+  const body = await readJson<{ discordUserId?: string; name?: string }>(req);
+  const account = await db.findAccountByDiscordId((body.discordUserId ?? "").trim());
+  if (!account) throw new ApiError(404, "ACCOUNT_NOT_LINKED", "no account linked to this discord user — run /register first");
+  const name = sanitizeConfigName(body.name ?? "");
+  if (!name) throw new ApiError(400, "BAD_NAME", "config name required");
+  await db.deleteConfig(account.username, name);
+  return json(req, 200, { ok: true });
+}
+
+// ---------------------------------------------------------------------------
 // Admin
 // ---------------------------------------------------------------------------
 
@@ -602,6 +720,33 @@ export async function adminAccountAction(req: Request, username: string, action:
     acc.banned = false;
     acc.banReason = null;
     await db.putAccount(acc);
+  } else if (action === "rekey") {
+    // swap the license on an existing account — keeps username, discord link
+    // and hwid binding; the new key must be unclaimed and unexpired
+    const body = await readJson<{ key?: string }>(req);
+    const rawKey = (body.key ?? "").trim().toUpperCase();
+    const newKey = await db.getKeyByHash(db.hashToken(rawKey));
+    if (!newKey) throw new ApiError(404, "INVALID_KEY", "invalid key");
+    if (newKey.status === "REVOKED") throw new ApiError(400, "REVOKED", "key revoked");
+    if (newKey.expiresAt && newKey.expiresAt < Date.now()) throw new ApiError(400, "EXPIRED", "key expired");
+    if (newKey.status !== "UNCLAIMED") throw new ApiError(409, "KEY_CLAIMED", "key already claimed");
+    const oldKey = await db.getKeyById(acc.keyId);
+    acc.keyId = newKey.id;
+    await db.putAccount(acc);
+    newKey.status = "CLAIMED";
+    newKey.claimedAt = Date.now();
+    newKey.discordUserId = acc.discordUserId;
+    newKey.discordTag = acc.discordTag;
+    await db.putKey(newKey);
+    if (oldKey && oldKey.status !== "REVOKED") {
+      oldKey.status = "UNCLAIMED";
+      oldKey.claimedAt = null;
+      oldKey.discordUserId = null;
+      oldKey.discordTag = null;
+      await db.putKey(oldKey);
+    }
+    await db.revokeSessionsForAccount(acc.username);
+    console.log(`[admin] account rekeyed: ${acc.username} -> ${newKey.masked}`);
   } else {
     throw new ApiError(400, "BAD_ACTION", "unknown action");
   }
@@ -685,7 +830,7 @@ th{color:#888}
 <header><h1>RESPECT AUTH ADMIN</h1></header>
 <section>
   <b>Admin token</b> <input class="tok" id="tok" type="password" placeholder="paste admin token">
-  <button onclick="tok=document.getElementById('tok').value;loadKeys()">connect</button>
+  <button id="btnConnect" onclick="connectTok()">connect</button>
   <span id="status"></span>
 </section>
 <section>
@@ -706,7 +851,22 @@ th{color:#888}
 <section><h2>Keys</h2><table id="keys"><tr><th>key</th><th>plan</th><th>status</th><th>discord</th><th>expires</th><th></th></tr></table></section>
 <section><h2>Users</h2><table id="users"><tr><th>hwid</th><th>key</th><th>plan</th><th>discord</th><th>last login</th><th>ip</th><th></th></tr></table></section>
 <script>
-let tok="";
+let tok = "";
+function connectTok(){
+  tok = (document.getElementById('tok').value || "").trim();
+  if (!tok) { document.getElementById("status").textContent = "please enter token"; return; }
+  localStorage.setItem("respect_admin_tok", tok);
+  loadKeys();
+}
+document.getElementById('tok').addEventListener('keydown', e => { if (e.key === 'Enter') connectTok(); });
+window.addEventListener('DOMContentLoaded', () => {
+  const saved = localStorage.getItem("respect_admin_tok");
+  if (saved) {
+    document.getElementById("tok").value = saved;
+    tok = saved;
+    loadKeys();
+  }
+});
 async function api(path,opts={}){const r=await fetch(path,{...opts,headers:{authorization:"Bearer "+tok,"content-type":"application/json",...(opts.headers||{})}});
 if(r.status===401){document.getElementById("status").textContent="bad token";throw new Error("bad token")}return r.json()}
 function t(ms){return ms?new Date(ms).toISOString().slice(0,16).replace("T"," "):"—"}

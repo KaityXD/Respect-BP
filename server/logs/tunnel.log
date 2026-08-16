@@ -40,3 +40,339 @@
 2026-08-15T13:53:36Z INF Registered tunnel connection connIndex=2 connection=00d2beda-c841-48a4-8a4a-e792912dc7ca event=0 ip=2606:4700:a8::4 location=sin11 protocol=quic
 2026-08-15T13:53:37Z INF Tunnel connection curve preferences: [X25519MLKEM768 CurveID(65074) CurveP256] connIndex=3 event=0 ip=2606:4700:a0::9
 2026-08-15T13:53:37Z INF Registered tunnel connection connIndex=3 connection=70addb08-6834-4f53-94a1-93256759324c event=0 ip=2606:4700:a0::9 location=sin20 protocol=quic
+2026-08-15T20:47:44Z ERR failed to accept incoming stream requests error="failed to accept QUIC stream: timeout: no recent network activity" connIndex=3 event=0 ip=2606:4700:a0::9
+2026-08-15T20:47:44Z ERR failed to run the datagram handler error="timeout: no recent network activity" connIndex=3 event=0 ip=2606:4700:a0::9
+2026-08-15T20:47:44Z WRN failed to serve tunnel connection error="accept stream listener encountered a failure while serving" connIndex=3 event=0 ip=2606:4700:a0::9
+2026-08-15T20:47:44Z WRN Serve tunnel error error="accept stream listener encountered a failure while serving" connIndex=3 event=0 ip=2606:4700:a0::9
+2026-08-15T20:47:44Z INF Retrying connection in up to 1s connIndex=3 event=0 ip=2606:4700:a0::9
+2026-08-15T20:47:49Z WRN Connection terminated error="accept stream listener encountered a failure while serving" connIndex=3
+2026-08-15T20:48:07Z INF Tunnel connection curve preferences: [X25519MLKEM768 CurveID(65074) CurveP256] connIndex=3 event=0 ip=2606:4700:a0::9
+2026-08-15T20:48:07Z INF Registered tunnel connection connIndex=3 connection=c252e1f6-6d5e-4b34-b359-36aca8f7463f event=0 ip=2606:4700:a0::9 location=sin20 protocol=quic
+2026-08-15T22:38:52Z ERR failed to run the datagram handler error="timeout: no recent network activity" connIndex=1 event=0 ip=2606:4700:a0::1
+2026-08-15T22:38:52Z ERR failed to accept incoming stream requests error="failed to accept QUIC stream: timeout: no recent network activity" connIndex=1 event=0 ip=2606:4700:a0::1
+2026-08-15T22:38:52Z WRN failed to serve tunnel connection error="datagram manager encountered a failure while serving" connIndex=1 event=0 ip=2606:4700:a0::1
+2026-08-15T22:38:52Z WRN Serve tunnel error error="datagram manager encountered a failure while serving" connIndex=1 event=0 ip=2606:4700:a0::1
+2026-08-15T22:38:52Z INF Retrying connection in up to 1s connIndex=1 event=0 ip=2606:4700:a0::1
+2026-08-15T22:38:53Z ERR failed to accept incoming stream requests error="failed to accept QUIC stream: timeout: no recent network activity" connIndex=3 event=0 ip=2606:4700:a0::9
+2026-08-15T22:38:53Z ERR failed to run the datagram handler error="timeout: no recent network activity" connIndex=3 event=0 ip=2606:4700:a0::9
+2026-08-15T22:38:53Z WRN failed to serve tunnel connection error="accept stream listener encountered a failure while serving" connIndex=3 event=0 ip=2606:4700:a0::9
+2026-08-15T22:38:53Z WRN Serve tunnel error error="accept stream listener encountered a failure while serving" connIndex=3 event=0 ip=2606:4700:a0::9
+2026-08-15T22:38:53Z INF Retrying connection in up to 1s connIndex=3 event=0 ip=2606:4700:a0::9
+2026-08-15T22:38:54Z ERR failed to accept incoming stream requests error="failed to accept QUIC stream: timeout: no recent network activity" connIndex=2 event=0 ip=2606:4700:a8::4
+2026-08-15T22:38:54Z ERR failed to run the datagram handler error="timeout: no recent network activity" connIndex=2 event=0 ip=2606:4700:a8::4
+2026-08-15T22:38:54Z WRN failed to serve tunnel connection error="accept stream listener encountered a failure while serving" connIndex=2 event=0 ip=2606:4700:a8::4
+2026-08-15T22:38:54Z WRN Serve tunnel error error="accept stream listener encountered a failure while serving" connIndex=2 event=0 ip=2606:4700:a8::4
+2026-08-15T22:38:54Z INF Retrying connection in up to 1s connIndex=2 event=0 ip=2606:4700:a8::4
+2026-08-15T22:38:54Z ERR failed to accept incoming stream requests error="failed to accept QUIC stream: timeout: no recent network activity" connIndex=0 event=0 ip=2606:4700:a8::10
+2026-08-15T22:38:54Z ERR failed to run the datagram handler error="timeout: no recent network activity" connIndex=0 event=0 ip=2606:4700:a8::10
+2026-08-15T22:38:54Z ERR failed to serve tunnel connection error="accept stream listener encountered a failure while serving" connIndex=0 event=0 ip=2606:4700:a8::10
+2026-08-15T22:38:54Z ERR Serve tunnel error error="accept stream listener encountered a failure while serving" connIndex=0 event=0 ip=2606:4700:a8::10
+2026-08-15T22:38:54Z INF Retrying connection in up to 1s connIndex=0 event=0 ip=2606:4700:a8::10
+2026-08-15T22:38:57Z ERR Connection terminated error="datagram manager encountered a failure while serving" connIndex=1
+2026-08-15T22:38:57Z INF Tunnel connection curve preferences: [X25519MLKEM768 CurveID(65074) CurveP256] connIndex=0 event=0 ip=2606:4700:a8::10
+2026-08-15T22:38:57Z ERR Connection terminated error="accept stream listener encountered a failure while serving" connIndex=3
+2026-08-15T22:38:57Z ERR Connection terminated error="accept stream listener encountered a failure while serving" connIndex=2
+2026-08-15T22:39:01Z INF Registered tunnel connection connIndex=0 connection=a559e433-3860-437e-a53b-0c961977567b event=0 ip=2606:4700:a8::10 location=sin02 protocol=quic
+2026-08-15T22:39:16Z INF Tunnel connection curve preferences: [X25519MLKEM768 CurveID(65074) CurveP256] connIndex=1 event=0 ip=2606:4700:a0::1
+2026-08-15T22:39:16Z INF Tunnel connection curve preferences: [X25519MLKEM768 CurveID(65074) CurveP256] connIndex=3 event=0 ip=2606:4700:a0::9
+2026-08-15T22:39:16Z INF Tunnel connection curve preferences: [X25519MLKEM768 CurveID(65074) CurveP256] connIndex=2 event=0 ip=2606:4700:a8::4
+2026-08-15T22:39:16Z INF Registered tunnel connection connIndex=1 connection=010130e0-b09b-4611-a8dc-8175ca599019 event=0 ip=2606:4700:a0::1 location=sin17 protocol=quic
+2026-08-15T22:39:16Z INF Registered tunnel connection connIndex=3 connection=3b57d3e6-0b96-4954-bfc9-589d164112c1 event=0 ip=2606:4700:a0::9 location=sin20 protocol=quic
+2026-08-15T22:39:16Z INF Registered tunnel connection connIndex=2 connection=c0aec329-1906-4920-9795-8764f29cc6fe event=0 ip=2606:4700:a8::4 location=sin11 protocol=quic
+2026-08-16T03:46:56Z ERR failed to accept incoming stream requests error="failed to accept QUIC stream: timeout: no recent network activity" connIndex=1 event=0 ip=2606:4700:a0::1
+2026-08-16T03:46:56Z ERR failed to run the datagram handler error="timeout: no recent network activity" connIndex=1 event=0 ip=2606:4700:a0::1
+2026-08-16T03:46:56Z WRN failed to serve tunnel connection error="accept stream listener encountered a failure while serving" connIndex=1 event=0 ip=2606:4700:a0::1
+2026-08-16T03:46:56Z WRN Serve tunnel error error="accept stream listener encountered a failure while serving" connIndex=1 event=0 ip=2606:4700:a0::1
+2026-08-16T03:46:56Z INF Retrying connection in up to 1s connIndex=1 event=0 ip=2606:4700:a0::1
+2026-08-16T03:47:00Z WRN Connection terminated error="accept stream listener encountered a failure while serving" connIndex=1
+2026-08-16T03:47:04Z INF Tunnel connection curve preferences: [X25519MLKEM768 CurveID(65074) CurveP256] connIndex=1 event=0 ip=2606:4700:a0::1
+2026-08-16T03:47:05Z INF Registered tunnel connection connIndex=1 connection=344d8e23-01a4-48f0-b431-67846de4f413 event=0 ip=2606:4700:a0::1 location=sin17 protocol=quic
+2026-08-16T03:53:16Z ERR failed to run the datagram handler error="timeout: no recent network activity" connIndex=1 event=0 ip=2606:4700:a0::1
+2026-08-16T03:53:16Z ERR failed to accept incoming stream requests error="failed to accept QUIC stream: timeout: no recent network activity" connIndex=1 event=0 ip=2606:4700:a0::1
+2026-08-16T03:53:16Z WRN failed to serve tunnel connection error="datagram manager encountered a failure while serving" connIndex=1 event=0 ip=2606:4700:a0::1
+2026-08-16T03:53:16Z WRN Serve tunnel error error="datagram manager encountered a failure while serving" connIndex=1 event=0 ip=2606:4700:a0::1
+2026-08-16T03:53:16Z INF Retrying connection in up to 1s connIndex=1 event=0 ip=2606:4700:a0::1
+2026-08-16T03:53:16Z WRN Connection terminated error="datagram manager encountered a failure while serving" connIndex=1
+2026-08-16T03:53:18Z INF Tunnel connection curve preferences: [X25519MLKEM768 CurveID(65074) CurveP256] connIndex=1 event=0 ip=2606:4700:a0::1
+2026-08-16T03:53:23Z WRN Failed to dial a quic connection error="failed to dial to edge with quic: timeout: no recent network activity" connIndex=1 event=0 ip=2606:4700:a0::1
+2026-08-16T03:53:23Z INF Retrying connection in up to 4s connIndex=1 event=0 ip=2606:4700:a0::1
+2026-08-16T03:53:25Z WRN Connection terminated error="failed to dial to edge with quic: timeout: no recent network activity" connIndex=1
+2026-08-16T03:53:38Z INF Tunnel connection curve preferences: [X25519MLKEM768 CurveID(65074) CurveP256] connIndex=1 event=0 ip=198.41.192.37
+2026-08-16T03:53:42Z INF Registered tunnel connection connIndex=1 connection=f6c75518-60b5-41af-8fd8-2eac10f76783 event=0 ip=198.41.192.37 location=bkk07 protocol=quic
+2026-08-16T03:54:36Z ERR failed to accept incoming stream requests error="failed to accept QUIC stream: timeout: no recent network activity" connIndex=1 event=0 ip=198.41.192.37
+2026-08-16T03:54:36Z ERR failed to run the datagram handler error="timeout: no recent network activity" connIndex=1 event=0 ip=198.41.192.37
+2026-08-16T03:54:36Z WRN failed to serve tunnel connection error="accept stream listener encountered a failure while serving" connIndex=1 event=0 ip=198.41.192.37
+2026-08-16T03:54:36Z WRN Serve tunnel error error="accept stream listener encountered a failure while serving" connIndex=1 event=0 ip=198.41.192.37
+2026-08-16T03:54:36Z INF Retrying connection in up to 1s connIndex=1 event=0 ip=198.41.192.37
+2026-08-16T03:54:37Z WRN Connection terminated error="accept stream listener encountered a failure while serving" connIndex=1
+2026-08-16T03:55:26Z INF Tunnel connection curve preferences: [X25519MLKEM768 CurveID(65074) CurveP256] connIndex=1 event=0 ip=198.41.192.37
+2026-08-16T03:55:26Z INF Registered tunnel connection connIndex=1 connection=370df409-aaaa-49ba-be52-95da497d255c event=0 ip=198.41.192.37 location=bkk07 protocol=quic
+2026-08-16T04:58:45Z ERR Failed to refresh DNS local resolver error="lookup region1.v2.argotunnel.com: i/o timeout"
+2026-08-16T05:04:44Z ERR failed to run the datagram handler error="timeout: no recent network activity" connIndex=2 event=0 ip=2606:4700:a8::4
+2026-08-16T05:04:44Z ERR failed to accept incoming stream requests error="failed to accept QUIC stream: timeout: no recent network activity" connIndex=2 event=0 ip=2606:4700:a8::4
+2026-08-16T05:04:44Z WRN failed to serve tunnel connection error="datagram manager encountered a failure while serving" connIndex=2 event=0 ip=2606:4700:a8::4
+2026-08-16T05:04:44Z WRN Serve tunnel error error="datagram manager encountered a failure while serving" connIndex=2 event=0 ip=2606:4700:a8::4
+2026-08-16T05:04:44Z INF Retrying connection in up to 1s connIndex=2 event=0 ip=2606:4700:a8::4
+2026-08-16T05:04:51Z WRN Connection terminated error="datagram manager encountered a failure while serving" connIndex=2
+2026-08-16T05:05:05Z INF Tunnel connection curve preferences: [X25519MLKEM768 CurveID(65074) CurveP256] connIndex=2 event=0 ip=2606:4700:a8::4
+2026-08-16T05:05:10Z ERR failed to accept incoming stream requests error="failed to accept QUIC stream: timeout: no recent network activity" connIndex=0 event=0 ip=2606:4700:a8::10
+2026-08-16T05:05:10Z ERR failed to run the datagram handler error="timeout: no recent network activity" connIndex=0 event=0 ip=2606:4700:a8::10
+2026-08-16T05:05:10Z WRN failed to serve tunnel connection error="accept stream listener encountered a failure while serving" connIndex=0 event=0 ip=2606:4700:a8::10
+2026-08-16T05:05:10Z WRN Serve tunnel error error="accept stream listener encountered a failure while serving" connIndex=0 event=0 ip=2606:4700:a8::10
+2026-08-16T05:05:10Z INF Retrying connection in up to 1s connIndex=0 event=0 ip=2606:4700:a8::10
+2026-08-16T05:05:10Z INF Tunnel connection curve preferences: [X25519MLKEM768 CurveID(65074) CurveP256] connIndex=0 event=0 ip=2606:4700:a8::10
+2026-08-16T05:05:12Z INF Registered tunnel connection connIndex=2 connection=eb930e24-e864-49c5-b65e-e9b726d0c78c event=0 ip=2606:4700:a8::4 location=sin11 protocol=quic
+2026-08-16T05:05:17Z INF Registered tunnel connection connIndex=0 connection=c8a10d02-0751-4f2d-9f6f-63876fade442 event=0 ip=2606:4700:a8::10 location=sin02 protocol=quic
+2026-08-16T05:24:26Z ERR failed to run the datagram handler error="timeout: no recent network activity" connIndex=0 event=0 ip=2606:4700:a8::10
+2026-08-16T05:24:26Z ERR failed to accept incoming stream requests error="failed to accept QUIC stream: timeout: no recent network activity" connIndex=0 event=0 ip=2606:4700:a8::10
+2026-08-16T05:24:26Z WRN failed to serve tunnel connection error="datagram manager encountered a failure while serving" connIndex=0 event=0 ip=2606:4700:a8::10
+2026-08-16T05:24:26Z WRN Serve tunnel error error="datagram manager encountered a failure while serving" connIndex=0 event=0 ip=2606:4700:a8::10
+2026-08-16T05:24:26Z INF Retrying connection in up to 1s connIndex=0 event=0 ip=2606:4700:a8::10
+2026-08-16T05:24:26Z INF Tunnel connection curve preferences: [X25519MLKEM768 CurveID(65074) CurveP256] connIndex=0 event=0 ip=2606:4700:a8::10
+2026-08-16T05:24:27Z INF Registered tunnel connection connIndex=0 connection=d410b8d9-c207-49e9-91a9-921c0e0484d6 event=0 ip=2606:4700:a8::10 location=sin02 protocol=quic
+2026-08-16T05:37:04Z ERR failed to accept incoming stream requests error="failed to accept QUIC stream: timeout: no recent network activity" connIndex=1 event=0 ip=198.41.192.37
+2026-08-16T05:37:04Z ERR failed to run the datagram handler error="timeout: no recent network activity" connIndex=1 event=0 ip=198.41.192.37
+2026-08-16T05:37:04Z WRN failed to serve tunnel connection error="accept stream listener encountered a failure while serving" connIndex=1 event=0 ip=198.41.192.37
+2026-08-16T05:37:04Z WRN Serve tunnel error error="accept stream listener encountered a failure while serving" connIndex=1 event=0 ip=198.41.192.37
+2026-08-16T05:37:04Z INF Retrying connection in up to 1s connIndex=1 event=0 ip=198.41.192.37
+2026-08-16T05:37:05Z WRN Connection terminated error="accept stream listener encountered a failure while serving" connIndex=1
+2026-08-16T05:37:06Z ERR failed to accept incoming stream requests error="failed to accept QUIC stream: timeout: no recent network activity" connIndex=2 event=0 ip=2606:4700:a8::4
+2026-08-16T05:37:06Z ERR failed to run the datagram handler error="timeout: no recent network activity" connIndex=2 event=0 ip=2606:4700:a8::4
+2026-08-16T05:37:06Z WRN failed to serve tunnel connection error="accept stream listener encountered a failure while serving" connIndex=2 event=0 ip=2606:4700:a8::4
+2026-08-16T05:37:06Z WRN Serve tunnel error error="accept stream listener encountered a failure while serving" connIndex=2 event=0 ip=2606:4700:a8::4
+2026-08-16T05:37:06Z INF Retrying connection in up to 1s connIndex=2 event=0 ip=2606:4700:a8::4
+2026-08-16T05:37:06Z WRN Connection terminated error="accept stream listener encountered a failure while serving" connIndex=2
+2026-08-16T05:37:09Z ERR failed to accept incoming stream requests error="failed to accept QUIC stream: timeout: no recent network activity" connIndex=3 event=0 ip=2606:4700:a0::9
+2026-08-16T05:37:09Z ERR failed to run the datagram handler error="timeout: no recent network activity" connIndex=3 event=0 ip=2606:4700:a0::9
+2026-08-16T05:37:09Z WRN failed to serve tunnel connection error="accept stream listener encountered a failure while serving" connIndex=3 event=0 ip=2606:4700:a0::9
+2026-08-16T05:37:09Z WRN Serve tunnel error error="accept stream listener encountered a failure while serving" connIndex=3 event=0 ip=2606:4700:a0::9
+2026-08-16T05:37:09Z INF Retrying connection in up to 1s connIndex=3 event=0 ip=2606:4700:a0::9
+2026-08-16T05:37:09Z WRN Connection terminated error="accept stream listener encountered a failure while serving" connIndex=3
+2026-08-16T05:37:10Z INF Tunnel connection curve preferences: [X25519MLKEM768 CurveID(65074) CurveP256] connIndex=3 event=0 ip=2606:4700:a0::9
+2026-08-16T05:37:10Z INF Tunnel connection curve preferences: [X25519MLKEM768 CurveID(65074) CurveP256] connIndex=2 event=0 ip=2606:4700:a8::4
+2026-08-16T05:37:10Z INF Tunnel connection curve preferences: [X25519MLKEM768 CurveID(65074) CurveP256] connIndex=1 event=0 ip=198.41.192.37
+2026-08-16T05:37:14Z INF Registered tunnel connection connIndex=1 connection=bf8c1e42-fc47-42d5-afcf-5572c1ebccc8 event=0 ip=198.41.192.37 location=bkk07 protocol=quic
+2026-08-16T05:37:15Z INF Registered tunnel connection connIndex=3 connection=0564c524-460f-4967-9b45-44faf679cc48 event=0 ip=2606:4700:a0::9 location=sin20 protocol=quic
+2026-08-16T05:37:15Z INF Registered tunnel connection connIndex=2 connection=2b23f1a1-be33-467f-a13d-3ce73e64cea6 event=0 ip=2606:4700:a8::4 location=sin11 protocol=quic
+2026-08-16T05:54:02Z ERR failed to accept incoming stream requests error="failed to accept QUIC stream: timeout: no recent network activity" connIndex=3 event=0 ip=2606:4700:a0::9
+2026-08-16T05:54:02Z ERR failed to run the datagram handler error="timeout: no recent network activity" connIndex=3 event=0 ip=2606:4700:a0::9
+2026-08-16T05:54:02Z WRN failed to serve tunnel connection error="accept stream listener encountered a failure while serving" connIndex=3 event=0 ip=2606:4700:a0::9
+2026-08-16T05:54:02Z WRN Serve tunnel error error="accept stream listener encountered a failure while serving" connIndex=3 event=0 ip=2606:4700:a0::9
+2026-08-16T05:54:02Z INF Retrying connection in up to 1s connIndex=3 event=0 ip=2606:4700:a0::9
+2026-08-16T05:54:03Z WRN Connection terminated error="accept stream listener encountered a failure while serving" connIndex=3
+2026-08-16T05:54:08Z ERR failed to run the datagram handler error="timeout: no recent network activity" connIndex=0 event=0 ip=2606:4700:a8::10
+2026-08-16T05:54:08Z ERR failed to accept incoming stream requests error="failed to accept QUIC stream: timeout: no recent network activity" connIndex=0 event=0 ip=2606:4700:a8::10
+2026-08-16T05:54:08Z WRN failed to serve tunnel connection error="datagram manager encountered a failure while serving" connIndex=0 event=0 ip=2606:4700:a8::10
+2026-08-16T05:54:08Z WRN Serve tunnel error error="datagram manager encountered a failure while serving" connIndex=0 event=0 ip=2606:4700:a8::10
+2026-08-16T05:54:08Z INF Retrying connection in up to 1s connIndex=0 event=0 ip=2606:4700:a8::10
+2026-08-16T05:54:09Z INF Tunnel connection curve preferences: [X25519MLKEM768 CurveID(65074) CurveP256] connIndex=0 event=0 ip=2606:4700:a8::10
+2026-08-16T05:54:10Z INF Registered tunnel connection connIndex=0 connection=cbe05d3d-5128-4aa9-bbe5-25d8ac1d3ac3 event=0 ip=2606:4700:a8::10 location=sin02 protocol=quic
+2026-08-16T05:54:14Z INF Tunnel connection curve preferences: [X25519MLKEM768 CurveID(65074) CurveP256] connIndex=3 event=0 ip=2606:4700:a0::9
+2026-08-16T05:54:15Z INF Registered tunnel connection connIndex=3 connection=507661fc-bce6-4e2b-9531-324395aeeb08 event=0 ip=2606:4700:a0::9 location=sin20 protocol=quic
+2026-08-16T06:08:51Z ERR Failed to refresh DNS local resolver error="lookup region1.v2.argotunnel.com: i/o timeout"
+2026-08-16T06:13:58Z ERR failed to accept incoming stream requests error="failed to accept QUIC stream: timeout: no recent network activity" connIndex=2 event=0 ip=2606:4700:a8::4
+2026-08-16T06:13:58Z ERR failed to run the datagram handler error="timeout: no recent network activity" connIndex=2 event=0 ip=2606:4700:a8::4
+2026-08-16T06:13:58Z WRN failed to serve tunnel connection error="accept stream listener encountered a failure while serving" connIndex=2 event=0 ip=2606:4700:a8::4
+2026-08-16T06:13:58Z WRN Serve tunnel error error="accept stream listener encountered a failure while serving" connIndex=2 event=0 ip=2606:4700:a8::4
+2026-08-16T06:13:58Z INF Retrying connection in up to 1s connIndex=2 event=0 ip=2606:4700:a8::4
+2026-08-16T06:14:00Z WRN Connection terminated error="accept stream listener encountered a failure while serving" connIndex=2
+2026-08-16T06:14:10Z INF Tunnel connection curve preferences: [X25519MLKEM768 CurveID(65074) CurveP256] connIndex=2 event=0 ip=2606:4700:a8::4
+2026-08-16T06:14:11Z INF Registered tunnel connection connIndex=2 connection=8475d4d4-dd90-47a5-af81-3d0c6d4332e6 event=0 ip=2606:4700:a8::4 location=sin11 protocol=quic
+2026-08-16T06:44:32Z ERR failed to run the datagram handler error="timeout: no recent network activity" connIndex=0 event=0 ip=2606:4700:a8::10
+2026-08-16T06:44:32Z ERR failed to accept incoming stream requests error="failed to accept QUIC stream: timeout: no recent network activity" connIndex=0 event=0 ip=2606:4700:a8::10
+2026-08-16T06:44:32Z WRN failed to serve tunnel connection error="datagram manager encountered a failure while serving" connIndex=0 event=0 ip=2606:4700:a8::10
+2026-08-16T06:44:32Z WRN Serve tunnel error error="datagram manager encountered a failure while serving" connIndex=0 event=0 ip=2606:4700:a8::10
+2026-08-16T06:44:32Z INF Retrying connection in up to 1s connIndex=0 event=0 ip=2606:4700:a8::10
+2026-08-16T06:44:33Z ERR failed to accept incoming stream requests error="failed to accept QUIC stream: timeout: no recent network activity" connIndex=2 event=0 ip=2606:4700:a8::4
+2026-08-16T06:44:33Z ERR failed to run the datagram handler error="timeout: no recent network activity" connIndex=2 event=0 ip=2606:4700:a8::4
+2026-08-16T06:44:33Z WRN failed to serve tunnel connection error="accept stream listener encountered a failure while serving" connIndex=2 event=0 ip=2606:4700:a8::4
+2026-08-16T06:44:33Z WRN Serve tunnel error error="accept stream listener encountered a failure while serving" connIndex=2 event=0 ip=2606:4700:a8::4
+2026-08-16T06:44:33Z INF Retrying connection in up to 1s connIndex=2 event=0 ip=2606:4700:a8::4
+2026-08-16T06:44:33Z INF Tunnel connection curve preferences: [X25519MLKEM768 CurveID(65074) CurveP256] connIndex=0 event=0 ip=2606:4700:a8::10
+2026-08-16T06:44:33Z INF Registered tunnel connection connIndex=0 connection=1a8b492d-545f-4ab5-8e9e-50bf78b91d47 event=0 ip=2606:4700:a8::10 location=sin02 protocol=quic
+2026-08-16T06:44:34Z WRN Connection terminated error="accept stream listener encountered a failure while serving" connIndex=2
+2026-08-16T06:44:38Z INF Tunnel connection curve preferences: [X25519MLKEM768 CurveID(65074) CurveP256] connIndex=2 event=0 ip=2606:4700:a8::4
+2026-08-16T06:44:38Z INF Registered tunnel connection connIndex=2 connection=8ea79625-3e50-4882-9a21-40f433b2bdec event=0 ip=2606:4700:a8::4 location=sin11 protocol=quic
+2026-08-16T11:43:34Z ERR failed to accept incoming stream requests error="failed to accept QUIC stream: timeout: no recent network activity" connIndex=2 event=0 ip=2606:4700:a8::4
+2026-08-16T11:43:34Z ERR failed to run the datagram handler error="timeout: no recent network activity" connIndex=2 event=0 ip=2606:4700:a8::4
+2026-08-16T11:43:34Z WRN failed to serve tunnel connection error="accept stream listener encountered a failure while serving" connIndex=2 event=0 ip=2606:4700:a8::4
+2026-08-16T11:43:34Z WRN Serve tunnel error error="accept stream listener encountered a failure while serving" connIndex=2 event=0 ip=2606:4700:a8::4
+2026-08-16T11:43:34Z INF Retrying connection in up to 1s connIndex=2 event=0 ip=2606:4700:a8::4
+2026-08-16T11:43:35Z ERR failed to accept incoming stream requests error="failed to accept QUIC stream: timeout: no recent network activity" connIndex=1 event=0 ip=198.41.192.37
+2026-08-16T11:43:35Z ERR failed to run the datagram handler error="timeout: no recent network activity" connIndex=1 event=0 ip=198.41.192.37
+2026-08-16T11:43:35Z WRN failed to serve tunnel connection error="accept stream listener encountered a failure while serving" connIndex=1 event=0 ip=198.41.192.37
+2026-08-16T11:43:35Z WRN Serve tunnel error error="accept stream listener encountered a failure while serving" connIndex=1 event=0 ip=198.41.192.37
+2026-08-16T11:43:35Z INF Retrying connection in up to 1s connIndex=1 event=0 ip=198.41.192.37
+2026-08-16T11:43:35Z WRN Connection terminated error="accept stream listener encountered a failure while serving" connIndex=1
+2026-08-16T11:43:35Z WRN Connection terminated error="accept stream listener encountered a failure while serving" connIndex=2
+2026-08-16T11:43:35Z ERR failed to accept incoming stream requests error="failed to accept QUIC stream: timeout: no recent network activity" connIndex=0 event=0 ip=2606:4700:a8::10
+2026-08-16T11:43:35Z ERR failed to run the datagram handler error="timeout: no recent network activity" connIndex=0 event=0 ip=2606:4700:a8::10
+2026-08-16T11:43:35Z WRN failed to serve tunnel connection error="accept stream listener encountered a failure while serving" connIndex=0 event=0 ip=2606:4700:a8::10
+2026-08-16T11:43:35Z WRN Serve tunnel error error="accept stream listener encountered a failure while serving" connIndex=0 event=0 ip=2606:4700:a8::10
+2026-08-16T11:43:35Z INF Retrying connection in up to 1s connIndex=0 event=0 ip=2606:4700:a8::10
+2026-08-16T11:43:36Z ERR failed to accept incoming stream requests error="failed to accept QUIC stream: timeout: no recent network activity" connIndex=3 event=0 ip=2606:4700:a0::9
+2026-08-16T11:43:36Z ERR failed to run the datagram handler error="timeout: no recent network activity" connIndex=3 event=0 ip=2606:4700:a0::9
+2026-08-16T11:43:36Z ERR failed to serve tunnel connection error="accept stream listener encountered a failure while serving" connIndex=3 event=0 ip=2606:4700:a0::9
+2026-08-16T11:43:36Z ERR Serve tunnel error error="accept stream listener encountered a failure while serving" connIndex=3 event=0 ip=2606:4700:a0::9
+2026-08-16T11:43:36Z INF Retrying connection in up to 1s connIndex=3 event=0 ip=2606:4700:a0::9
+2026-08-16T11:43:37Z INF Tunnel connection curve preferences: [X25519MLKEM768 CurveID(65074) CurveP256] connIndex=1 event=0 ip=198.41.192.37
+2026-08-16T11:43:37Z INF Tunnel connection curve preferences: [X25519MLKEM768 CurveID(65074) CurveP256] connIndex=2 event=0 ip=2606:4700:a8::4
+2026-08-16T11:43:37Z INF Registered tunnel connection connIndex=1 connection=368b212e-d2ca-4ba7-b78b-d63c6d6cc7f6 event=0 ip=198.41.192.37 location=bkk07 protocol=quic
+2026-08-16T11:43:37Z INF Registered tunnel connection connIndex=2 connection=3bebbe04-f2d6-41f1-b6e4-17c49725fd6f event=0 ip=2606:4700:a8::4 location=sin11 protocol=quic
+2026-08-16T11:43:37Z WRN Connection terminated error="accept stream listener encountered a failure while serving" connIndex=3
+2026-08-16T11:43:37Z INF Tunnel connection curve preferences: [X25519MLKEM768 CurveID(65074) CurveP256] connIndex=0 event=0 ip=2606:4700:a8::10
+2026-08-16T11:43:38Z INF Registered tunnel connection connIndex=0 connection=0d7ebb9b-174d-4c6b-8f86-44464e167384 event=0 ip=2606:4700:a8::10 location=sin02 protocol=quic
+2026-08-16T11:44:10Z INF Tunnel connection curve preferences: [X25519MLKEM768 CurveID(65074) CurveP256] connIndex=3 event=0 ip=2606:4700:a0::9
+2026-08-16T11:44:10Z INF Registered tunnel connection connIndex=3 connection=e494511a-af70-4d7d-b7cb-0886ebb9bed2 event=0 ip=2606:4700:a0::9 location=sin20 protocol=quic
+2026-08-16T11:52:45Z INF Starting tunnel tunnelID=1dd5bf61-1538-4b3b-aeea-4dd7f6e86b07
+2026-08-16T11:52:45Z INF Version 2026.8.2 (Checksum fcfb02b575a52ca1af2e3267af4e1517bcdeb30ac48c834c69abaed3c0576ad2)
+2026-08-16T11:52:45Z INF GOOS: linux, GOVersion: go1.26.4, GoArch: amd64
+2026-08-16T11:52:45Z INF Settings: map[cred-file:/home/kaity/.cloudflared/1dd5bf61-1538-4b3b-aeea-4dd7f6e86b07.json credentials-file:/home/kaity/.cloudflared/1dd5bf61-1538-4b3b-aeea-4dd7f6e86b07.json]
+2026-08-16T11:52:45Z INF Autoupdate frequency is set autoupdateFreq=86400000
+2026-08-16T11:52:45Z INF Generated Connector ID: 58d1ec9b-49bc-4b31-b9cc-330e9a10bef0
+2026-08-16T11:52:45Z INF Initial protocol quic
+2026-08-16T11:52:45Z INF ICMP proxy will use 10.124.53.64 as source for IPv4
+2026-08-16T11:52:45Z INF ICMP proxy will use 2001:44c8:6597:661:e5d3:204a:beac:57cc in zone wlan0 as source for IPv6
+2026-08-16T11:52:45Z INF ICMP proxy will use 10.124.53.64 as source for IPv4
+2026-08-16T11:52:45Z INF ICMP proxy will use 2001:44c8:6597:661:e5d3:204a:beac:57cc in zone wlan0 as source for IPv6
+2026-08-16T11:52:45Z INF Starting metrics server on 127.0.0.1:20241/metrics
+2026-08-16T11:52:45Z INF Tunnel connection curve preferences: [X25519MLKEM768 CurveID(65074) CurveP256] connIndex=0 event=0 ip=2606:4700:a8::4
+2026-08-16T11:52:46Z INF Registered tunnel connection connIndex=0 connection=d15f9c9e-61fc-471f-ad09-5d13b22ff49e event=0 ip=2606:4700:a8::4 location=sin15 protocol=quic
+2026-08-16T11:52:46Z INF Tunnel connection curve preferences: [X25519MLKEM768 CurveID(65074) CurveP256] connIndex=1 event=0 ip=2606:4700:a0::6
+2026-08-16T11:52:46Z INF +-------------------------------------------------------------------------------------+
+2026-08-16T11:52:46Z INF |                               CONNECTIVITY PRE-CHECKS                               |
+2026-08-16T11:52:46Z INF +-------------------------------------------------------------------------------------+
+2026-08-16T11:52:46Z INF |  COMPONENT         TARGET                     STATUS  DETAILS                       |
+2026-08-16T11:52:46Z INF |  DNS Resolution    region1.v2.argotunnel.com  PASS    DNS Resolved successfully     |
+2026-08-16T11:52:46Z INF |  DNS Resolution    region2.v2.argotunnel.com  PASS    DNS Resolved successfully     |
+2026-08-16T11:52:46Z INF |  UDP Connectivity  region1.v2.argotunnel.com  PASS    QUIC connection successful    |
+2026-08-16T11:52:46Z INF |  UDP Connectivity  region2.v2.argotunnel.com  PASS    QUIC connection successful    |
+2026-08-16T11:52:46Z INF |  TCP Connectivity  region1.v2.argotunnel.com  PASS    HTTP/2 connection successful  |
+2026-08-16T11:52:46Z INF |  TCP Connectivity  region2.v2.argotunnel.com  PASS    HTTP/2 connection successful  |
+2026-08-16T11:52:46Z INF |  Cloudflare API    api.cloudflare.com:443     PASS    API is reachable              |
+2026-08-16T11:52:46Z INF |                                                                                     |
+2026-08-16T11:52:46Z INF |  SUMMARY: Environment is healthy. cloudflared will use 'quic' as primary protocol.  |
+2026-08-16T11:52:46Z INF +-------------------------------------------------------------------------------------+
+2026-08-16T11:52:46Z INF precheck component="DNS Resolution" details="DNS Resolved successfully" run_id=45dfbd15-1697-41a9-b555-3b52442359f5 status=pass target=region1.v2.argotunnel.com
+2026-08-16T11:52:46Z INF precheck component="DNS Resolution" details="DNS Resolved successfully" run_id=45dfbd15-1697-41a9-b555-3b52442359f5 status=pass target=region2.v2.argotunnel.com
+2026-08-16T11:52:46Z INF precheck component="UDP Connectivity" details="QUIC connection successful" run_id=45dfbd15-1697-41a9-b555-3b52442359f5 status=pass target=region1.v2.argotunnel.com
+2026-08-16T11:52:46Z INF precheck component="UDP Connectivity" details="QUIC connection successful" run_id=45dfbd15-1697-41a9-b555-3b52442359f5 status=pass target=region2.v2.argotunnel.com
+2026-08-16T11:52:46Z INF precheck component="TCP Connectivity" details="HTTP/2 connection successful" run_id=45dfbd15-1697-41a9-b555-3b52442359f5 status=pass target=region1.v2.argotunnel.com
+2026-08-16T11:52:46Z INF precheck component="TCP Connectivity" details="HTTP/2 connection successful" run_id=45dfbd15-1697-41a9-b555-3b52442359f5 status=pass target=region2.v2.argotunnel.com
+2026-08-16T11:52:46Z INF precheck component="Cloudflare API" details="API is reachable" run_id=45dfbd15-1697-41a9-b555-3b52442359f5 status=pass target=api.cloudflare.com:443
+2026-08-16T11:52:46Z INF precheck complete hard_fail=false run_id=45dfbd15-1697-41a9-b555-3b52442359f5 suggested_protocol=quic
+2026-08-16T11:52:47Z INF Tunnel connection curve preferences: [X25519MLKEM768 CurveID(65074) CurveP256] connIndex=2 event=0 ip=2606:4700:a8::2
+2026-08-16T11:52:47Z INF Registered tunnel connection connIndex=1 connection=a3b3cc86-8590-4b91-8406-44098b480ca3 event=0 ip=2606:4700:a0::6 location=sin21 protocol=quic
+2026-08-16T11:52:47Z INF Registered tunnel connection connIndex=2 connection=cd4493f2-f94c-4822-a432-6eb434e383f5 event=0 ip=2606:4700:a8::2 location=sin07 protocol=quic
+2026-08-16T11:52:48Z INF Tunnel connection curve preferences: [X25519MLKEM768 CurveID(65074) CurveP256] connIndex=3 event=0 ip=2606:4700:a0::4
+2026-08-16T11:52:48Z INF Registered tunnel connection connIndex=3 connection=bec3f28f-7a72-4f5c-8278-f6f2ebe180d6 event=0 ip=2606:4700:a0::4 location=sin16 protocol=quic
+2026-08-16T11:59:04Z ERR failed to run the datagram handler error="timeout: no recent network activity" connIndex=0 event=0 ip=2606:4700:a8::4
+2026-08-16T11:59:04Z ERR failed to accept incoming stream requests error="failed to accept QUIC stream: timeout: no recent network activity" connIndex=0 event=0 ip=2606:4700:a8::4
+2026-08-16T11:59:04Z WRN failed to serve tunnel connection error="datagram manager encountered a failure while serving" connIndex=0 event=0 ip=2606:4700:a8::4
+2026-08-16T11:59:04Z WRN Serve tunnel error error="datagram manager encountered a failure while serving" connIndex=0 event=0 ip=2606:4700:a8::4
+2026-08-16T11:59:04Z INF Retrying connection in up to 1s connIndex=0 event=0 ip=2606:4700:a8::4
+2026-08-16T11:59:04Z ERR failed to accept incoming stream requests error="failed to accept QUIC stream: timeout: no recent network activity" connIndex=3 event=0 ip=2606:4700:a0::4
+2026-08-16T11:59:04Z ERR failed to run the datagram handler error="timeout: no recent network activity" connIndex=3 event=0 ip=2606:4700:a0::4
+2026-08-16T11:59:04Z WRN failed to serve tunnel connection error="accept stream listener encountered a failure while serving" connIndex=3 event=0 ip=2606:4700:a0::4
+2026-08-16T11:59:04Z WRN Serve tunnel error error="accept stream listener encountered a failure while serving" connIndex=3 event=0 ip=2606:4700:a0::4
+2026-08-16T11:59:04Z INF Retrying connection in up to 1s connIndex=3 event=0 ip=2606:4700:a0::4
+2026-08-16T11:59:04Z INF Tunnel connection curve preferences: [X25519MLKEM768 CurveID(65074) CurveP256] connIndex=0 event=0 ip=2606:4700:a8::4
+2026-08-16T11:59:06Z WRN Connection terminated error="accept stream listener encountered a failure while serving" connIndex=3
+2026-08-16T11:59:09Z WRN Failed to dial a quic connection error="failed to dial to edge with quic: timeout: no recent network activity" connIndex=0 event=0 ip=2606:4700:a8::4
+2026-08-16T11:59:09Z INF Retrying connection in up to 4s connIndex=0 event=0 ip=2606:4700:a8::4
+2026-08-16T11:59:12Z INF Tunnel connection curve preferences: [X25519MLKEM768 CurveID(65074) CurveP256] connIndex=0 event=0 ip=198.41.200.73
+2026-08-16T11:59:14Z INF Tunnel connection curve preferences: [X25519MLKEM768 CurveID(65074) CurveP256] connIndex=3 event=0 ip=2606:4700:a0::4
+2026-08-16T11:59:17Z WRN Failed to dial a quic connection error="failed to dial to edge with quic: timeout: no recent network activity" connIndex=0 event=0 ip=198.41.200.73
+2026-08-16T11:59:17Z INF Retrying connection in up to 8s connIndex=0 event=0 ip=198.41.200.73
+2026-08-16T11:59:18Z INF Tunnel connection curve preferences: [X25519MLKEM768 CurveID(65074) CurveP256] connIndex=0 event=0 ip=2606:4700:a8::1
+2026-08-16T11:59:19Z WRN Failed to dial a quic connection error="failed to dial to edge with quic: timeout: no recent network activity" connIndex=3 event=0 ip=2606:4700:a0::4
+2026-08-16T11:59:19Z INF Retrying connection in up to 4s connIndex=3 event=0 ip=2606:4700:a0::4
+2026-08-16T11:59:21Z WRN Connection terminated error="failed to dial to edge with quic: timeout: no recent network activity" connIndex=3
+2026-08-16T11:59:23Z WRN Failed to dial a quic connection error="failed to dial to edge with quic: timeout: no recent network activity" connIndex=0 event=0 ip=2606:4700:a8::1
+2026-08-16T11:59:23Z INF Retrying connection in up to 16s connIndex=0 event=0 ip=2606:4700:a8::1
+2026-08-16T11:59:26Z INF Tunnel connection curve preferences: [X25519MLKEM768 CurveID(65074) CurveP256] connIndex=0 event=0 ip=198.41.200.73
+2026-08-16T11:59:27Z INF Registered tunnel connection connIndex=0 connection=d4a0f0dd-b50c-403b-b217-61df0599699e event=0 ip=198.41.200.73 location=sin13 protocol=quic
+2026-08-16T11:59:54Z INF Tunnel connection curve preferences: [X25519MLKEM768 CurveID(65074) CurveP256] connIndex=3 event=0 ip=198.41.192.227
+2026-08-16T11:59:54Z INF Registered tunnel connection connIndex=3 connection=68a0d93c-e278-4970-b20f-07e17945119e event=0 ip=198.41.192.227 location=bkk07 protocol=quic
+2026-08-16T12:02:40Z ERR failed to accept incoming stream requests error="failed to accept QUIC stream: timeout: no recent network activity" connIndex=1 event=0 ip=2606:4700:a0::6
+2026-08-16T12:02:40Z ERR failed to run the datagram handler error="timeout: no recent network activity" connIndex=1 event=0 ip=2606:4700:a0::6
+2026-08-16T12:02:40Z WRN failed to serve tunnel connection error="accept stream listener encountered a failure while serving" connIndex=1 event=0 ip=2606:4700:a0::6
+2026-08-16T12:02:40Z WRN Serve tunnel error error="accept stream listener encountered a failure while serving" connIndex=1 event=0 ip=2606:4700:a0::6
+2026-08-16T12:02:40Z INF Retrying connection in up to 1s connIndex=1 event=0 ip=2606:4700:a0::6
+2026-08-16T12:02:40Z WRN Connection terminated error="accept stream listener encountered a failure while serving" connIndex=1
+2026-08-16T12:02:41Z ERR failed to accept incoming stream requests error="failed to accept QUIC stream: timeout: no recent network activity" connIndex=2 event=0 ip=2606:4700:a8::2
+2026-08-16T12:02:41Z ERR failed to run the datagram handler error="timeout: no recent network activity" connIndex=2 event=0 ip=2606:4700:a8::2
+2026-08-16T12:02:41Z WRN failed to serve tunnel connection error="accept stream listener encountered a failure while serving" connIndex=2 event=0 ip=2606:4700:a8::2
+2026-08-16T12:02:41Z WRN Serve tunnel error error="accept stream listener encountered a failure while serving" connIndex=2 event=0 ip=2606:4700:a8::2
+2026-08-16T12:02:41Z INF Retrying connection in up to 1s connIndex=2 event=0 ip=2606:4700:a8::2
+2026-08-16T12:02:42Z WRN Connection terminated error="accept stream listener encountered a failure while serving" connIndex=2
+2026-08-16T12:02:53Z INF Tunnel connection curve preferences: [X25519MLKEM768 CurveID(65074) CurveP256] connIndex=2 event=0 ip=2606:4700:a8::2
+2026-08-16T12:02:53Z INF Tunnel connection curve preferences: [X25519MLKEM768 CurveID(65074) CurveP256] connIndex=1 event=0 ip=2606:4700:a0::6
+2026-08-16T12:02:53Z INF Registered tunnel connection connIndex=2 connection=9f00c2cb-9a2f-411f-aef2-b51721a669be event=0 ip=2606:4700:a8::2 location=sin07 protocol=quic
+2026-08-16T12:02:53Z INF Registered tunnel connection connIndex=1 connection=56b0d5fd-0054-4e51-8246-94984f360987 event=0 ip=2606:4700:a0::6 location=sin21 protocol=quic
+2026-08-16T12:13:29Z ERR failed to run the datagram handler error="timeout: no recent network activity" connIndex=1 event=0 ip=2606:4700:a0::6
+2026-08-16T12:13:29Z ERR failed to accept incoming stream requests error="failed to accept QUIC stream: timeout: no recent network activity" connIndex=1 event=0 ip=2606:4700:a0::6
+2026-08-16T12:13:29Z WRN failed to serve tunnel connection error="datagram manager encountered a failure while serving" connIndex=1 event=0 ip=2606:4700:a0::6
+2026-08-16T12:13:29Z WRN Serve tunnel error error="datagram manager encountered a failure while serving" connIndex=1 event=0 ip=2606:4700:a0::6
+2026-08-16T12:13:29Z INF Retrying connection in up to 1s connIndex=1 event=0 ip=2606:4700:a0::6
+2026-08-16T12:13:29Z WRN Connection terminated error="datagram manager encountered a failure while serving" connIndex=1
+2026-08-16T12:13:32Z ERR failed to run the datagram handler error="timeout: no recent network activity" connIndex=2 event=0 ip=2606:4700:a8::2
+2026-08-16T12:13:32Z ERR failed to accept incoming stream requests error="failed to accept QUIC stream: timeout: no recent network activity" connIndex=2 event=0 ip=2606:4700:a8::2
+2026-08-16T12:13:32Z WRN failed to serve tunnel connection error="datagram manager encountered a failure while serving" connIndex=2 event=0 ip=2606:4700:a8::2
+2026-08-16T12:13:32Z WRN Serve tunnel error error="datagram manager encountered a failure while serving" connIndex=2 event=0 ip=2606:4700:a8::2
+2026-08-16T12:13:32Z INF Retrying connection in up to 1s connIndex=2 event=0 ip=2606:4700:a8::2
+2026-08-16T12:13:33Z INF Tunnel connection curve preferences: [X25519MLKEM768 CurveID(65074) CurveP256] connIndex=1 event=0 ip=2606:4700:a0::6
+2026-08-16T12:13:33Z WRN Connection terminated error="datagram manager encountered a failure while serving" connIndex=2
+2026-08-16T12:13:38Z WRN Failed to dial a quic connection error="failed to dial to edge with quic: timeout: no recent network activity" connIndex=1 event=0 ip=2606:4700:a0::6
+2026-08-16T12:13:38Z INF Retrying connection in up to 4s connIndex=1 event=0 ip=2606:4700:a0::6
+2026-08-16T12:13:38Z WRN Connection terminated error="failed to dial to edge with quic: timeout: no recent network activity" connIndex=1
+2026-08-16T12:13:55Z INF Tunnel connection curve preferences: [X25519MLKEM768 CurveID(65074) CurveP256] connIndex=2 event=0 ip=2606:4700:a8::2
+2026-08-16T12:13:55Z INF Tunnel connection curve preferences: [X25519MLKEM768 CurveID(65074) CurveP256] connIndex=1 event=0 ip=2606:4700:a0::10
+2026-08-16T12:13:55Z INF Registered tunnel connection connIndex=2 connection=177bc00b-5690-4f16-8130-ea5153bed691 event=0 ip=2606:4700:a8::2 location=sin07 protocol=quic
+2026-08-16T12:13:55Z INF Registered tunnel connection connIndex=1 connection=5217a934-972e-4116-a576-fb389166511c event=0 ip=2606:4700:a0::10 location=sin21 protocol=quic
+2026-08-16T12:14:33Z ERR failed to run the datagram handler error="timeout: no recent network activity" connIndex=3 event=0 ip=198.41.192.227
+2026-08-16T12:14:33Z ERR failed to accept incoming stream requests error="failed to accept QUIC stream: timeout: no recent network activity" connIndex=3 event=0 ip=198.41.192.227
+2026-08-16T12:14:33Z WRN failed to serve tunnel connection error="datagram manager encountered a failure while serving" connIndex=3 event=0 ip=198.41.192.227
+2026-08-16T12:14:33Z WRN Serve tunnel error error="datagram manager encountered a failure while serving" connIndex=3 event=0 ip=198.41.192.227
+2026-08-16T12:14:33Z INF Retrying connection in up to 1s connIndex=3 event=0 ip=198.41.192.227
+2026-08-16T12:14:34Z WRN Connection terminated error="datagram manager encountered a failure while serving" connIndex=3
+2026-08-16T12:14:42Z ERR failed to accept incoming stream requests error="failed to accept QUIC stream: timeout: no recent network activity" connIndex=1 event=0 ip=2606:4700:a0::10
+2026-08-16T12:14:42Z ERR failed to run the datagram handler error="timeout: no recent network activity" connIndex=1 event=0 ip=2606:4700:a0::10
+2026-08-16T12:14:42Z WRN failed to serve tunnel connection error="accept stream listener encountered a failure while serving" connIndex=1 event=0 ip=2606:4700:a0::10
+2026-08-16T12:14:42Z WRN Serve tunnel error error="accept stream listener encountered a failure while serving" connIndex=1 event=0 ip=2606:4700:a0::10
+2026-08-16T12:14:42Z INF Retrying connection in up to 1s connIndex=1 event=0 ip=2606:4700:a0::10
+2026-08-16T12:14:43Z WRN Connection terminated error="accept stream listener encountered a failure while serving" connIndex=1
+2026-08-16T12:14:48Z ERR failed to accept incoming stream requests error="failed to accept QUIC stream: timeout: no recent network activity" connIndex=2 event=0 ip=2606:4700:a8::2
+2026-08-16T12:14:48Z ERR failed to run the datagram handler error="timeout: no recent network activity" connIndex=2 event=0 ip=2606:4700:a8::2
+2026-08-16T12:14:48Z WRN failed to serve tunnel connection error="accept stream listener encountered a failure while serving" connIndex=2 event=0 ip=2606:4700:a8::2
+2026-08-16T12:14:48Z WRN Serve tunnel error error="accept stream listener encountered a failure while serving" connIndex=2 event=0 ip=2606:4700:a8::2
+2026-08-16T12:14:48Z INF Retrying connection in up to 1s connIndex=2 event=0 ip=2606:4700:a8::2
+2026-08-16T12:14:48Z WRN Connection terminated error="accept stream listener encountered a failure while serving" connIndex=2
+2026-08-16T12:15:51Z INF Tunnel connection curve preferences: [X25519MLKEM768 CurveID(65074) CurveP256] connIndex=2 event=0 ip=2606:4700:a8::2
+2026-08-16T12:15:51Z INF Tunnel connection curve preferences: [X25519MLKEM768 CurveID(65074) CurveP256] connIndex=1 event=0 ip=2606:4700:a0::10
+2026-08-16T12:15:51Z INF Tunnel connection curve preferences: [X25519MLKEM768 CurveID(65074) CurveP256] connIndex=3 event=0 ip=198.41.192.227
+2026-08-16T12:15:51Z INF Registered tunnel connection connIndex=3 connection=0d6b6f5e-0780-4a41-b967-dcc34bbcf787 event=0 ip=198.41.192.227 location=bkk07 protocol=quic
+2026-08-16T12:15:51Z INF Registered tunnel connection connIndex=2 connection=f7ccb483-3dbd-40af-9238-e747139f969d event=0 ip=2606:4700:a8::2 location=sin07 protocol=quic
+2026-08-16T12:15:51Z INF Registered tunnel connection connIndex=1 connection=27a68a08-0eb7-42de-b967-5750014f8d0d event=0 ip=2606:4700:a0::10 location=sin21 protocol=quic
+2026-08-16T12:16:13Z ERR failed to run the datagram handler error="timeout: no recent network activity" connIndex=0 event=0 ip=198.41.200.73
+2026-08-16T12:16:13Z ERR failed to accept incoming stream requests error="failed to accept QUIC stream: timeout: no recent network activity" connIndex=0 event=0 ip=198.41.200.73
+2026-08-16T12:16:13Z WRN failed to serve tunnel connection error="datagram manager encountered a failure while serving" connIndex=0 event=0 ip=198.41.200.73
+2026-08-16T12:16:13Z WRN Serve tunnel error error="datagram manager encountered a failure while serving" connIndex=0 event=0 ip=198.41.200.73
+2026-08-16T12:16:13Z INF Retrying connection in up to 1s connIndex=0 event=0 ip=198.41.200.73
+2026-08-16T12:16:14Z INF Tunnel connection curve preferences: [X25519MLKEM768 CurveID(65074) CurveP256] connIndex=0 event=0 ip=198.41.200.73
+2026-08-16T12:16:15Z INF Registered tunnel connection connIndex=0 connection=ddb705e8-302d-4a68-9f63-cb21a4fcfa86 event=0 ip=198.41.200.73 location=sin13 protocol=quic
+2026-08-16T12:17:23Z ERR failed to accept incoming stream requests error="failed to accept QUIC stream: timeout: no recent network activity" connIndex=0 event=0 ip=198.41.200.73
+2026-08-16T12:17:23Z ERR failed to run the datagram handler error="timeout: no recent network activity" connIndex=0 event=0 ip=198.41.200.73
+2026-08-16T12:17:23Z WRN failed to serve tunnel connection error="accept stream listener encountered a failure while serving" connIndex=0 event=0 ip=198.41.200.73
+2026-08-16T12:17:23Z WRN Serve tunnel error error="accept stream listener encountered a failure while serving" connIndex=0 event=0 ip=198.41.200.73
+2026-08-16T12:17:23Z INF Retrying connection in up to 1s connIndex=0 event=0 ip=198.41.200.73
+2026-08-16T12:17:23Z ERR failed to run the datagram handler error="timeout: no recent network activity" connIndex=3 event=0 ip=198.41.192.227
+2026-08-16T12:17:23Z ERR failed to accept incoming stream requests error="failed to accept QUIC stream: timeout: no recent network activity" connIndex=3 event=0 ip=198.41.192.227
+2026-08-16T12:17:23Z WRN failed to serve tunnel connection error="datagram manager encountered a failure while serving" connIndex=3 event=0 ip=198.41.192.227
+2026-08-16T12:17:23Z WRN Serve tunnel error error="datagram manager encountered a failure while serving" connIndex=3 event=0 ip=198.41.192.227
+2026-08-16T12:17:23Z INF Retrying connection in up to 1s connIndex=3 event=0 ip=198.41.192.227
+2026-08-16T12:17:25Z WRN Connection terminated error="datagram manager encountered a failure while serving" connIndex=3
+2026-08-16T12:17:25Z INF Tunnel connection curve preferences: [X25519MLKEM768 CurveID(65074) CurveP256] connIndex=0 event=0 ip=198.41.200.73
+2026-08-16T12:17:27Z INF Registered tunnel connection connIndex=0 connection=1c7dd297-43f9-4b9f-9bf7-c3685ca697c5 event=0 ip=198.41.200.73 location=sin13 protocol=quic
+2026-08-16T12:18:19Z INF Tunnel connection curve preferences: [X25519MLKEM768 CurveID(65074) CurveP256] connIndex=3 event=0 ip=198.41.192.227
+2026-08-16T12:18:20Z INF Registered tunnel connection connIndex=3 connection=53bc6db4-876e-42de-aec2-0b545fedc9a0 event=0 ip=198.41.192.227 location=bkk07 protocol=quic

@@ -26,6 +26,19 @@ async function route(req: Request): Promise<Response> {
     const dl = path.match(/^\/api\/modules\/download\/([A-Za-z0-9._-]+)$/);
     if (method === "GET" && dl) return await api.handleModuleDownload(req, decodeURIComponent(dl[1]));
 
+    // ---- shared configs (session-gated) ----
+    if (method === "GET" && path === "/api/configs") return await api.handleConfigList(req);
+    if (method === "POST" && path === "/api/configs") return await api.handleConfigUpload(req);
+    if (method === "POST" && path === "/api/configs/delete") return await api.handleConfigDelete(req);
+    const cfgCode = path.match(/^\/api\/configs\/code\/([A-Za-z0-9-]+)$/);
+    if (method === "GET" && cfgCode) return await api.handleConfigImport(req, cfgCode[1]);
+
+    // ---- shared configs (bot-facing, admin-gated) ----
+    if (method === "POST" && path === "/api/admin/configs/upload") return await api.handleAdminConfigUpload(req);
+    if (method === "POST" && path === "/api/admin/configs/list") return await api.handleAdminConfigList(req);
+    if (method === "POST" && path === "/api/admin/configs/fetch") return await api.handleAdminConfigFetch(req);
+    if (method === "POST" && path === "/api/admin/configs/delete") return await api.handleAdminConfigDelete(req);
+
     // ---- admin ----
     if (method === "POST" && path === "/api/admin/authorize") return await api.handleDiscordAuthorize(req);
     if (method === "GET" && path === "/api/admin/panel") return await api.adminPanel(req);
@@ -34,7 +47,7 @@ async function route(req: Request): Promise<Response> {
     if (method === "POST" && path === "/api/admin/keys") return await api.adminCreateKeys(req);
     if (method === "POST" && path === "/api/admin/keys/lookup") return await api.adminLookupKey(req);
     if (method === "POST" && path === "/api/admin/accounts") return await api.adminCreateAccount(req);
-    const accAct = path.match(/^\/api\/admin\/accounts\/([a-z0-9_]+)\/(reset-hwid|ban|unban)$/);
+    const accAct = path.match(/^\/api\/admin\/accounts\/([a-z0-9_]+)\/(reset-hwid|ban|unban|rekey)$/);
     if (method === "POST" && accAct) return await api.adminAccountAction(req, accAct[1], accAct[2]);
     if (method === "GET" && path.startsWith("/api/admin/accounts/")) {
       return await api.adminGetAccount(req, decodeURIComponent(path.slice("/api/admin/accounts/".length)));

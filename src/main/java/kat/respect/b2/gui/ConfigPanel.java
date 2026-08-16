@@ -34,6 +34,9 @@ public class ConfigPanel {
 
     private int scrollOffset = 0;
 
+    /** Screen height from the last render — used to clip hit tests to the visible band. */
+    private float lastScreenH = 720f;
+
     private String newConfigName = "";
     private boolean textboxFocused = false;
 
@@ -147,11 +150,12 @@ public class ConfigPanel {
     }
 
     public void clampPosition(float screenW, float screenH) {
+        lastScreenH = screenH;
         int headerH = getHeaderHeight();
         if (x < 4) x = 4;
-        if (y < 4) y = 4;
+        if (y < ClickGuiScreen.PANELS_TOP) y = ClickGuiScreen.PANELS_TOP;
         if (x > screenW - width - 4) x = Math.max(4, (int) (screenW - width - 4));
-        if (y > screenH - headerH - 4) y = Math.max(4, (int) (screenH - headerH - 4));
+        if (y > screenH - headerH - 4) y = Math.max(ClickGuiScreen.PANELS_TOP, (int) (screenH - headerH - 4));
     }
 
     // ---- layout helpers -----------------------------------------------------
@@ -236,46 +240,72 @@ public class ConfigPanel {
         if (listDirty) rebuildList();
 
         int headerH = embedded ? 0 : getHeaderHeight();
-        float panelH = headerH + getTotalContentHeight();
         boolean headerHovered = !embedded && isHeaderHovered((int) mouseX, (int) mouseY);
 
-        if (!embedded) {
-            // Panel body + border (same look as CategoryPanel)
-            NvgUtil.setColor(col, GuiTheme.current().panelBg);
-            NvgUtil.fillRect(vg, col, x, y, width, panelH);
-
-            NvgUtil.setColor(col, headerColor | 0xFF000000);
-            NvgUtil.strokeRect(vg, col, x - 0.5f, y - 0.5f, width + 1f, panelH + 1f, 1f);
-
-            NvgUtil.setColor(col, headerHovered ? NvgUtil.brighten(headerColor | 0xFF000000, 0.15f) : (headerColor | 0xFF000000));
-            NvgUtil.fillRect(vg, col, x, y, width, headerH);
-
-            float fontSize = headerH >= 22 ? 11.0f : (headerH >= 18 ? 10.2f : 9.5f);
-            float textOffsetY = (headerH - fontSize) / 2f - 0.5f;
-
-            NvgUtil.setColor(col, fontColor | 0xFF000000);
-            NvgUtil.drawText(vg, col, titleText, x + 5f, y + textOffsetY, fontSize, NvgUtil.ALIGN_LEFT_TOP);
+        if (embedded) {
+            // Embedded inside the Panel-mode host — the host positions and
+            // clips us, so only the rows are drawn here.
+            if (!collapsed || embedded) {
+                NanoVG.nvgSave(vg);
+                if (embeddedVisibleH > 0) {
+                    NanoVG.nvgIntersectScissor(vg, x, contentTop(), width, embeddedVisibleH);
+                }
+                renderRows(vg, col, paint, mouseX, mouseY, fontColor, accentColor, hoveredDescriptionOut);
+                NanoVG.nvgRestore(vg);
+            }
+            return;
         }
 
-        if (!collapsed || embedded) {
-            NanoVG.nvgSave(vg);
-            float maxVisibleH = embedded ? embeddedVisibleH : screenH - y - headerH - 4f;
+        // Standalone window — the panel only owns (draws and accepts clicks for)
+        // the region between its header and the bottom of the screen, so it can
+        // never overlap a category panel that sits below it.
+        float contentH = getTotalContentHeight();
+        float visibleContentH = Math.max(0f, screenH - y - headerH - 4f);
+        float panelH = headerH + Math.min(contentH, visibleContentH);
+
+        NanoVG.nvgSave(vg);
+        if (panelH > 0) {
+            NanoVG.nvgIntersectScissor(vg, x, y, width, panelH);
+        }
+
+        // Panel body + border (same look as CategoryPanel)
+        NvgUtil.setColor(col, GuiTheme.current().panelBg);
+        NvgUtil.fillRect(vg, col, x, y, width, panelH);
+
+        NvgUtil.setColor(col, headerColor | 0xFF000000);
+        NvgUtil.strokeRect(vg, col, x - 0.5f, y - 0.5f, width + 1f, panelH + 1f, 1f);
+
+        NvgUtil.setColor(col, headerHovered ? NvgUtil.brighten(headerColor | 0xFF000000, 0.15f) : (headerColor | 0xFF000000));
+        NvgUtil.fillRect(vg, col, x, y, width, headerH);
+
+        float fontSize = headerH >= 22 ? 11.0f : (headerH >= 18 ? 10.2f : 9.5f);
+        float textOffsetY = (headerH - fontSize) / 2f - 0.5f;
+
+        NvgUtil.setColor(col, fontColor | 0xFF000000);
+        NvgUtil.drawText(vg, col, titleText, x + 5f, y + textOffsetY, fontSize, NvgUtil.ALIGN_LEFT_TOP);
+
+        if (!collapsed && panelH > headerH) {
+            float maxVisibleH = Math.min(contentH, visibleContentH);
             if (maxVisibleH > 0) {
                 NanoVG.nvgIntersectScissor(vg, x, contentTop(), width, maxVisibleH);
             }
+            renderRows(vg, col, paint, mouseX, mouseY, fontColor, accentColor, hoveredDescriptionOut);
+        }
 
-            renderNewConfigRow(vg, col, paint, mouseX, mouseY, fontColor, accentColor, hoveredDescriptionOut);
+        NanoVG.nvgRestore(vg);
+    }
 
-            int rowCount = configs.size();
-            if (rowCount == 0) {
-                NvgUtil.setColor(col, NvgUtil.darken(GuiTheme.current().dimText, 0.3f));
-                NvgUtil.drawText(vg, col, "No configs yet", x + 5f, rowY(0) + 4f, 9.5f, NvgUtil.ALIGN_LEFT_TOP);
-            }
-            for (int i = 0; i < rowCount; i++) {
-                renderConfigRow(vg, col, paint, mouseX, mouseY, configs.get(i), i, fontColor, accentColor, hoveredDescriptionOut);
-            }
+    private void renderRows(long vg, NVGColor col, NVGPaint paint, float mouseX, float mouseY,
+                            int fontColor, int accentColor, String[] hoveredDescriptionOut) {
+        renderNewConfigRow(vg, col, paint, mouseX, mouseY, fontColor, accentColor, hoveredDescriptionOut);
 
-            NanoVG.nvgRestore(vg);
+        int rowCount = configs.size();
+        if (rowCount == 0) {
+            NvgUtil.setColor(col, NvgUtil.darken(GuiTheme.current().dimText, 0.3f));
+            NvgUtil.drawText(vg, col, "No configs yet", x + 5f, rowY(0) + 4f, 9.5f, NvgUtil.ALIGN_LEFT_TOP);
+        }
+        for (int i = 0; i < rowCount; i++) {
+            renderConfigRow(vg, col, paint, mouseX, mouseY, configs.get(i), i, fontColor, accentColor, hoveredDescriptionOut);
         }
     }
 
@@ -442,6 +472,12 @@ public class ConfigPanel {
 
         if (collapsed && !embedded) return false;
 
+        // Rows/buttons below the render clip are invisible — never let them
+        // eat a click. Embedded is clipped by the host; standalone is clipped
+        // at the bottom of the screen.
+        float bottom = embedded ? y + embeddedVisibleH : lastScreenH - 4f;
+        float top = contentTop();
+
         float ry = newRowY();
         if (btn == 0) {
             // Save-new button
@@ -460,6 +496,8 @@ public class ConfigPanel {
             int rowCount = configs.size();
             for (int i = 0; i < rowCount; i++) {
                 float rowY = rowY(i);
+                if (rowY + ROW_HEIGHT < top) continue; // scrolled above the visible band
+                if (rowY > bottom) break;              // scrolled below the visible band
                 if (mouseY < rowY || mouseY > rowY + ROW_HEIGHT) continue;
                 String name = configs.get(i);
 
@@ -474,6 +512,15 @@ public class ConfigPanel {
                 }
                 return true;
             }
+        }
+
+        // The config window owns every click inside its visible body (header +
+        // rows up to the bottom of the screen). Clicks that miss a row are still
+        // consumed here so they can never fall through to a category panel and
+        // toggle a module hidden behind this window.
+        if (!embedded && mouseY >= y + getHeaderHeight() && mouseY <= bottom
+                && mouseX >= x && mouseX <= x + width) {
+            return true;
         }
         return false;
     }
