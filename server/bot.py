@@ -348,8 +348,69 @@ async def config_delete(ctx: discord.ApplicationContext, name: str):
     await ctx.respond(f"✅ Deleted config `{name}`.", ephemeral=True)
 
 
+# ---------------------------------------------------------------------------
+# /review — Client review command
+# ---------------------------------------------------------------------------
+
+class ReviewModal(ui.Modal):
+    def __init__(self, stars: int):
+        super().__init__(title=f"Respect Review — {'⭐' * stars}")
+        self.stars = stars
+        self.add_item(ui.InputText(
+            label="Your Review",
+            placeholder="Tell us what you think about Respect client...",
+            style=discord.InputTextStyle.long,
+            min_length=10,
+            max_length=1000
+        ))
+
+    async def callback(self, interaction: discord.Interaction):
+        feedback = self.children[0].value.strip()
+        star_str = "⭐" * self.stars
+
+        embed = discord.Embed(
+            title=f"Respect Client Review {star_str}",
+            description=feedback,
+            color=0x2ecc71 if self.stars >= 4 else (0xf1c40f if self.stars == 3 else 0xe74c3c)
+        )
+        embed.set_author(name=f"{interaction.user.display_name} ({interaction.user})",
+                         icon_url=interaction.user.display_avatar.url if interaction.user.display_avatar else None)
+        embed.add_field(name="Rating", value=f"{self.stars} / 5 ({star_str})", inline=True)
+        embed.set_footer(text="Respect v2 • 100% Paste-Certified Fabric Client")
+        embed.timestamp = discord.utils.utcnow()
+
+        await interaction.response.send_message(
+            f"✅ Thank you for your review, {interaction.user.mention}!",
+            embed=embed,
+            ephemeral=False
+        )
+
+
+@bot.slash_command(
+    name="review",
+    guild_ids=[GUILD_ID],
+    description="Submit a review and rating for Respect client"
+)
+async def review(
+    ctx: discord.ApplicationContext,
+    rating: discord.Option(
+        int,
+        "Rating from 1 to 5 stars",
+        choices=[
+            discord.OptionChoice(name="⭐⭐⭐⭐⭐ (5/5 Excellent)", value=5),
+            discord.OptionChoice(name="⭐⭐⭐⭐ (4/5 Great)", value=4),
+            discord.OptionChoice(name="⭐⭐⭐ (3/5 Good)", value=3),
+            discord.OptionChoice(name="⭐⭐ (2/5 Needs Improvement)", value=2),
+            discord.OptionChoice(name="⭐ (1/5 Poor)", value=1),
+        ]
+    )
+):
+    await ctx.send_modal(ReviewModal(stars=rating))
+
+
 if __name__ == "__main__":
     if not DISCORD.get("enabled") or not DISCORD.get("botToken"):
         print("[bot] disabled — set discord.enabled and discord.botToken in config.json")
         raise SystemExit(0)
     bot.run(DISCORD["botToken"])
+

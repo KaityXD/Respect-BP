@@ -5,15 +5,17 @@ import kat.respect.b2.event.EventPriority;
 import kat.respect.b2.event.events.ClickAttackEvent;
 import kat.respect.b2.event.events.PacketEvent;
 import kat.respect.b2.event.events.PlayerTickEvent;
+import kat.respect.b2.friend.FriendManager;
 import kat.respect.b2.module.Category;
 import kat.respect.b2.module.Module;
 import kat.respect.b2.module.ModuleManager;
+import kat.respect.b2.module.modules.misc.Teams;
 import kat.respect.b2.module.setting.BooleanSetting;
 import kat.respect.b2.module.setting.EnumSetting;
 import kat.respect.b2.module.setting.NumberSetting;
+import kat.respect.b2.rotation.AdaptiveRotationController;
 import kat.respect.b2.rotation.RotationManager;
 import kat.respect.b2.util.PacketUtils;
-import kat.respect.b2.util.RotationEngine;
 import kat.respect.b2.util.RotationUtils;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.protocol.Packet;
@@ -32,12 +34,11 @@ import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
 
 /**
- * HitFlick — built on the managed rotation engine.
+ * HitFlick — Redirects enemy knockback by flicking the rotation away at the moment of the hit,
+ * ported from Vape's combat architecture.
  *
- * On a left click the camera (or the packets, in SILENT mode) flicks away from
- * the target by the configured angle, then the hit lands while the rotation is
- * still displaced — redirecting the knockback the enemy receives. The return
- * rotation is the engine's smooth relative snap-back.
+ * Supports both SILENT (packet-only with WASD preservation) and CAMERA modes, with
+ * optional blink packet choking, sprint resetting, and smooth adaptive recovery.
  */
 public class HitFlick extends Module {
 
@@ -47,13 +48,13 @@ public class HitFlick extends Module {
     private final NumberSetting angle = new NumberSetting("Angle", "Flick offset angle in degrees", 180.0, 0.0, 360.0, 5.0);
     private final NumberSetting chance = new NumberSetting("Chance", "Chance to flick on each click (%)", 100.0, 0.0, 100.0, 1.0);
     private final NumberSetting flickDelay = new NumberSetting("Flick Delay", "Delay between flick completion and the hit (ticks)", 0.0, 0.0, 5.0, 1.0);
-    private final NumberSetting flickSpeed = new NumberSetting("Flick Speed", "Flick rotation speed in degrees/second", 540.0, 90.0, 1440.0, 10.0);
+    private final NumberSetting flickSpeed = new NumberSetting("Flick Speed", "Flick rotation speed in degrees/second", 720.0, 90.0, 1440.0, 10.0);
     private final BooleanSetting randomizeOffset = new BooleanSetting("Randomize Offset", "Randomize the flick angle on every hit", false);
     private final NumberSetting randomizeRange = new NumberSetting("Randomize Range", "Max degrees of random offset", 20.0, 0.0, 90.0, 1.0);
-    private final BooleanSetting strafeInvert = new BooleanSetting("Strafe Invert", "Invert the strafe direction while flicking", false);
-    private final BooleanSetting selectHits = new BooleanSetting("Select Hits", "Only flick when the target was recently hit (hurtTime check)", false);
+    private final BooleanSetting strafeInvert = new BooleanSetting("Strafe Invert", "Invert the flick direction based on strafe movement", false);
+    private final BooleanSetting selectHits = new BooleanSetting("Select Hits", "Only flick when the target is vulnerable (hurtTime <= 10)", false);
     private final BooleanSetting blink = new BooleanSetting("Blink", "Hold movement packets while flicking, flush on the attack", false);
-    private final BooleanSetting sprintReset = new BooleanSetting("Sprint Reset", "Sprint reset at flick start", false);
+    private final BooleanSetting sprintReset = new BooleanSetting("Sprint Reset", "Reset sprinting when flicking starts", false);
 
     private static final Minecraft mc = Minecraft.getInstance();
 
@@ -69,13 +70,14 @@ public class HitFlick extends Module {
     private float flickPitch;
     private int stateTicks;
     private int delayTicks;
+    private AdaptiveRotationController controller;
 
     private final List<Packet<?>> blinkBuffer = new ArrayList<>();
     private boolean blinkArmed;
 
     public HitFlick() {
-        super("HitFlick", "Redirects enemy knockback by flicking the rotation away at the moment of the hit", Category.COMBAT);
-        randomizeRange.setVisibility(() -> randomizeOffset.getValue());
+        super("HitFlick", "Redirects enemy knockback by flicking rotation away on attack", Category.COMBAT);
+        randomizeRange.setVisibility(randomizeOffset::getValue);
         addSettings(mode, angle, chance, flickDelay, flickSpeed, randomizeOffset, randomizeRange,
                 strafeInvert, selectHits, blink, sprintReset);
     }
@@ -92,17 +94,16 @@ public class HitFlick extends Module {
 
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onClickAttack(ClickAttackEvent event) {
-        if (event.isCancelled()) return;
-        if (mc.player == null || mc.level == null) return;
+        if (event.isCancelled() || mc.player == null || mc.level == null) return;
 
         Entity hit = mc.hitResult instanceof EntityHitResult ehr ? ehr.getEntity() : null;
         if (!(hit instanceof LivingEntity livingTarget) || !isTargetAllowed(livingTarget)) return;
-        if (selectHits.getValue() && livingTarget.hurtTime > 11) return;
+        if (selectHits.getValue() && livingTarget.hurtTime > 10) return;
         if (ThreadLocalRandom.current().nextDouble() * 100.0 > chance.getValue()) return;
 
         RotationManager rm = RotationManager.INSTANCE;
         rm.rotationControlClaim.setPriority(this, RotationUtils.Priority.HIGHEST.getValue());
-        if (!rm.rotationControlClaim.acquire(this)) {
+        if (!rm.rotationControlClaim.acquire(this, true)) {
             return;
         }
 
@@ -118,9 +119,6 @@ public class HitFlick extends Module {
         }
 
         if (state == State.IDLE) {
-            if (!RotationManager.INSTANCE.rotationControlClaim.isOwnedBy(this)) {
-                resetFlick();
-            }
             return;
         }
 
@@ -129,7 +127,7 @@ public class HitFlick extends Module {
             return;
         }
 
-        if (target == null || target.isRemoved() || target.isDeadOrDying()
+        if (target == null || target.isRemoved() || !target.isAlive()
                 || mc.player.distanceTo(target) > 6.0) {
             resetFlick();
             return;
@@ -138,14 +136,15 @@ public class HitFlick extends Module {
         switch (state) {
             case FLICKING -> {
                 stateTicks++;
-                boolean rotated = RotationEngine.aim(this)
-                        .to(flickYaw, flickPitch)
-                        .speed(flickSpeed.getValue().floatValue())
-                        .priority(RotationUtils.Priority.HIGHEST)
-                        .aimType(RotationUtils.AimType.REGULAR)
-                        .silent(mode.getValue() == Mode.SILENT)
-                        .execute();
-                if (rotated && stateTicks >= 5 && hasReachedFlickRotation()) {
+
+                // Ensure controller target rotation is active
+                if (controller != null) {
+                    controller.setTargetRotation(flickYaw, flickPitch);
+                    controller.setSpeed(flickSpeed.getValue().floatValue() / 37.5f);
+                }
+
+                // Check if flick reached desired orientation or max timeout elapsed
+                if (hasReachedFlickRotation() || stateTicks >= 6) {
                     state = State.ATTACKING;
                     stateTicks = 0;
                     delayTicks = flickDelay.getValue().intValue();
@@ -157,23 +156,21 @@ public class HitFlick extends Module {
                     return;
                 }
                 stateTicks++;
-                if (stateTicks > 7) {
-                    resetFlick();
-                    return;
-                }
+
+                // Flush choked packets before attacking
                 if (blinkArmed) {
                     flushBlink();
                 }
-                RotationManager.INSTANCE.applyManagedMouseOver();
+
+                // Perform the attack
                 mc.player.swing(InteractionHand.MAIN_HAND);
                 mc.gameMode.attack(mc.player, target);
                 mc.player.resetAttackStrengthTicker();
-                if (stateTicks >= 2) {
-                    resetFlick();
-                }
+
+                // Finish flick and transition to smooth return
+                resetFlick();
             }
-            case IDLE -> {
-            }
+            case IDLE -> {}
         }
     }
 
@@ -202,26 +199,47 @@ public class HitFlick extends Module {
         flickYaw = Mth.wrapDegrees(aimRot[0] + offset);
         flickPitch = Mth.clamp(aimRot[1], -90.0f, 90.0f);
 
-        RotationManager.INSTANCE.setStrafeInvert(strafeInvert.getValue());
+        RotationManager rm = RotationManager.INSTANCE;
+        rm.setStrafeInvert(strafeInvert.getValue());
+        rm.setCameraMode(mode.getValue() == Mode.CAMERA);
+
         if (sprintReset.getValue() && mc.player.isSprinting()) {
             mc.player.setSprinting(false);
         }
+
         if (blink.getValue()) {
             blinkArmed = true;
         }
+
+        // Initialize and bind the adaptive controller for the flick
+        controller = new AdaptiveRotationController(rm.getManagedYaw(), rm.getManagedPitch());
+        controller.setTargetRotation(flickYaw, flickPitch);
+        controller.setSpeed(flickSpeed.getValue().floatValue() / 37.5f);
+        controller.setTolerance(2.5f);
+        controller.setLinearAcceleration(true);
+
+        rm.setController(controller);
         state = State.FLICKING;
     }
 
     private float computeFlickOffset() {
         float offset = angle.getValue().floatValue();
+        if (strafeInvert.getValue() && mc.player != null && mc.player.input != null) {
+            boolean left = mc.player.input.keyPresses.left();
+            boolean right = mc.player.input.keyPresses.right();
+            if (left && !right) {
+                offset = -Math.abs(offset);
+            } else if (right && !left) {
+                offset = Math.abs(offset);
+            }
+        }
         if (randomizeOffset.getValue()) {
             float range = randomizeRange.getValue().floatValue();
             if (range > 0.0f) {
-                offset += (float) ThreadLocalRandom.current().nextGaussian() * range;
+                offset += (float) (ThreadLocalRandom.current().nextGaussian() * range * 0.5);
             }
         }
-        float normalized = Mth.wrapDegrees(offset);
-        return normalized > 180.0f ? normalized - 360.0f : normalized;
+        return Mth.wrapDegrees(offset);
     }
 
     private Vec3 closestPointOnBox(Vec3 eye, AABB box) {
@@ -237,7 +255,7 @@ public class HitFlick extends Module {
         float managedPitch = RotationManager.INSTANCE.getManagedPitch();
         float yawDiff = Math.abs(Mth.wrapDegrees(flickYaw - managedYaw));
         float pitchDiff = Math.abs(flickPitch - managedPitch);
-        return (yawDiff < 6.0f || yawDiff > 354.0f) && pitchDiff < 6.0f;
+        return yawDiff < 8.0f && pitchDiff < 8.0f;
     }
 
     private void flushBlink() {
@@ -254,9 +272,8 @@ public class HitFlick extends Module {
         if (target == null || target == mc.player || !target.isAlive()) return false;
         if (target instanceof Player p) {
             if (p.isCreative() || p.isSpectator()) return false;
-            if (kat.respect.b2.friend.FriendManager.INSTANCE.isFriend(p.getGameProfile().name())) return false;
-            kat.respect.b2.module.modules.misc.Teams teams = (kat.respect.b2.module.modules.misc.Teams)
-                    ModuleManager.INSTANCE.getModule(kat.respect.b2.module.modules.misc.Teams.class);
+            if (FriendManager.INSTANCE.isFriend(p.getGameProfile().name())) return false;
+            Teams teams = (Teams) ModuleManager.INSTANCE.getModule(Teams.class);
             if (teams != null && teams.isTeammate(p)) return false;
         }
         return true;
@@ -267,8 +284,13 @@ public class HitFlick extends Module {
         target = null;
         stateTicks = 0;
         delayTicks = 0;
-        RotationManager.INSTANCE.setStrafeInvert(false);
-        RotationEngine.restore(this).execute();
+        RotationManager rm = RotationManager.INSTANCE;
+        rm.setStrafeInvert(false);
+        if (controller != null) {
+            rm.releaseController(controller);
+            controller = null;
+        }
+        rm.rotationControlClaim.release(this);
         if (blinkArmed) {
             flushBlink();
         }

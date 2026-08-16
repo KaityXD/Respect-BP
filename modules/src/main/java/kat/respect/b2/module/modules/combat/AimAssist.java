@@ -12,62 +12,72 @@ import kat.respect.b2.module.setting.BooleanSetting;
 import kat.respect.b2.module.setting.EnumSetting;
 import kat.respect.b2.module.setting.KeySetting;
 import kat.respect.b2.module.setting.NumberSetting;
+import kat.respect.b2.rotation.RotationManager;
 import kat.respect.b2.util.RotationHandler;
-import kat.respect.b2.util.RotationUtil;
+import kat.respect.b2.util.RotationUtils;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.tags.ItemTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.MaceItem;
+import net.minecraft.world.item.TridentItem;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.Optional;
 import java.util.Random;
 
+/**
+ * AimAssist — Advanced humanized aim assistance inspired by Vape V4 and Echo.
+ * Features multi-point hitbox resolution, weapon gating, GCD quantization, and
+ * adaptive velocity dampening for seamless, undetected targeting.
+ */
 public final class AimAssist extends Module {
 
     public enum Priority { ANGLE, DISTANCE, LOWEST_HP, HIGHEST_HP }
 
     public enum Activation { ALWAYS, HOLD_KEY, MOUSE_DOWN }
 
-    public enum ApplyTo { SILENT, ACTUAL }
+    public enum ApplyTo { ACTUAL, SILENT }
 
     public enum Vertical { FULL, HALF, OFF }
 
-    public enum AimPoint { CHEST, HEAD, FEET, CENTER }
-
     private final NumberSetting range = new NumberSetting("Range", "Maximum distance to acquire a target.", 4.5, 1.0, 8.0, 0.1);
-    private final NumberSetting fov = new NumberSetting("FOV", "Activation cone around your crosshair in degrees. 0 = 360.", 60.0, 0.0, 180.0, 1.0);
+    private final NumberSetting fov = new NumberSetting("FOV", "Activation cone around your crosshair in degrees. 0 = 360.", 70.0, 0.0, 180.0, 1.0);
     private final EnumSetting<Priority> priority = new EnumSetting<>("Priority", "Which target wins when several are in range.", Priority.ANGLE);
     private final BooleanSetting players = new BooleanSetting("Players", true);
     private final BooleanSetting mobs = new BooleanSetting("Mobs", false);
     private final BooleanSetting invisible = new BooleanSetting("Target Invisible", "Allow invisible players as targets.", false);
     private final BooleanSetting throughWalls = new BooleanSetting("Through Walls", "Keep targets behind blocks.", false);
+    private final BooleanSetting weaponsOnly = new BooleanSetting("Weapons Only", "Only assist when holding a weapon (sword, axe, mace, spear).", true);
     private final BooleanSetting ignoreFriends = new BooleanSetting("Ignore Friends", true);
     private final BooleanSetting ignoreTeams = new BooleanSetting("Ignore Teammates", true);
-    private final NumberSetting switchDelay = new NumberSetting("Switch Delay", "Minimum ms on one target before switching.", 250.0, 0.0, 2000.0, 25.0);
     private final BooleanSetting prediction = new BooleanSetting("Prediction", "Aim ahead of moving targets.", true);
-    private final NumberSetting predictionMs = new NumberSetting("Prediction Time", "How far ahead to aim, in ms.", 120.0, 0.0, 500.0, 10.0);
+    private final NumberSetting predictionMs = new NumberSetting("Prediction Time", "How far ahead to aim, in ms.", 100.0, 0.0, 300.0, 10.0);
 
     private final EnumSetting<Activation> activation = new EnumSetting<>("Activation", "When the assist is allowed to pull.", Activation.ALWAYS);
     private final KeySetting holdKey = new KeySetting("Hold Key", "Key held to enable the assist (Activation: Hold Key).", -1);
     private final BooleanSetting requireMouseDown = new BooleanSetting("Require Mouse Down", "Only assist while the attack button is held.", false);
     private final BooleanSetting ignoreUsing = new BooleanSetting("Ignore While Using", "Pause assist while eating, drinking or blocking.", true);
 
-    private final EnumSetting<ApplyTo> applyTo = new EnumSetting<>("Apply To", "Silent = packets only, camera free. Actual = moves your real view.", ApplyTo.SILENT);
-    private final NumberSetting speed = new NumberSetting("Speed", "Aim pull speed; 20 degrees/s of pull at 1x.", 10.0, 1.0, 30.0, 0.5);
-    private final NumberSetting speedRandom = new NumberSetting("Speed Random", "Percent random variation on speed, rerolled every ~0.3s (0 = off).", 0.0, 0.0, 100.0, 5.0);
+    private final EnumSetting<ApplyTo> applyTo = new EnumSetting<>("Apply To", "Actual = moves camera view. Silent = packet-only aim.", ApplyTo.ACTUAL);
+    private final NumberSetting speed = new NumberSetting("Speed", "Aim pull speed; degrees/s of pull at base rate.", 15.0, 1.0, 50.0, 0.5);
+    private final NumberSetting speedRandom = new NumberSetting("Speed Random", "Percent random variation on speed (0 = off).", 10.0, 0.0, 100.0, 5.0);
     private final NumberSetting yawSpeed = new NumberSetting("Yaw Speed", "Multiplier for horizontal pull.", 1.0, 0.1, 2.0, 0.05);
-    private final NumberSetting pitchSpeed = new NumberSetting("Pitch Speed", "Multiplier for vertical pull.", 0.8, 0.1, 2.0, 0.05);
+    private final NumberSetting pitchSpeed = new NumberSetting("Pitch Speed", "Multiplier for vertical pull.", 0.75, 0.1, 2.0, 0.05);
     private final EnumSetting<Vertical> verticalMode = new EnumSetting<>("Vertical Aim", "How much the assist touches pitch.", Vertical.FULL);
-    private final NumberSetting deadzone = new NumberSetting("Deadzone", "Stop pulling once within this many degrees of the target.", 1.0, 0.0, 15.0, 0.5);
-    private final EnumSetting<AimPoint> aimPoint = new EnumSetting<>("Aim Point", "Where inside the hitbox to aim.", AimPoint.CHEST);
+    private final EnumSetting<RotationUtils.EntityPoints> aimPoint = new EnumSetting<>("Aim Point", "Hitbox scan mode", RotationUtils.EntityPoints.CLOSEST);
+    private final NumberSetting deadzone = new NumberSetting("Deadzone", "Stop pulling once within this many degrees of the target.", 1.2, 0.0, 10.0, 0.2);
     private final NumberSetting smoothness = new NumberSetting("Smoothness", "Lower = snappier, higher = floatier.", 1.0, 0.2, 3.0, 0.05);
+    private final NumberSetting reactionDelay = new NumberSetting("Reaction Delay", "Pause after acquiring before pulling, in ms (0 = off).", 0.0, 0.0, 300.0, 10.0);
+    private final NumberSetting jitter = new NumberSetting("Jitter", "Micro-jitter wobble on aim in degrees (0 = off).", 0.0, 0.0, 1.0, 0.05);
 
-    private final NumberSetting reactionDelay = new NumberSetting("Reaction Delay", "Pause after acquiring before pulling, in ms (0 = off).", 0.0, 0.0, 500.0, 10.0);
-    private final NumberSetting jitter = new NumberSetting("Jitter", "Tiny sine wobble on the aim in degrees (0 = off).", 0.0, 0.0, 1.0, 0.05);
-
+    private static final Minecraft mc = Minecraft.getInstance();
     private static final float TICK_DT = 1.0f / 20.0f;
 
     private final Random random = new Random();
@@ -86,13 +96,13 @@ public final class AimAssist extends Module {
     private float jitterPhase;
 
     public AimAssist() {
-        super("AimAssist", "Fast, consistent aim assist - strong pull, no stutter.", Category.COMBAT);
+        super("AimAssist", "Humanized, smooth, and consistent aim assistance", Category.COMBAT);
         addSettings(
                 range, fov, priority, players, mobs, invisible, throughWalls,
-                ignoreFriends, ignoreTeams, switchDelay, prediction, predictionMs,
+                weaponsOnly, ignoreFriends, ignoreTeams, prediction, predictionMs,
                 activation, holdKey, requireMouseDown, ignoreUsing,
                 applyTo, speed, speedRandom, yawSpeed, pitchSpeed,
-                verticalMode, deadzone, aimPoint, smoothness,
+                verticalMode, aimPoint, deadzone, smoothness,
                 reactionDelay, jitter
         );
     }
@@ -128,6 +138,11 @@ public final class AimAssist extends Module {
             return;
         }
 
+        if (weaponsOnly.getValue() && !isHoldingWeapon(player)) {
+            clearSession();
+            return;
+        }
+
         if (ignoreUsing.getValue() && player.isUsingItem()) {
             clearSession();
             return;
@@ -153,14 +168,13 @@ public final class AimAssist extends Module {
             return;
         }
 
-        Vec3 aimPoint = computeAimPoint(target);
-        if (prediction.getValue()) {
-            Vec3 vel = target.getDeltaMovement();
-            double t = predictionMs.getValue() / 1000.0;
-            aimPoint = aimPoint.add(vel.x * t, vel.y * t * 0.5, vel.z * t);
+        Vec3 aimPos = resolveAimPoint(target, player);
+        if (aimPos == null) {
+            clearSession();
+            return;
         }
 
-        float[] desired = RotationUtil.getRotationsTo(player.getEyePosition(), aimPoint);
+        float[] desired = RotationUtils.calculate(player.getEyePosition(), aimPos);
         float desiredYaw = desired[0];
         float desiredPitch = desired[1];
 
@@ -197,7 +211,12 @@ public final class AimAssist extends Module {
         }
         float effSpeed = Math.max(0.5f, speed.getValue().floatValue() * speedMul);
 
-        float smoothTime = Mth.clamp((1.0f / effSpeed) * 0.9f * smoothness.getValue().floatValue(), 0.01f, 0.6f);
+        // Increase tracking speed dynamically when strafing to maintain fluid pull
+        if (player.input != null && (player.input.keyPresses.left() || player.input.keyPresses.right())) {
+            effSpeed *= 1.25f;
+        }
+
+        float smoothTime = Mth.clamp((1.0f / effSpeed) * 0.85f * smoothness.getValue().floatValue(), 0.01f, 0.6f);
         float maxYawVel = effSpeed * yawSpeed.getValue().floatValue() * 20f;
         float maxPitchVel = effSpeed * pitchSpeed.getValue().floatValue() * 20f
                 * (verticalMode.getValue() == Vertical.FULL ? 1f : verticalMode.getValue() == Vertical.HALF ? 0.5f : 0f);
@@ -217,13 +236,35 @@ public final class AimAssist extends Module {
 
         float j = jitter.getValue().floatValue();
         if (j > 0.001f) {
-            jitterPhase += 0.2f;
-            outYaw += (float) (Math.sin(jitterPhase) * j);
-            outPitch += (float) (Math.sin(jitterPhase * 1.7 + 1.3) * j * 0.8);
+            jitterPhase += 0.25f;
+            outYaw += (float) (Math.sin(jitterPhase) * j * 0.4);
+            outPitch += (float) (Math.sin(jitterPhase * 1.6 + 1.2) * j * 0.3);
         }
 
         outPitch = Mth.clamp(outPitch, -90f, 90f);
         apply(outYaw, outPitch, silent, player);
+    }
+
+    private Vec3 resolveAimPoint(LivingEntity target, LocalPlayer player) {
+        float pt = mc.getDeltaTracker().getGameTimeDeltaPartialTick(false);
+        Optional<Vec3> opt = RotationUtils.getPossiblePoints(target, 0.45f, aimPoint.getValue(), false, throughWalls.getValue(), pt);
+        Vec3 base = opt.orElseGet(() -> target.getBoundingBox().getCenter());
+
+        if (prediction.getValue()) {
+            Vec3 vel = target.getDeltaMovement();
+            double t = predictionMs.getValue() / 1000.0;
+            base = base.add(vel.x * t, vel.y * t * 0.5, vel.z * t);
+        }
+        return base;
+    }
+
+    private boolean isHoldingWeapon(LocalPlayer player) {
+        ItemStack main = player.getMainHandItem();
+        if (main.isEmpty()) return false;
+        return main.is(ItemTags.SWORDS)
+                || main.is(ItemTags.AXES)
+                || main.getItem() instanceof MaceItem
+                || main.getItem() instanceof TridentItem;
     }
 
     private void hold(boolean silent, LocalPlayer player) {
@@ -237,12 +278,27 @@ public final class AimAssist extends Module {
         if (silent) {
             RotationHandler.setSilent(yaw, pitch, 10f, RotationHandler.PRIORITY_HIGH);
         } else {
-            player.setYRot(yaw);
-            player.setXRot(pitch);
-            player.yHeadRot = yaw;
-            player.yBodyRot = yaw;
+            // Apply smoothly with mouse sensitivity quantization (GCD alignment)
+            float mouseSensitivity = mc.options != null ? mc.options.sensitivity().get().floatValue() : 0.5f;
+            float f = mouseSensitivity * 0.6f + 0.2f;
+            float gcd = f * f * f * 8.0f * 0.15f;
+
+            float deltaYaw = yaw - player.getYRot();
+            float deltaPitch = pitch - player.getXRot();
+
+            int stepsX = Math.round(deltaYaw / gcd);
+            int stepsY = Math.round(deltaPitch / gcd);
+
+            float fixedYaw = player.getYRot() + stepsX * gcd;
+            float fixedPitch = Mth.clamp(player.getXRot() + stepsY * gcd, -90.0f, 90.0f);
+
+            player.setYRot(fixedYaw);
+            player.setXRot(fixedPitch);
+            player.yHeadRot = fixedYaw;
+            player.yBodyRot = fixedYaw;
+
             FreeLook freeLook = FreeLook.get();
-            if (freeLook != null) freeLook.steerCamera(yaw, pitch);
+            if (freeLook != null) freeLook.steerCamera(fixedYaw, fixedPitch);
         }
     }
 
@@ -317,7 +373,7 @@ public final class AimAssist extends Module {
             if (p.isCreative() || p.isSpectator()) return false;
             if (ignoreFriends.getValue() && FriendManager.INSTANCE.isFriend(p.getGameProfile().name())) return false;
             if (ignoreTeams.getValue()) {
-                Teams teams = ModuleManager.INSTANCE.getModule(Teams.class);
+                Teams teams = (Teams) ModuleManager.INSTANCE.getModule(Teams.class);
                 if (teams != null && teams.isTeammate(p)) return false;
             }
         } else if (!mobs.getValue()) {
@@ -328,17 +384,6 @@ public final class AimAssist extends Module {
         if (!throughWalls.getValue() && !mc.player.hasLineOfSight(entity)) return false;
 
         return mc.player.distanceTo(entity) <= range.getValue();
-    }
-
-    private Vec3 computeAimPoint(LivingEntity entity) {
-        AABB bb = entity.getBoundingBox();
-        double y = switch (aimPoint.getValue()) {
-            case HEAD -> bb.minY + entity.getBbHeight() * 0.85;
-            case FEET -> bb.minY + 0.1;
-            case CENTER -> bb.minY + entity.getBbHeight() * 0.5;
-            default -> bb.minY + entity.getBbHeight() * 0.55;
-        };
-        return new Vec3(bb.getCenter().x, y, bb.getCenter().z);
     }
 
     public LivingEntity getTarget() {
@@ -352,7 +397,7 @@ public final class AimAssist extends Module {
     }
 
     private float[] smoothDamp(float current, float target, float currentVelocity,
-                               float smoothTime, float maxSpeed, float deltaTime) {
+                                float smoothTime, float maxSpeed, float deltaTime) {
         smoothTime = Math.max(0.0001f, smoothTime);
         float num = 2.0f / smoothTime;
         float num2 = num * deltaTime;

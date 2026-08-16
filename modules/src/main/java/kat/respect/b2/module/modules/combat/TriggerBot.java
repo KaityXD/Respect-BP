@@ -6,8 +6,11 @@ import kat.respect.b2.event.events.AttackEvent;
 import kat.respect.b2.event.events.ClickAttackEvent;
 import kat.respect.b2.event.events.KeyEvent;
 import kat.respect.b2.event.events.TickEvent;
+import kat.respect.b2.friend.FriendManager;
 import kat.respect.b2.module.Category;
 import kat.respect.b2.module.Module;
+import kat.respect.b2.module.ModuleManager;
+import kat.respect.b2.module.modules.misc.Teams;
 import kat.respect.b2.module.setting.BooleanSetting;
 import kat.respect.b2.module.setting.NumberSetting;
 import kat.respect.b2.module.setting.RangeSetting;
@@ -15,19 +18,22 @@ import kat.respect.b2.util.KeyUtils;
 import kat.respect.b2.util.TimerUtil;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.tags.ItemTags;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.MaceItem;
+import net.minecraft.world.item.TridentItem;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import org.lwjgl.glfw.GLFW;
 import org.lwjgl.glfw.GLFWMouseButtonCallback;
 
 /**
- * Reworked 1:1 from Vape's Triggerbot. Ports: Select first hit, Require mouse down,
- * Ignore activation click, Air crits, Shield check, Target miss chance, Early hit
- * chance, Extra delay, Mouse over delay, 50ms attack timer, Limit to items.
- * The old b2 CPS/legit-click/weapon-only/mobs settings are kept on top of that model.
+ * TriggerBot — Precision automatic attack trigger ported from Vape V4.
+ * Handles attack cooldown gating, mouse-over reaction delay, air crits,
+ * shield checks, and authentic GLFW click simulation.
  */
 public class TriggerBot extends Module {
 
@@ -40,13 +46,13 @@ public class TriggerBot extends Module {
     private final NumberSetting earlyHitChance = new NumberSetting("Early Hit Chance", "Chance to attack earlier than the attack is ready", 0.0, 0.0, 100.0, 1.0);
     private final RangeSetting extraDelay = new RangeSetting("Extra Delay", -20.0, 20.0, 0.0, 0.0, 1.0);
     private final RangeSetting mouseOverDelay = new RangeSetting("Mouse Over Delay", 0.0, 200.0, 0.0, 0.0, 10.0);
-    private final BooleanSetting limitToItems = new BooleanSetting("Limit to Items", "Trigger only while holding a weapon", false);
+    private final BooleanSetting limitToItems = new BooleanSetting("Limit to Items", "Trigger only while holding a weapon (sword, axe, mace, trident)", true);
 
-    // b2 extras kept from the original module
-    private final BooleanSetting legitClick = new BooleanSetting("Legit Click", "Simulate real mouse clicks through GLFW instead of direct attacks", true);
+    // Click simulation settings
+    private final BooleanSetting legitClick = new BooleanSetting("Legit Click", "Simulate real mouse clicks through GLFW instead of direct attacks", false);
     private final RangeSetting holdTime = new RangeSetting("Hold Time", 5.0, 150.0, 25.0, 55.0, 5.0);
-    private final BooleanSetting targetsMobs = new BooleanSetting("Mobs", "", false);
-    private final BooleanSetting blockCheck = new BooleanSetting("Block Check", "", false);
+    private final BooleanSetting targetsMobs = new BooleanSetting("Mobs", "Allow attacking non-player mobs", false);
+    private final BooleanSetting blockCheck = new BooleanSetting("Block Check", "Pause triggerbot while breaking blocks", true);
 
     private static final Minecraft mc = Minecraft.getInstance();
 
@@ -72,8 +78,8 @@ public class TriggerBot extends Module {
 
     public TriggerBot() {
         super("TriggerBot", "Automatically attacks entities under your crosshair", Category.COMBAT);
-        ignoreActivationClick.setVisibility(() -> requireMouseDown.getValue());
-        holdTime.setVisibility(() -> legitClick.getValue());
+        ignoreActivationClick.setVisibility(requireMouseDown::getValue);
+        holdTime.setVisibility(legitClick::getValue);
         addSettings(selectFirstHit, requireMouseDown, ignoreActivationClick, airCrits, shieldCheck, targetMissChance, earlyHitChance, extraDelay, mouseOverDelay, limitToItems, legitClick, holdTime, targetsMobs, blockCheck);
     }
 
@@ -168,7 +174,7 @@ public class TriggerBot extends Module {
         }
     }
 
-    /** Covers both mouse buttons (MouseMixin posts button ids) and keyboard rebinds (KeyboardMixin posts keycodes). */
+    /** Covers both mouse buttons and keyboard rebinds. */
     @EventHandler
     public void onKey(KeyEvent event) {
         if (mc.player == null || mc.options == null) return;
@@ -177,14 +183,6 @@ public class TriggerBot extends Module {
         handleInput(event.isPress());
     }
 
-    /**
-     * Vape's handleInput: with Require Mouse Down, the press that starts holding
-     * (mouseDown false -> true) is special-cased — if Ignore Activation Click is on
-     * and the cooldown isn't ready even at the earliest configured offset, or the
-     * crosshair is on nothing, that click is cancelled so it can't attack.
-     * Every other press fires the attack synchronously (direct mode) and rolls the
-     * early-hit and miss-attack chances.
-     */
     private void handleInput(boolean pressed) {
         if (requireMouseDown.getValue() && pressed && !mouseDown) {
             mouseDown = true;
@@ -202,17 +200,12 @@ public class TriggerBot extends Module {
                     return;
                 }
             }
-            // Not swallowed: fall through so the activation click still attacks.
         }
         if (pressed) {
             int earlyHitPercent = earlyHitChance.getValue().intValue();
             earlyHitTicks = earlyHitPercent > 0 && Math.random() * 100 < earlyHitPercent
                     ? 2 + (int) (Math.random() * 2) : 0;
 
-            // Vape-style synchronous attack: fire on the press event itself instead of
-            // waiting for the next tick plus the 50ms attack timer — that wait was what
-            // made direct-attack mode feel dead. With Legit Click the synthesized press
-            // already attacks through vanilla startAttack, so only direct attacks fire here.
             if (!legitClick.getValue()) {
                 attackOnPress();
             }
@@ -227,11 +220,6 @@ public class TriggerBot extends Module {
         }
     }
 
-    /**
-     * Direct-attack press path (Vape's model): the attack fires on the input event,
-     * same instant the button goes down — no tick alignment, no 50ms gate. The tick
-     * path stays as the hold/auto-fire fallback (Require Mouse Down off).
-     */
     private void attackOnPress() {
         if (mc.player == null) return;
         if (!canAttack(false)) return;
@@ -242,8 +230,6 @@ public class TriggerBot extends Module {
         if (selectFirstHit.getValue()) {
             int entityId = target.getId();
             if (selectTargetId != entityId || waitingForFirstHit) {
-                // New entity: (re)arm the select-first-hit gate; the tick path
-                // attacks once the target hits us first.
                 selectTargetId = entityId;
                 waitingForFirstHit = true;
                 graceActive = false;
@@ -258,8 +244,6 @@ public class TriggerBot extends Module {
         if (!isAttackReady(cooldownOffset)) return;
 
         attack(target);
-        // Direct mode replaces the physical click — swallow it so the same press
-        // doesn't double-attack through vanilla startAttack on a dead cooldown.
         cancelNextClick = true;
     }
 
@@ -283,18 +267,11 @@ public class TriggerBot extends Module {
         return true;
     }
 
-    /**
-     * Vape's AttackCooldownUtil ignores the passed offset entirely (full-cooldown
-     * check only) and its Extra Delay sign is inverted in the caller — this port
-     * wires the offset into the check so both settings work as documented:
-     * positive delay attacks later, negative attacks before full cooldown.
-     */
     private boolean isAttackReady(float cooldownOffset) {
         if (mc.player == null) return false;
         if (cooldownOffset >= 0.0F) {
             return mc.player.getAttackStrengthScale(0.0F) >= 1.0F;
         }
-        // Negative offset: attack when the remaining charge time is within |offset| ticks.
         float delayMs = mc.player.getCurrentItemAttackStrengthDelay() * 50.0F;
         float remainingMs = (1.0F - mc.player.getAttackStrengthScale(0.0F)) * delayMs;
         return remainingMs <= -cooldownOffset * 50.0F;
@@ -383,8 +360,8 @@ public class TriggerBot extends Module {
         if (!(entity instanceof Player) && !targetsMobs.getValue()) return false;
         if (entity instanceof Player p) {
             if (p.isCreative() || p.isSpectator()) return false;
-            if (kat.respect.b2.friend.FriendManager.INSTANCE.isFriend(p.getGameProfile().name())) return false;
-            kat.respect.b2.module.modules.misc.Teams teams = (kat.respect.b2.module.modules.misc.Teams) kat.respect.b2.module.ModuleManager.INSTANCE.getModule(kat.respect.b2.module.modules.misc.Teams.class);
+            if (FriendManager.INSTANCE.isFriend(p.getGameProfile().name())) return false;
+            Teams teams = (Teams) ModuleManager.INSTANCE.getModule(Teams.class);
             if (teams != null && teams.isTeammate(p)) return false;
         }
         return true;
@@ -393,13 +370,12 @@ public class TriggerBot extends Module {
     private boolean holdingWeapon() {
         LocalPlayer player = mc.player;
         if (player == null) return false;
-        var item = player.getMainHandItem().getItem();
-        return item == net.minecraft.world.item.Items.WOODEN_SWORD || item == net.minecraft.world.item.Items.STONE_SWORD ||
-               item == net.minecraft.world.item.Items.IRON_SWORD || item == net.minecraft.world.item.Items.GOLDEN_SWORD ||
-               item == net.minecraft.world.item.Items.DIAMOND_SWORD || item == net.minecraft.world.item.Items.NETHERITE_SWORD ||
-               item == net.minecraft.world.item.Items.WOODEN_AXE || item == net.minecraft.world.item.Items.STONE_AXE ||
-               item == net.minecraft.world.item.Items.IRON_AXE || item == net.minecraft.world.item.Items.GOLDEN_AXE ||
-               item == net.minecraft.world.item.Items.DIAMOND_AXE || item == net.minecraft.world.item.Items.NETHERITE_AXE;
+        ItemStack stack = player.getMainHandItem();
+        if (stack.isEmpty()) return false;
+        return stack.is(ItemTags.SWORDS)
+                || stack.is(ItemTags.AXES)
+                || stack.getItem() instanceof MaceItem
+                || stack.getItem() instanceof TridentItem;
     }
 
     // ==================== Legit GLFW clicks ====================
@@ -415,7 +391,6 @@ public class TriggerBot extends Module {
     private void invokeMouseCallback(int button, int action) {
         long window = mc.getWindow().handle();
         if (window == 0L) return;
-        // Goes through Minecraft's real MouseHandler — identical to a physical click
         GLFWMouseButtonCallback callback = GLFW.glfwSetMouseButtonCallback(window, null);
         GLFW.glfwSetMouseButtonCallback(window, callback);
         if (callback != null) {
@@ -429,3 +404,4 @@ public class TriggerBot extends Module {
         return (long) (min + Math.random() * (max - min));
     }
 }
+

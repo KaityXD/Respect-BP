@@ -10,6 +10,7 @@ import kat.respect.b2.module.setting.EnumSetting;
 import kat.respect.b2.module.setting.KeySetting;
 import kat.respect.b2.module.setting.NumberSetting;
 import kat.respect.b2.util.AdaptiveRotationEngine;
+import kat.respect.b2.util.AnchorAimSearch;
 import kat.respect.b2.util.PacketUtils;
 import kat.respect.b2.util.RotationHandler;
 import net.minecraft.core.BlockPos;
@@ -222,8 +223,13 @@ public class SafeAnchor extends Module {
             }
             case CHARGE_ANCHOR, SWAP_TOTEM, EXPLODE -> {
                 if (targetAnchorPos != null) {
-                    BlockHitResult bestHit = getBestBlockHitResult(targetAnchorPos);
-                    if (bestHit != null) aimTarget = bestHit.getLocation();
+                    Vec3 clear = AnchorAimSearch.findClearAimPoint(targetAnchorPos, 0.0f);
+                    if (clear != null) {
+                        aimTarget = clear;
+                    } else {
+                        BlockHitResult bestHit = getBestBlockHitResult(targetAnchorPos);
+                        if (bestHit != null) aimTarget = bestHit.getLocation();
+                    }
                 }
             }
             case PLACE_SHIELD -> {
@@ -232,8 +238,8 @@ public class SafeAnchor extends Module {
                     BlockHitResult hit = findPlacementSide(protectionBlockPos);
                     if (hit != null) aimTarget = hit.getLocation();
                 } else if (targetAnchorPos != null) {
-                    BlockHitResult bestHit = getBestBlockHitResult(targetAnchorPos);
-                    if (bestHit != null) aimTarget = bestHit.getLocation();
+                    Vec3 clear = AnchorAimSearch.findClearAimPoint(targetAnchorPos, 0.0f);
+                    aimTarget = clear != null ? clear : Vec3.atCenterOf(targetAnchorPos);
                 }
             }
             default -> {}
@@ -576,7 +582,19 @@ public class SafeAnchor extends Module {
         Vec3 eyePos = mc.player.getEyePosition();
         Vec3 blockCenter = Vec3.atCenterOf(pos);
 
-        // 1. Try direct raycast from eye to block center
+        // 1. Try AnchorAimSearch for clear unoccluded raycast
+        Vec3 clearPoint = AnchorAimSearch.findClearAimPoint(pos, 0.0f);
+        if (clearPoint != null) {
+            Vec3 dir = clearPoint.subtract(eyePos);
+            Vec3 end = eyePos.add(dir.normalize().scale(range.getValue()));
+            BlockHitResult clearClip = mc.level.clip(new ClipContext(
+                    eyePos, end, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, mc.player));
+            if (clearClip != null && clearClip.getType() == HitResult.Type.BLOCK && clearClip.getBlockPos().equals(pos)) {
+                return clearClip;
+            }
+        }
+
+        // 2. Try direct raycast from eye to block center
         BlockHitResult centerClip = mc.level.clip(new ClipContext(
                 eyePos, blockCenter, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, mc.player));
 
@@ -586,7 +604,7 @@ public class SafeAnchor extends Module {
             if (eyePos.subtract(centerClip.getLocation()).dot(normal) > 0) return centerClip;
         }
 
-        // 2. Try all front-facing face centers
+        // 3. Try all front-facing face centers
         double bestDist = Double.MAX_VALUE;
         BlockHitResult bestClip = null;
 
@@ -606,7 +624,7 @@ public class SafeAnchor extends Module {
 
         if (bestClip != null) return bestClip;
 
-        // 3. Fallback to best front-facing face
+        // 4. Fallback to best front-facing face
         Direction bestSide = null;
         double minCenterDist = Double.MAX_VALUE;
 
