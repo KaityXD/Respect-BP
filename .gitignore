@@ -23,5 +23,6 @@ server/data/
 server/modules/*.jar
 server/modules/manifest.json
 modules/build/
+server/logs/
 .venv/
 __pycache__/

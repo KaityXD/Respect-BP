@@ -59,6 +59,14 @@ function checkRate(ip: string): void {
   if (hits.length >= config.rateLimit.loginPerWindow) {
     throw new ApiError(429, "RATE_LIMITED", "too many attempts, try again later");
   }
+  loginHits.set(ip, hits);
+}
+
+/** Records a FAILED login attempt only — successes never lock anyone out. */
+function recordFailure(ip: string): void {
+  const now = Date.now();
+  const windowMs = config.rateLimit.windowSeconds * 1000;
+  const hits = (loginHits.get(ip) ?? []).filter((t) => now - t < windowMs);
   hits.push(now);
   loginHits.set(ip, hits);
 }
@@ -91,14 +99,24 @@ export async function handleLogin(req: Request): Promise<Response> {
   const hwidHash = db.hashHwid(hwid);
   const account = await db.getAccount(username);
   // identical error for unknown user and wrong password — no account oracle
-  if (!account || !verifyPassword(password, account.passwordHash)) {
+  if (!account || !(await verifyPassword(password, account.passwordHash))) {
+    recordFailure(ip);
     throw new ApiError(401, "INVALID_CREDENTIALS", "invalid username or password");
   }
-  if (account.banned) throw new ApiError(403, "BANNED", `banned: ${account.banReason ?? "no reason"}`);
+  if (account.banned) {
+    recordFailure(ip);
+    throw new ApiError(403, "BANNED", `banned: ${account.banReason ?? "no reason"}`);
+  }
 
   const key = await db.getKeyById(account.keyId);
-  if (!key || key.status === "REVOKED") throw new ApiError(401, "REVOKED", "key revoked");
-  if (key.expiresAt && key.expiresAt < Date.now()) throw new ApiError(401, "EXPIRED", "key expired");
+  if (!key || key.status === "REVOKED") {
+    recordFailure(ip);
+    throw new ApiError(401, "REVOKED", "key revoked");
+  }
+  if (key.expiresAt && key.expiresAt < Date.now()) {
+    recordFailure(ip);
+    throw new ApiError(401, "EXPIRED", "key expired");
+  }
 
   const payload = await bindAndIssue(account, key, hwidHash, ip);
   console.log(`[auth] login ok  user=${account.username} hwid=${hwidHash.slice(0, 12)}… ip=${ip}`);
@@ -327,7 +345,16 @@ export async function handleHeartbeat(req: Request): Promise<Response> {
   await db.putSession(session);
 
   const expiresAt = session.expiresAt;
-  return json(req, 200, { ok: true, expiresAt, heartbeatSeconds: config.auth.heartbeatSeconds });
+  const issuedAt = Date.now();
+  const heartbeatSeconds = config.auth.heartbeatSeconds;
+  const publicKey = config.ed25519.publicKey;
+  // Signed like the login payload so the client can tell a real server's
+  // heartbeat from a forged one (defense in depth on top of TLS pinning).
+  const canonical = [
+    String(expiresAt), String(heartbeatSeconds), String(issuedAt), publicKey,
+  ].join("\n");
+  const signature = await signEd25519(config.ed25519.privateKey, te.encode(canonical));
+  return json(req, 200, { ok: true, expiresAt, heartbeatSeconds, issuedAt, publicKey, signature });
 }
 
 export async function handleLogout(req: Request): Promise<Response> {
@@ -365,6 +392,7 @@ export async function handleModuleDownload(req: Request, id: string): Promise<Re
     id,
     token!,
     session.userKey,
+    session.accountId,
     config.moduleMasterKey,
   );
   if (!blob) throw new ApiError(404, "NO_MODULE", "unknown module");
@@ -779,7 +807,7 @@ export async function adminCreateAccount(req: Request): Promise<Response> {
 
   const account: db.Account = {
     username,
-    passwordHash: hashPassword(password),
+    passwordHash: await hashPassword(password),
     discordUserId,
     discordTag,
     keyId: key.id,

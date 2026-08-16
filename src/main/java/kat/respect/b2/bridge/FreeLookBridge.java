@@ -7,7 +7,8 @@ package kat.respect.b2.bridge;
 public final class FreeLookBridge {
 
     public interface Hook {
-        boolean isEnabled();
+        /** True when this hook wants to own the camera right now (not the module toggle state). */
+        boolean isCameraActive();
 
         void applyTurn(double x, double y);
 
@@ -19,6 +20,22 @@ public final class FreeLookBridge {
     }
 
     private static final java.util.List<Hook> hooks = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+    /**
+     * Set while a module is programmatically injecting mouse turns (e.g. the
+     * SafeAnchor macro driving the body through the vanilla input funnel).
+     * While true, {@code Entity.turn} reaches the player instead of being
+     * rerouted into the freelook camera.
+     */
+    private static volatile boolean programmatic = false;
+
+    public static void setProgrammatic(boolean v) {
+        programmatic = v;
+    }
+
+    public static boolean isProgrammatic() {
+        return programmatic;
+    }
 
     public static void register(Hook h) {
         if (h != null && !hooks.contains(h)) {
@@ -33,7 +50,7 @@ public final class FreeLookBridge {
     private static Hook getActiveHook() {
         for (int i = hooks.size() - 1; i >= 0; i--) {
             Hook h = hooks.get(i);
-            if (h != null && h.isEnabled()) {
+            if (h != null && h.isCameraActive()) {
                 return h;
             }
         }
@@ -51,7 +68,7 @@ public final class FreeLookBridge {
 
     public static void onFrame() {
         for (Hook h : hooks) {
-            if (h != null && h.isEnabled()) {
+            if (h != null && h.isCameraActive()) {
                 h.onFrame();
             }
         }

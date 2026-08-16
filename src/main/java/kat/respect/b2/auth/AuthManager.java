@@ -5,8 +5,11 @@ import kat.respect.b2.loader.RemoteModuleManager;
 import kat.respect.b2.util.ChatUtils;
 import net.minecraft.client.Minecraft;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.PublicKey;
+import java.util.Base64;
 
 /**
  * Orchestrates the whole lifecycle:
@@ -239,6 +242,11 @@ public final class AuthManager {
                     offlineSince = 0;
                     com.google.gson.JsonObject obj =
                             com.google.gson.JsonParser.parseString(resp.body()).getAsJsonObject();
+                    if (!verifyHeartbeat(obj, s)) {
+                        System.err.println("[respect] heartbeat signature invalid");
+                        kick("BAD_SIGNATURE");
+                        return;
+                    }
                     if (obj.has("expiresAt")) {
                         s.expiresAt = obj.get("expiresAt").getAsLong();
                         SessionStore.save(sessionFile(), s);
@@ -268,6 +276,32 @@ public final class AuthManager {
             return obj.has("error") ? obj.get("error").getAsString() : "UNKNOWN";
         } catch (Exception e) {
             return "UNKNOWN";
+        }
+    }
+
+    /**
+     * Verifies the heartbeat response's Ed25519 signature (same canonical
+     * format as the server). Skipped in dev builds where no public key is
+     * pinned; in prod a missing/bad signature is fatal.
+     */
+    private boolean verifyHeartbeat(com.google.gson.JsonObject obj, SessionStore.Session s) {
+        String pinned = AuthConfig.getServerPubkeyB64();
+        if (pinned == null || pinned.isBlank()) return true;
+        try {
+            String signature = obj.has("signature") ? obj.get("signature").getAsString() : null;
+            String pubkey = obj.has("publicKey") ? obj.get("publicKey").getAsString() : null;
+            if (signature == null || pubkey == null || !pubkey.equals(pinned)) return false;
+            String canonical = String.join("\n",
+                    String.valueOf(obj.get("expiresAt").getAsLong()),
+                    String.valueOf(obj.get("heartbeatSeconds").getAsLong()),
+                    String.valueOf(obj.get("issuedAt").getAsLong()),
+                    pubkey);
+            PublicKey pk = CryptoUtil.ed25519PublicKey(
+                    Base64.getUrlDecoder().decode(pubkey));
+            return CryptoUtil.verifyEd25519(pk, canonical.getBytes(StandardCharsets.UTF_8),
+                    Base64.getUrlDecoder().decode(signature));
+        } catch (Exception e) {
+            return false;
         }
     }
 

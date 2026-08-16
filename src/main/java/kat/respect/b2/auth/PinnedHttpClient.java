@@ -83,12 +83,17 @@ public final class PinnedHttpClient {
             checkPin(chain);
         }
 
+        /**
+         * The pin may match ANY cert in the chain. Pinning the intermediate
+         * (e.g. Cloudflare's WE1) survives leaf-certificate rotations, which
+         * pinning only the leaf would break every few months.
+         */
         private void checkPin(X509Certificate[] chain) throws CertificateException {
             if (chain.length == 0) throw new CertificateException("empty chain");
-            String actual = spkiSha256(chain[0]);
-            if (!actual.equalsIgnoreCase(pin)) {
-                throw new CertificateException("SPKI pin mismatch");
+            for (X509Certificate cert : chain) {
+                if (spkiSha256(cert).equalsIgnoreCase(pin)) return;
             }
+            throw new CertificateException("SPKI pin mismatch");
         }
 
         @Override

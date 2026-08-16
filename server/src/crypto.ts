@@ -1,7 +1,10 @@
 // Crypto helpers: Ed25519 signing (WebCrypto), AES-256-GCM, HKDF-SHA256, SHA-256,
 // scrypt password hashing.
 
-import { createHash, scryptSync, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, scrypt as _scrypt, timingSafeEqual } from "node:crypto";
+import { promisify } from "node:util";
+
+const scrypt = promisify(_scrypt);
 
 const te = new TextEncoder();
 
@@ -164,16 +167,18 @@ export function randomKeyId(): string {
 // Password hashing (scrypt, salted, constant-time compare)
 // ---------------------------------------------------------------------------
 
-export function hashPassword(password: string): string {
+// scrypt is deliberately slow; run it off the event loop so logins never
+// block heartbeats / module downloads.
+export async function hashPassword(password: string): Promise<string> {
   const salt = randomBytes(16).toString("hex");
-  const hash = scryptSync(password, salt, 64).toString("hex");
+  const hash = ((await scrypt(password, salt, 64)) as Buffer).toString("hex");
   return `${salt}:${hash}`;
 }
 
-export function verifyPassword(password: string, stored: string): boolean {
+export async function verifyPassword(password: string, stored: string): Promise<boolean> {
   const [salt, hash] = stored.split(":");
   if (!salt || !hash) return false;
-  const test = scryptSync(password, salt, 64);
+  const test = await scrypt(password, salt, 64) as Buffer;
   const storedBuf = Buffer.from(hash, "hex");
   return test.length === storedBuf.length && timingSafeEqual(test, storedBuf);
 }

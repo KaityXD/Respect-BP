@@ -135,6 +135,12 @@ public class FreeLook extends Module implements kat.respect.b2.bridge.FreeLookBr
         if (playerControl.isMode("Attack")) snapBodyToCamera();
     }
 
+    /** The camera is detached whenever the module is on (toggle state doubles as camera ownership). */
+    @Override
+    public boolean isCameraActive() {
+        return isEnabled();
+    }
+
     /** NaN when the vanilla camera rotation should be used. */
     @Override
     public float getCameraYaw() {

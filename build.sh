@@ -44,9 +44,14 @@ read_js() {
 SERVER_URL="$(read_js "['publicUrl']")"
 SERVER_PUBKEY="$(read_js "['ed25519']['publicKey']")"
 MODULE_MASTER_KEY="$(read_js "['moduleMasterKey']")"
+TLS_PIN="$(read_js "['tlsPin']")"
 
 if [[ -z "$SERVER_URL" || -z "$SERVER_PUBKEY" || -z "$MODULE_MASTER_KEY" ]]; then
     echo "error: missing publicUrl / ed25519.publicKey / moduleMasterKey in config.json" >&2
+    exit 1
+fi
+if [[ -z "$TLS_PIN" ]]; then
+    echo "error: missing tlsPin in config.json — set it to the sha256 SPKI pin of your TLS intermediate" >&2
     exit 1
 fi
 
@@ -64,11 +69,12 @@ else
     echo "warning: server not reachable — restart it or reload modules from the admin panel" >&2
 fi
 
-echo "==> building client jar (server: ${SERVER_URL})"
+echo "==> building client jar (server: ${SERVER_URL}, tls pin: ${TLS_PIN:0:12}…)"
 ./gradlew build \
     -PrespectServerUrl="${SERVER_URL}" \
     -PrespectServerPubkey="${SERVER_PUBKEY}" \
     -PrespectModuleMasterKey="${MODULE_MASTER_KEY}" \
+    -PrespectSpkiPin="${TLS_PIN}" \
     --console=plain
 
 echo "==> obfuscating client jar"
@@ -76,6 +82,7 @@ echo "==> obfuscating client jar"
     -PrespectServerUrl="${SERVER_URL}" \
     -PrespectServerPubkey="${SERVER_PUBKEY}" \
     -PrespectModuleMasterKey="${MODULE_MASTER_KEY}" \
+    -PrespectSpkiPin="${TLS_PIN}" \
     --console=plain
 JAR="${ROOT}/build/libs/respect-b2-b2.0-obf.jar"
 

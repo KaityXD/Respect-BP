@@ -16,6 +16,9 @@ export interface ServerConfig {
   };
   /** 32-byte random secret, base64url. Derives per-session module encryption keys. */
   moduleMasterKey: string;
+  /** sha256(base64url) SPKI pin the client bakes in; may match ANY cert in the
+   *  TLS chain (pin the intermediate so leaf rotation doesn't break clients). */
+  tlsPin: string;
   /** Admin API bearer token. Generate: deno task gen-keys */
   adminToken: string;
   /** sha256 (base64url) of the client's compiled-in public key pin — informational, used by /api/bootstrap */
@@ -62,6 +65,7 @@ function load(): ServerConfig {
     pubKey: env("RESPECT_ED25519_PUBLIC"),
     privKey: env("RESPECT_ED25519_PRIVATE"),
     moduleMasterKey: env("RESPECT_MODULE_MASTER_KEY"),
+    tlsPin: env("RESPECT_TLS_PIN"),
     adminToken: env("RESPECT_ADMIN_TOKEN"),
     discordToken: env("RESPECT_DISCORD_TOKEN"),
     guildId: env("RESPECT_DISCORD_GUILD"),
@@ -77,6 +81,7 @@ function load(): ServerConfig {
       privateKey: e.privKey ?? fileCfg.ed25519?.privateKey ?? "",
     },
     moduleMasterKey: e.moduleMasterKey ?? fileCfg.moduleMasterKey ?? "",
+    tlsPin: e.tlsPin ?? fileCfg.tlsPin ?? "",
     adminToken: e.adminToken ?? fileCfg.adminToken ?? "",
     clientPinHint: fileCfg.clientPinHint,
     auth: {

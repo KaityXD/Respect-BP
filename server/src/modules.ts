@@ -7,8 +7,14 @@
 // The manifest is served Ed25519-signed. Jars are encrypted per-session with
 // AES-256-GCM under a key derived from (moduleMasterKey, token, hwidHash),
 // so a jar blob is worthless outside the session it was issued for.
+//
+// Before encryption every jar gets a watermark trailer identifying the
+// account it was issued to. The client strips the trailer before verifying
+// the manifest hash (see RespectWatermark), so integrity checks still pass.
+// A decrypted/leaked jar can be traced back to the account that pulled it:
+//   grep -a "RESPECT WATERMARK" leaked.jar
 
-import { deriveSessionModuleKey, sha256B64, aesGcmEncrypt, b64 } from "./crypto.ts";
+import { deriveSessionModuleKey, sha256, sha256B64, aesGcmEncrypt, b64 } from "./crypto.ts";
 
 export interface ModuleEntry {
   id: string;        // stable module id, e.g. "combat.killaura"
@@ -95,14 +101,31 @@ export interface EncryptedJar {
   jar: string;
   iv: string;         // base64url 12 bytes
   ciphertext: string; // base64url
-  hash: string;       // plaintext sha256 (for client verification against manifest)
+  hash: string;       // sha256 (base64url) of the watermarked plaintext — matches what the client hashes
   size: number;       // plaintext size
+}
+
+export const WATERMARK_BEGIN = "-----BEGIN RESPECT WATERMARK-----";
+export const WATERMARK_END = "-----END RESPECT WATERMARK-----";
+
+/** Appends the per-account watermark trailer to a module jar. The trailer is
+ *  invisible to the client's ZipInputStream (bytes after the end-of-central-
+ *  directory record) and is stripped by the client before hash verification. */
+export function watermarkJar(plain: Uint8Array, meta: Record<string, unknown>): Uint8Array {
+  const trailer = new TextEncoder().encode(
+    `\n${WATERMARK_BEGIN}\n${JSON.stringify(meta)}\n${WATERMARK_END}\n`,
+  );
+  const out = new Uint8Array(plain.length + trailer.length);
+  out.set(plain, 0);
+  out.set(trailer, plain.length);
+  return out;
 }
 
 export async function encryptJarForSession(
   id: string,
   token: string,
   hwidHash: string,
+  accountId: string,
   masterB64: string,
 ): Promise<EncryptedJar | null> {
   const entry = await getModuleEntry(id);
@@ -110,12 +133,20 @@ export async function encryptJarForSession(
 
   const key = await deriveSessionModuleKey(masterB64, token, hwidHash);
   const plain = await Deno.readFile(`${dir}${entry.jar}`);
-  const sealed = await aesGcmEncrypt(key, plain);
+  const watermarked = watermarkJar(plain, {
+    account: accountId,
+    hwid: hwidHash,
+    nonce: [...crypto.getRandomValues(new Uint8Array(8))]
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join(""),
+    ts: Date.now(),
+  });
+  const sealed = await aesGcmEncrypt(key, watermarked);
   return {
     jar: entry.jar,
     iv: b64(sealed.iv),
     ciphertext: b64(sealed.ciphertext),
-    hash: entry.hash,
+    hash: b64(await sha256(watermarked)),
     size: plain.length,
   };
 }

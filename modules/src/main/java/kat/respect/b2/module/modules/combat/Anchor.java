@@ -46,8 +46,6 @@ public class Anchor extends Module {
     private final NumberSetting pauseTime = new NumberSetting("Pause Time", 0.5, 10.0, 2.0, 0.5);
     private final BooleanSetting fastMode = new BooleanSetting("Fast Mode", "Switch slot and act in the same tick for faster spam", false);
     private final ModeSetting activation = new ModeSetting("Activation", "HOLD", "HOLD", "CLICK");
-    private final BooleanSetting repeat = new BooleanSetting("Repeat", "Keep re-placing and exploding anchors while the Activate Key is held", true);
-    private final NumberSetting repeatDelay = new NumberSetting("Repeat Delay", "Delay between repeat cycles in ticks (0 = as fast as possible)", 2.0, 0.0, 10.0, 1.0);
 
     private int switchCounter;
     private int glowstoneCounter;
@@ -56,7 +54,6 @@ public class Anchor extends Module {
     private int pauseCounter;
     private int chargeTimeout;
     private int currentDoubleAnchorCount;
-    private int repeatCooldown;
     private boolean chargedGlowstone;
     private boolean exploded;
     private boolean needsSwitchBack;
@@ -72,9 +69,7 @@ public class Anchor extends Module {
 
     public Anchor() {
         super("Anchor", "Charges and explodes respawn anchors (Double Anchor Macro)", Category.COMBAT);
-        repeat.setVisibility(() -> activation.isMode("HOLD"));
-        repeatDelay.setVisibility(() -> activation.isMode("HOLD"));
-        addSettings(activation, activateKey, placeKey, switchDelay, glowstoneDelay, explodeDelay, totemSlot, fastMode, repeat, repeatDelay, doubleAnchor, doubleAnchorCondition, doubleAnchorKey, doubleAnchorCount, switchBack, switchBackDelay, pauseOnKill, pauseTime);
+        addSettings(activation, activateKey, placeKey, switchDelay, glowstoneDelay, explodeDelay, totemSlot, fastMode, doubleAnchor, doubleAnchorCondition, doubleAnchorKey, doubleAnchorCount, switchBack, switchBackDelay, pauseOnKill, pauseTime);
     }
 
     @Override
@@ -95,7 +90,6 @@ public class Anchor extends Module {
         pauseCounter = 0;
         chargeTimeout = 0;
         currentDoubleAnchorCount = 0;
-        repeatCooldown = 0;
         chargedGlowstone = false;
         exploded = false;
         needsSwitchBack = false;
@@ -251,41 +245,10 @@ public class Anchor extends Module {
             } else if (placedAnchorPos != null
                     && mc.level.getBlockState(placedAnchorPos).is(Blocks.RESPAWN_ANCHOR)) {
                 targetPos = placedAnchorPos;
-            } else if (exploded && placedAnchorPos != null
-                    && (activation.isMode("CLICK") || repeat.getValue())) {
-                // Cycle finished.
-                if (activation.isMode("CLICK") && currentDoubleAnchorCount == 0) {
-                    // One click = one cycle — stop here instead of re-placing.
+            } else if (exploded && placedAnchorPos != null) {
+                if (activation.isMode("CLICK")) {
                     activateLatched = false;
-                    return;
                 }
-                // Dig out the fire like a human, then click to place the next
-                // anchor where the crosshair points.
-                if (repeatCooldown > 0) {
-                    repeatCooldown--;
-                    return;
-                }
-                repeatCooldown = repeatDelay.getValue().intValue();
-
-                if (waitForFireClear(placedAnchorPos)) return;
-                // The fire just vanished — give the crosshair a tick to refresh
-                // so the click goes at the spot, not into the air.
-                if (mc.hitResult instanceof BlockHitResult h
-                        && mc.level.getBlockState(h.getBlockPos()).is(Blocks.FIRE)) {
-                    return;
-                }
-
-                mc.options.keyUse.setDown(false);
-                mc.options.keyUse.consumeClick();
-                if (!mc.player.getMainHandItem().is(Items.RESPAWN_ANCHOR)) {
-                    if (switchCounter < switchDelay.getValue().intValue()) {
-                        switchCounter++;
-                        return;
-                    }
-                    switchCounter = 0;
-                    swapTo(Items.RESPAWN_ANCHOR);
-                }
-                ((kat.respect.b2.mixin.IMinecraftAccessor) mc).invokeStartUseItem();
                 placedAnchorPos = null;
                 placeTimeout = 0;
                 chargedGlowstone = false;
@@ -445,7 +408,7 @@ public class Anchor extends Module {
                     }
                     exploded = true;
                     currentDoubleAnchorCount = 0;
-                    if (switchBack.getValue() && (!repeat.getValue() || activation.isMode("CLICK"))) {
+                    if (switchBack.getValue()) {
                         needsSwitchBack = true;
                         switchBackCounter = 0;
                     }
@@ -469,7 +432,7 @@ public class Anchor extends Module {
                     ((kat.respect.b2.mixin.IMinecraftAccessor) mc).invokeStartUseItem();
                 }
                 exploded = true;
-                if (switchBack.getValue() && (!repeat.getValue() || activation.isMode("CLICK"))) {
+                if (switchBack.getValue()) {
                     needsSwitchBack = true;
                     switchBackCounter = 0;
                 }

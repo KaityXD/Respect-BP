@@ -97,6 +97,10 @@ public final class RemoteModuleManager {
     private byte[] fetchAndDecrypt(String token, JsonObject mod, byte[] sessionKey) throws Exception {
         String id = mod.get("id").getAsString();
         HttpResponse<String> resp = PinnedHttpClient.get("/api/modules/download/" + id, token);
+        if (resp.statusCode() == 401) {
+            throw new SecurityException("session revoked or expired (401) while downloading " + id
+                    + " — re-authenticate in the terminal");
+        }
         if (resp.statusCode() != 200) {
             throw new IllegalStateException("module download failed: " + id + " -> " + resp.statusCode());
         }
@@ -106,13 +110,18 @@ public final class RemoteModuleManager {
         byte[] ct = Base64.getUrlDecoder().decode(blob.get("ciphertext").getAsString());
         byte[] plain = CryptoUtil.aesGcmDecrypt(sessionKey, iv, ct);
 
+        // The server watermarks each jar with the account it was issued to;
+        // strip the trailer so the manifest hash covers the original jar.
+        byte[] stripped = RespectWatermark.strip(plain);
         String expectedHash = mod.get("hash").getAsString();
         String actualHash = Base64.getUrlEncoder().withoutPadding()
-                .encodeToString(CryptoUtil.sha256(plain));
+                .encodeToString(CryptoUtil.sha256(stripped));
         if (!expectedHash.equals(actualHash)) {
             throw new SecurityException("hash mismatch for module " + id);
         }
-        if (blob.has("hash") && !blob.get("hash").getAsString().equals(actualHash)) {
+        if (blob.has("hash") && !blob.get("hash").getAsString()
+                .equals(Base64.getUrlEncoder().withoutPadding()
+                        .encodeToString(CryptoUtil.sha256(plain)))) {
             throw new SecurityException("transport hash mismatch for module " + id);
         }
         return plain;
