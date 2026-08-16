@@ -45,8 +45,8 @@ public class HitFlick extends Module {
 
     private final EnumSetting<Mode> mode = new EnumSetting<>("Mode", "SILENT = packet rotations only. CAMERA = visible flick that eases back", Mode.SILENT);
     private final BooleanSetting supportKnockbackEnchant = new BooleanSetting("Knockback Enchant", "Consider the Knockback enchant as extra knockback for the redirect", true);
-    private final ModeSetting direction = new ModeSetting("Direction", "Back", "Back", "Left", "Right");
-    private final NumberSetting yawOffset = new NumberSetting("Yaw Offset", "How far sideways to flick when Direction is Left or Right", 90.0, 0.0, 180.0, 5.0);
+    private final ModeSetting direction = new ModeSetting("Direction", "Back", "Back", "Left", "Right", "Random", "Custom");
+    private final NumberSetting yawOffset = new NumberSetting("Yaw Offset", "How far sideways to flick when Direction is Left, Right, or Custom", 90.0, 0.0, 180.0, 5.0);
     private final NumberSetting chance = new NumberSetting("Chance", "Chance to flick on each hit", 100.0, 0.0, 100.0, 1.0);
     private final RangeSetting delay = new RangeSetting("Delay", 0.0, 8.0, 0.0, 2.0, 1.0);
     private final NumberSetting noise = new NumberSetting("Noise", "Random degrees added to the flick — humans don't flick perfectly", 5.0, 0.0, 30.0, 1.0);
@@ -75,7 +75,7 @@ public class HitFlick extends Module {
 
     public HitFlick() {
         super("HitFlick", "Delays knockback hits by one tick to redirect knockback (Echo Knockback Displace)", Category.COMBAT);
-        yawOffset.setVisibility(() -> !direction.isMode("Back"));
+        yawOffset.setVisibility(() -> direction.isMode("Left") || direction.isMode("Right") || direction.isMode("Custom"));
         restoreTicks.setVisibility(() -> mode.getValue() == Mode.CAMERA);
         addSettings(mode, supportKnockbackEnchant, direction, yawOffset, chance, delay, noise, restoreTicks);
     }
@@ -268,11 +268,17 @@ public class HitFlick extends Module {
         if (direction.isMode("Left")) {
             return Mth.wrapDegrees(baseYaw - yawOffset.getValue().floatValue());
         }
-
         if (direction.isMode("Right")) {
             return Mth.wrapDegrees(baseYaw + yawOffset.getValue().floatValue());
         }
-
+        if (direction.isMode("Custom")) {
+            return Mth.wrapDegrees(baseYaw + yawOffset.getValue().floatValue());
+        }
+        if (direction.isMode("Random")) {
+            float randOffset = java.util.concurrent.ThreadLocalRandom.current().nextBoolean() ? 90f : -90f;
+            if (java.util.concurrent.ThreadLocalRandom.current().nextBoolean()) randOffset = 180f;
+            return Mth.wrapDegrees(baseYaw + randOffset);
+        }
         return Mth.wrapDegrees(baseYaw + 180.0f);
     }
 
