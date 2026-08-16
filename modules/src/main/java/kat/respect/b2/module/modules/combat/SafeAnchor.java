@@ -99,12 +99,13 @@ public class SafeAnchor extends Module {
     public void onRender3D(Render3DEvent event) {
         if (mc.player == null || !this.isActive || mode.getValue() != Mode.CAMERA) return;
 
-        // In CAMERA mode, the engine updates on the motion-tick path
-        // and we apply its current position directly to the player.
-        mc.player.setYRot(rotationEngine.getCurrentYaw());
-        mc.player.yRotO = rotationEngine.getPreviousYaw();
-        mc.player.setXRot(rotationEngine.getCurrentPitch());
-        mc.player.xRotO = rotationEngine.getPreviousPitch();
+        float delta = event.getTickDelta();
+        float yaw = Mth.rotLerp(delta, rotationEngine.getPreviousYaw(), rotationEngine.getCurrentYaw());
+        float pitch = Mth.lerp(delta, rotationEngine.getPreviousPitch(), rotationEngine.getCurrentPitch());
+        mc.player.setYRot(yaw);
+        mc.player.yRotO = yaw;
+        mc.player.setXRot(pitch);
+        mc.player.xRotO = pitch;
     }
 
     // ===================================================================
@@ -145,10 +146,10 @@ public class SafeAnchor extends Module {
         updateAimTarget();
 
         // SILENT: 60 iterations ensures instant 1-tick convergence
-        // CAMERA: scale iterations dynamically with rotationSpeed setting for fast, smooth aim
+        // CAMERA: realistic mouse delta stepping for natural, buttery-smooth aim
         int iterations = (mode.getValue() == Mode.SILENT)
                 ? 60
-                : Math.max(10, Math.round(rotationSpeed.getValue().floatValue() * 6.0f));
+                : Math.max(1, Math.min(8, Math.round(rotationSpeed.getValue().floatValue() / 45.0f)));
         rotationEngine.update(iterations);
 
         // --- 3. Apply: push engine's current rotation to the player/server ---
@@ -269,10 +270,10 @@ public class SafeAnchor extends Module {
                     .setAccelerationMode(AdaptiveRotationEngine.AccelerationMode.CUBIC)
                     .setJitterEnabled(false);  // no jitter in silent
         } else {
-            float engineSpeed = Mth.clamp((float) (rotationSpeed.getValue() / 36.0 * 9.5), 0.1f, 9.5f);
+            float engineSpeed = Mth.clamp((float) (rotationSpeed.getValue() / 180.0 * 2.2), 0.3f, 4.0f);
             rotationEngine
                     .setSpeed(engineSpeed)
-                    .setTolerance(1.0f)
+                    .setTolerance(1.5f)
                     .setClampStepToRemaining(true)
                     .setScaleAxesProportionally(true)
                     .setAccelerationMode(AdaptiveRotationEngine.AccelerationMode.CUBIC)

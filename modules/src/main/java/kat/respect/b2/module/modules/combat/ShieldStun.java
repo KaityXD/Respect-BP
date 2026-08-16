@@ -1,26 +1,31 @@
 package kat.respect.b2.module.modules.combat;
 
-import kat.respect.b2.module.Category;
-import kat.respect.b2.module.Module;
-import kat.respect.b2.module.setting.BooleanSetting;
-import kat.respect.b2.module.setting.EnumSetting;
-import kat.respect.b2.module.setting.NumberSetting;
 import kat.respect.b2.event.EventHandler;
 import kat.respect.b2.event.events.AttackEvent;
 import kat.respect.b2.event.events.TickEvent;
+import kat.respect.b2.module.Category;
+import kat.respect.b2.module.Module;
+import kat.respect.b2.module.ModuleManager;
+import kat.respect.b2.module.setting.BooleanSetting;
+import kat.respect.b2.module.setting.EnumSetting;
+import kat.respect.b2.module.setting.NumberSetting;
 import kat.respect.b2.util.PacketUtils;
-
 import net.minecraft.client.Minecraft;
+import net.minecraft.tags.ItemTags;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.item.AxeItem;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.ShieldItem;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraft.world.InteractionHand;
-
 import org.lwjgl.glfw.GLFW;
 
+/**
+ * ShieldStun — Automatically breaks opponent shields with axes to disable them for 5 seconds.
+ * Rebuilt with best-axe scoring, ItemTags.AXES compatibility, and Vape V4-inspired swap sequencing.
+ */
 public class ShieldStun extends Module {
 
     public enum Mode {
@@ -29,7 +34,7 @@ public class ShieldStun extends Module {
     }
 
     private final EnumSetting<Mode> mode = new EnumSetting<>("Mode", "Trigger mode for breaking shields", Mode.CLICK);
-    
+
     // Normal mode settings
     private final NumberSetting reactionDelay = new NumberSetting("Reaction Delay", "Delay before reacting to target shield block (ms)", 0.0, 0.0, 500.0, 10.0);
     private final NumberSetting attackDelay = new NumberSetting("Attack Delay", "Delay between attacks when holding axe (ms)", 0.0, 0.0, 500.0, 10.0);
@@ -73,8 +78,8 @@ public class ShieldStun extends Module {
         initialDelay.setVisibility(() -> mode.getValue() == Mode.NORMAL && autoSwapToAxe.getValue());
         unblockShield.setVisibility(() -> mode.getValue() == Mode.NORMAL);
 
-        swapBackDelay.setVisibility(() -> returnBack.getValue());
-        stunDelay.setVisibility(() -> stun.getValue());
+        swapBackDelay.setVisibility(returnBack::getValue);
+        stunDelay.setVisibility(stun::getValue);
 
         addSettings(mode, reactionDelay, attackDelay, autoSwapToAxe, initialDelay, unblockShield, returnBack, swapBackDelay, stun, stunDelay);
     }
@@ -104,13 +109,12 @@ public class ShieldStun extends Module {
         if (target == null) return false;
         if (target.isBlocking()) return true;
         boolean hasShield = target.getMainHandItem().getItem() instanceof ShieldItem ||
-                             target.getOffhandItem().getItem() instanceof ShieldItem;
+                target.getOffhandItem().getItem() instanceof ShieldItem;
         return hasShield && target.isUsingItem() && target.getUseItem().getItem() instanceof ShieldItem;
     }
 
     /**
      * Checks if target's shield is facing towards the player (so it would block attacks).
-     * Uses LivingEntity#getDamageBlockedAmount logic.
      */
     private boolean isShieldFacingPlayer(LivingEntity target) {
         if (mc.player == null || target == null) return false;
@@ -147,41 +151,29 @@ public class ShieldStun extends Module {
     }
 
     private boolean isAutoMaceHandlingShields() {
-        AutoMace autoMace = kat.respect.b2.module.ModuleManager.INSTANCE.getModule(AutoMace.class);
+        AutoMace autoMace = ModuleManager.INSTANCE.getModule(AutoMace.class);
         if (autoMace == null || !autoMace.isEnabled() || autoMace.getShieldMode() == AutoMace.ShieldMode.NONE) return false;
-        // AutoMace only engages its shield logic while airborne and falling — on the
-        // ground it is idle, so ShieldStun still breaks shields there.
         return mc.player != null && !mc.player.onGround() && mc.player.getDeltaMovement().y < -0.1;
     }
 
-    /** True while MaceSwap's Stun Slam is enabled — ShieldStun defers to it (avoids double-handling the same click). */
     private boolean isMaceSwapHandlingShields() {
-        MaceSwap maceSwap = kat.respect.b2.module.ModuleManager.INSTANCE.getModule(MaceSwap.class);
+        MaceSwap maceSwap = ModuleManager.INSTANCE.getModule(MaceSwap.class);
         return maceSwap != null && maceSwap.isEnabled() && maceSwap.isStunSlamEnabled();
     }
 
-    /**
-     * Starts the CLICK-style shield break: swap to axe, hit, then follow ShieldStun's
-     * own settings (Swap Back / Stun). Returns true if the sequence started.
-     */
     public boolean startShieldBreak(AttackEvent event, LivingEntity target) {
         return startShieldBreak(event, target, true);
     }
 
-    /**
-     * Same as above, but with {@code runSequence} false (used by MaceSwap's Stun Slam)
-     * only the break itself happens — the axe hit, then back to IDLE — so MaceSwap
-     * owns everything after the stun and ShieldStun's timers never interleave.
-     */
     public boolean startShieldBreak(AttackEvent event, LivingEntity target, boolean runSequence) {
         if (state != State.IDLE) return false;
 
         if (target == null || !isTargetShielding(target) || !isShieldFacingPlayer(target)) return false;
 
         ItemStack held = mc.player.getMainHandItem();
-        if (held.getItem() instanceof AxeItem) return false;
+        if (held.is(ItemTags.AXES)) return false;
 
-        int foundAxe = findAxeSlot();
+        int foundAxe = findBestAxeSlot();
         int currentSlot = PacketUtils.getSelectedSlot();
         if (foundAxe == -1 || foundAxe == currentSlot) return false;
 
@@ -320,7 +312,7 @@ public class ShieldStun extends Module {
                 hasPlayerUnblocked = true;
             }
 
-            boolean holdingAxe = mc.player.getMainHandItem().getItem() instanceof AxeItem;
+            boolean holdingAxe = mc.player.getMainHandItem().is(ItemTags.AXES);
             if (holdingAxe) {
                 if (System.currentTimeMillis() - lastAttackTime >= attackDelay.getValue().longValue()) {
                     if (mc.gameMode != null && target.isAlive()) {
@@ -330,7 +322,7 @@ public class ShieldStun extends Module {
                     }
                 }
             } else if (autoSwapToAxe.getValue()) {
-                int foundAxe = findAxeSlot();
+                int foundAxe = findBestAxeSlot();
                 int currentSlot = PacketUtils.getSelectedSlot();
                 if (foundAxe != -1 && foundAxe != currentSlot) {
                     this.targetEntity = target;
@@ -353,14 +345,32 @@ public class ShieldStun extends Module {
         }
     }
 
-    private int findAxeSlot() {
+    private int findBestAxeSlot() {
         if (mc.player == null) return -1;
+        int bestSlot = -1;
+        int bestScore = -1;
+
         for (int i = 0; i < 9; i++) {
             ItemStack stack = mc.player.getInventory().getItem(i);
-            if (!stack.isEmpty() && stack.getItem() instanceof AxeItem) {
-                return i;
+            if (!stack.isEmpty() && stack.is(ItemTags.AXES)) {
+                int score = scoreAxe(stack);
+                if (score > bestScore) {
+                    bestScore = score;
+                    bestSlot = i;
+                }
             }
         }
-        return -1;
+        return bestSlot;
+    }
+
+    private int scoreAxe(ItemStack stack) {
+        if (stack.is(Items.NETHERITE_AXE)) return 60;
+        if (stack.is(Items.DIAMOND_AXE)) return 50;
+        if (stack.is(Items.IRON_AXE)) return 40;
+        if (stack.is(Items.STONE_AXE)) return 30;
+        if (stack.is(Items.GOLDEN_AXE)) return 20;
+        if (stack.is(Items.WOODEN_AXE)) return 10;
+        return 5;
     }
 }
+

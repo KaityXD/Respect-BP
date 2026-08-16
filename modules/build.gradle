@@ -60,6 +60,8 @@ def moduleMains = [
         'combat.reach'              : 'kat.respect.b2.module.modules.combat.Reach',
         'combat.hitbox'             : 'kat.respect.b2.module.modules.combat.Hitbox',
         'combat.hitflick'           : 'kat.respect.b2.module.modules.combat.HitFlick',
+        'combat.backtrack'          : 'kat.respect.b2.module.modules.combat.Backtrack',
+        'combat.knockbackdelay'     : 'kat.respect.b2.module.modules.combat.KnockbackDelay',
         'combat.autopot'            : 'kat.respect.b2.module.modules.combat.AutoPot',
         'combat.autopotrefill'      : 'kat.respect.b2.module.modules.combat.AutoPotRefill',
         'combat.autocart'           : 'kat.respect.b2.module.modules.combat.AutoCart',
