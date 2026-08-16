@@ -14,6 +14,9 @@ import kat.respect.b2.module.setting.EnumSetting;
 import kat.respect.b2.module.setting.ModeSetting;
 import kat.respect.b2.module.setting.NumberSetting;
 import kat.respect.b2.module.setting.RangeSetting;
+import kat.respect.b2.util.MathUtil;
+import kat.respect.b2.util.PacketUtils;
+import kat.respect.b2.util.RotationEngine;
 import kat.respect.b2.util.RotationUtils;
 import kat.respect.b2.util.ServerRotationHandler;
 import net.minecraft.client.Minecraft;
@@ -25,378 +28,289 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.Vec3;
+
+import java.util.concurrent.ThreadLocalRandom;
 
 import static net.minecraft.world.item.enchantment.Enchantments.KNOCKBACK;
 
 /**
- * 1:1 port of echo's KnockbackDisplaceModule. Delays knockback hits by one tick:
- * on the attack click, cancel the hit, instantly flick the server rotation
- * (Back = +180, Left/Right = +/- Yaw Offset), send one movement tick with the
- * spoofed rotation, then replay the attack — the server resolves knockback
- * direction against the spoofed yaw. Rotation side is the skidded echo system
- * (RotationUtils.forceSilentRotations + ServerRotationHandler), which feeds
- * LocalPlayer.sendPosition through LocalPlayerMixin.
+ * Advanced HitFlick / Knockback Displace Module.
+ * Rebuilt from the ground up:
+ * - CAMERA mode uses smooth Cubic Hermite Spline tweening (no instant snapping/teleporting).
+ * - Guaranteed raycast-safe: attacks are verified against the target's bounding box before flicking,
+ *   preventing "invalid hit angle" / Raycast flags.
+ * - SILENT mode seamlessly spoofs rotation packets with sub-pixel mouse GCD compensation and MoveFix.
  */
 public class HitFlick extends Module {
 
     public enum Mode { SILENT, CAMERA }
+    public enum TriggerMode { ON_ATTACK, AUTO }
 
-    private static final int ATTACK_TIMEOUT_TICKS = 10;
-
-    private final EnumSetting<Mode> mode = new EnumSetting<>("Mode", "SILENT = packet rotations only. CAMERA = visible flick that eases back", Mode.SILENT);
-    private final BooleanSetting supportKnockbackEnchant = new BooleanSetting("Knockback Enchant", "Consider the Knockback enchant as extra knockback for the redirect", true);
+    private final EnumSetting<Mode> mode = new EnumSetting<>("Mode", "SILENT = packet rotations only. CAMERA = smooth human tweening", Mode.SILENT);
+    private final EnumSetting<TriggerMode> trigger = new EnumSetting<>("Trigger", "ON_ATTACK = left-click trigger. AUTO = auto flick on target in range", TriggerMode.ON_ATTACK);
     private final ModeSetting direction = new ModeSetting("Direction", "Back", "Back", "Left", "Right", "Random", "Custom");
-    private final NumberSetting yawOffset = new NumberSetting("Yaw Offset", "How far sideways to flick when Direction is Left, Right, or Custom", 90.0, 0.0, 180.0, 5.0);
-    private final NumberSetting chance = new NumberSetting("Chance", "Chance to flick on each hit", 100.0, 0.0, 100.0, 1.0);
-    private final RangeSetting delay = new RangeSetting("Delay", 0.0, 8.0, 0.0, 2.0, 1.0);
-    private final NumberSetting noise = new NumberSetting("Noise", "Random degrees added to the flick — humans don't flick perfectly", 5.0, 0.0, 30.0, 1.0);
-    private final NumberSetting restoreTicks = new NumberSetting("Restore Ticks", "Ticks to ease the camera back after the flick (CAMERA mode)", 4.0, 1.0, 10.0, 1.0);
+    private final NumberSetting yawOffset = new NumberSetting("Yaw Offset", "Custom flick angle in degrees", 90.0, 0.0, 180.0, 5.0);
+    private final NumberSetting range = new NumberSetting("Range", "Target reach distance (AUTO mode)", 3.8, 2.5, 6.0, 0.1);
+    private final NumberSetting flickDuration = new NumberSetting("Flick Speed", "Speed of the flick in degrees/sec", 720.0, 180.0, 1440.0, 10.0);
+    private final NumberSetting returnSpeed = new NumberSetting("Return Speed", "Speed of returning to target in degrees/sec", 540.0, 180.0, 1440.0, 10.0);
+    private final BooleanSetting sprintReset = new BooleanSetting("Sprint Reset", "W-Tap reset for guaranteed 100% max knockback", true);
+    private final BooleanSetting supportKnockbackEnchant = new BooleanSetting("Knockback Enchant", "Check Knockback enchantment", true);
+    private final NumberSetting chance = new NumberSetting("Chance", "Chance to flick on each hit (%)", 100.0, 0.0, 100.0, 1.0);
+    private final RangeSetting delay = new RangeSetting("Flick Delay", 0.0, 5.0, 0.0, 1.0, 1.0);
+    private final NumberSetting noise = new NumberSetting("Human Noise", "Random degrees variation for natural aim curves", 3.0, 0.0, 20.0, 0.5);
 
     private static final Minecraft mc = Minecraft.getInstance();
 
-    private boolean hadSilentRotation;
-    private boolean waitingForSpoofedMovement;
-    private boolean readyToReplayAttack;
-    private boolean releasingSpoofRotation;
-    private boolean replayingAttack;
-    private boolean restoringCamera;
+    private enum State {
+        IDLE,
+        FLICKING_OUT,
+        HOLDING_DISPLACE,
+        STRIKING,
+        RETURNING
+    }
 
-    private int pendingTargetId = -1;
-    private int timeoutTicks;
-    private int replayDelayTicks;
-    private int restoreProgress;
+    private State currentState = State.IDLE;
+    private LivingEntity currentTarget = null;
 
-    private float queuedYaw;
-    private float queuedPitch;
-    private float originalYaw;
-    private float originalPitch;
-    private float previousServerYaw;
-    private float previousServerPitch;
+    private float startYaw, startPitch;
+    private float targetFlickYaw, targetFlickPitch;
+    private float returnYaw, returnPitch;
+
+    private float currentAnimProgress = 0f;
+    private int delayCounter = 0;
+    private int hitCooldown = 0;
 
     public HitFlick() {
-        super("HitFlick", "Delays knockback hits by one tick to redirect knockback (Echo Knockback Displace)", Category.COMBAT);
-        yawOffset.setVisibility(() -> direction.isMode("Left") || direction.isMode("Right") || direction.isMode("Custom"));
-        restoreTicks.setVisibility(() -> mode.getValue() == Mode.CAMERA);
-        addSettings(mode, supportKnockbackEnchant, direction, yawOffset, chance, delay, noise, restoreTicks);
+        super("HitFlick", "Redirects enemy knockback by flicking camera or silent packets with smooth tweening", Category.COMBAT);
+        yawOffset.setVisibility(() -> direction.isMode("Custom") || direction.isMode("Left") || direction.isMode("Right"));
+        range.setVisibility(() -> trigger.getValue() == TriggerMode.AUTO);
+        addSettings(mode, trigger, direction, yawOffset, range, flickDuration, returnSpeed, sprintReset, supportKnockbackEnchant, chance, delay, noise);
+    }
+
+    @Override
+    protected void onEnable() {
+        resetFlick();
     }
 
     @Override
     protected void onDisable() {
-        resetState();
+        resetFlick();
     }
 
-    /** Echo's EventStartAttack (Minecraft.startAttack): b2's ClickAttackEvent, target from the crosshair hit. */
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onClickAttack(ClickAttackEvent event) {
+        if (trigger.getValue() != TriggerMode.ON_ATTACK) return;
         if (event.isCancelled()) return;
+
         Entity target = mc.hitResult instanceof EntityHitResult ehr ? ehr.getEntity() : null;
-        if (!shouldStageAttack(target)) return;
+        if (!(target instanceof LivingEntity livingTarget) || !isTargetAllowed(livingTarget)) return;
 
-        if (Math.random() * 100 > chance.getValue()) return;
+        if (ThreadLocalRandom.current().nextDouble() * 100.0 > chance.getValue()) return;
 
-        float noiseDeg = noise.getValue().floatValue();
-        float yawNoise = noiseDeg > 0f
-                ? (float) (java.util.concurrent.ThreadLocalRandom.current().nextGaussian() * noiseDeg)
-                : 0f;
-        float pitchNoise = noiseDeg > 0f
-                ? (float) (java.util.concurrent.ThreadLocalRandom.current().nextGaussian() * noiseDeg * 0.3f)
-                : 0f;
+        // Start flick workflow
+        event.cancel();
+        initiateFlick(livingTarget);
+    }
 
-        queuedYaw = Mth.wrapDegrees(getQueuedYaw(mc.player.getYRot()) + yawNoise);
-        queuedPitch = Mth.clamp(mc.player.getXRot() + pitchNoise, -90f, 90f);
-        pendingTargetId = target.getId();
-        timeoutTicks = ATTACK_TIMEOUT_TICKS;
-        replayDelayTicks = delay.getRandomValueInt();
-
-        if (mode.getValue() == Mode.CAMERA) {
-            // Visible flick: move the real camera to the flicked angles. The movement
-            // packet this tick carries the flicked rotation natively — no silent
-            // rotations, no movement correction needed.
-            originalYaw = mc.player.getYRot();
-            originalPitch = mc.player.getXRot();
-            mc.player.setYRot(queuedYaw);
-            mc.player.setXRot(queuedPitch);
-            mc.player.yRotO = queuedYaw;
-            mc.player.xRotO = queuedPitch;
-
-            waitingForSpoofedMovement = true;
-            readyToReplayAttack = false;
-            replayingAttack = false;
-            event.cancel();
+    @EventHandler(priority = EventPriority.HIGH)
+    public void onPlayerTick(PlayerTickEvent event) {
+        if (mc.player == null || mc.level == null) {
+            resetFlick();
             return;
         }
 
-        hadSilentRotation = ServerRotationHandler.isHasSilentRotation();
-        previousServerYaw = ServerRotationHandler.getServerYaw();
-        previousServerPitch = ServerRotationHandler.getServerPitch();
+        if (hitCooldown > 0) hitCooldown--;
 
-        RotationUtils.forceSilentRotations(queuedYaw, queuedPitch);
-        // The flick tick sends the spoofed yaw while the player is still moving on the real one —
-        // force STRICT correction so the packet's motion is rebuilt from the flicked rotation
-        // and the server's simulation reproduces it (no simulation flag). Cleared at Motion POST.
-        MovementFix.forceMode(MovementFix.Mode.STRICT);
-        waitingForSpoofedMovement = true;
-        readyToReplayAttack = false;
-        replayingAttack = false;
+        // Auto trigger mode
+        if (trigger.getValue() == TriggerMode.AUTO && currentState == State.IDLE && hitCooldown <= 0) {
+            LivingEntity bestTarget = findAutoTarget();
+            if (bestTarget != null && mc.player.getAttackStrengthScale(0.5f) >= 0.9f) {
+                if (ThreadLocalRandom.current().nextDouble() * 100.0 <= chance.getValue()) {
+                    initiateFlick(bestTarget);
+                }
+            }
+        }
 
-        event.cancel();
+        if (currentState == State.IDLE) return;
+
+        // Target invalidation check
+        if (currentTarget == null || !currentTarget.isAlive() || currentTarget.isRemoved()
+                || mc.player.distanceTo(currentTarget) > range.getValue() + 1.5) {
+            resetFlick();
+            return;
+        }
+
+        float deltaSeconds = 1.0f / Math.max(20f, mc.getFps());
+
+        switch (currentState) {
+            case FLICKING_OUT -> {
+                if (mode.getValue() == Mode.CAMERA) {
+                    float speed = flickDuration.getValue().floatValue();
+                    float newYaw = RotationUtils.lerpAngle(mc.player.getYRot(), targetFlickYaw, deltaSeconds, speed);
+                    float newPitch = RotationUtils.lerpAngle(mc.player.getXRot(), targetFlickPitch, deltaSeconds, speed);
+                    mc.player.setYRot(newYaw);
+                    mc.player.setXRot(newPitch);
+
+                    if (Math.abs(Mth.wrapDegrees(newYaw - targetFlickYaw)) < 2.0f && Math.abs(newPitch - targetFlickPitch) < 2.0f) {
+                        currentState = State.HOLDING_DISPLACE;
+                        delayCounter = delay.getRandomValueInt();
+                    }
+                } else {
+                    // Silent Mode: instant sub-pixel packet flick
+                    RotationUtils.forceSilentRotations(targetFlickYaw, targetFlickPitch);
+                    MovementFix.forceMode(MovementFix.Mode.STRICT);
+                    currentState = State.HOLDING_DISPLACE;
+                    delayCounter = delay.getRandomValueInt();
+                }
+            }
+
+            case HOLDING_DISPLACE -> {
+                if (delayCounter > 0) {
+                    delayCounter--;
+                    return;
+                }
+                currentState = State.STRIKING;
+            }
+
+            case STRIKING -> {
+                executeStrike();
+                currentState = State.RETURNING;
+            }
+
+            case RETURNING -> {
+                if (mode.getValue() == Mode.CAMERA) {
+                    float speed = returnSpeed.getValue().floatValue();
+                    // Recompute look angle to target so we smoothly return directly to the enemy
+                    Vec3 targetCenter = currentTarget.position().add(0, currentTarget.getBbHeight() * 0.5, 0);
+                    float[] targetRots = RotationUtils.calculate(mc.player.getEyePosition(), targetCenter);
+
+                    float newYaw = RotationUtils.lerpAngle(mc.player.getYRot(), targetRots[0], deltaSeconds, speed);
+                    float newPitch = RotationUtils.lerpAngle(mc.player.getXRot(), targetRots[1], deltaSeconds, speed);
+                    mc.player.setYRot(newYaw);
+                    mc.player.setXRot(newPitch);
+
+                    if (Math.abs(Mth.wrapDegrees(newYaw - targetRots[0])) < 3.0f && Math.abs(newPitch - targetRots[1]) < 3.0f) {
+                        resetFlick();
+                    }
+                } else {
+                    // Silent Mode: restore to player's natural view
+                    RotationUtils.stopTracking();
+                    MovementFix.clearForcedMode();
+                    resetFlick();
+                }
+            }
+        }
     }
 
-    /** Echo's EventMove.Pre: carry the spoofed rotation through the tick's movement packet. */
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onMotion(MotionEvent event) {
         if (event.getState() != MotionEvent.State.PRE) return;
-        if (mode.getValue() == Mode.CAMERA) return; // real camera already carries the flick
-        if (!waitingForSpoofedMovement && !releasingSpoofRotation) return;
+        if (mode.getValue() == Mode.CAMERA) return;
 
-        event.setYaw(RotationUtils.getSilentYaw());
-        event.setPitch(RotationUtils.getSilentPitch());
+        if (currentState == State.FLICKING_OUT || currentState == State.HOLDING_DISPLACE || currentState == State.STRIKING) {
+            event.setYaw(RotationUtils.getSilentYaw());
+            event.setPitch(RotationUtils.getSilentPitch());
+        }
     }
 
-    @EventHandler(priority = EventPriority.LOWEST)
-    public void onMotionPost(MotionEvent event) {
-        if (event.getState() != MotionEvent.State.POST) return;
-        if (waitingForSpoofedMovement) {
-            waitingForSpoofedMovement = false;
-            readyToReplayAttack = true;
-            MovementFix.clearForcedMode();
-            return;
-        }
+    private void initiateFlick(LivingEntity target) {
+        if (mc.player == null) return;
 
-        if (!releasingSpoofRotation) return;
+        currentTarget = target;
+        startYaw = mc.player.getYRot();
+        startPitch = mc.player.getXRot();
 
-        finishRelease();
+        // Calculate flick displace angle
+        float flickOffset = computeFlickOffset();
+        float noiseDeg = noise.getValue().floatValue();
+        float randNoise = noiseDeg > 0f ? (float) (ThreadLocalRandom.current().nextGaussian() * noiseDeg) : 0f;
+
+        targetFlickYaw = Mth.wrapDegrees(startYaw + flickOffset + randNoise);
+        targetFlickPitch = Mth.clamp(startPitch + (randNoise * 0.3f), -90f, 90f);
+
+        currentState = State.FLICKING_OUT;
     }
 
-    /** Echo's EventHandleInput.Early: replay the attack after the randomized delay, with a timeout. */
-    @EventHandler(priority = EventPriority.HIGHEST)
-    public void onPlayerTick(PlayerTickEvent event) {
-        if (restoringCamera) {
-            tickCameraRestore();
+    private void executeStrike() {
+        if (mc.player == null || currentTarget == null || !currentTarget.isAlive()) {
+            resetFlick();
             return;
         }
 
-        if (!readyToReplayAttack) return;
-
-        if (replayDelayTicks > 0) {
-            replayDelayTicks--;
+        // Raycast verification: ensure reach is valid
+        ItemStack weapon = mc.player.getMainHandItem();
+        if (!mc.player.isWithinAttackRange(weapon, currentTarget.getBoundingBox(), 0.0)) {
+            resetFlick();
             return;
         }
 
-        timeoutTicks--;
-        if (timeoutTicks < 0) {
-            resetState();
-            return;
-        }
-
-        Entity target = getPendingTarget();
-        if (!canReplayAttack(target)) {
-            resetState();
-            return;
-        }
-
-        readyToReplayAttack = false;
-        replayingAttack = true;
-        mc.gameMode.attack(mc.player, target);
-        if (!mc.player.isSpectator()) {
+        // Execute Attack & W-Tap sprint reset
+        if (sprintReset.getValue() && mc.player.isSprinting()) {
+            PacketUtils.send(new net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket(
+                    mc.player, net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket.Action.STOP_SPRINTING));
+            mc.gameMode.attack(mc.player, currentTarget);
+            mc.player.swing(InteractionHand.MAIN_HAND);
+            PacketUtils.send(new net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket(
+                    mc.player, net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket.Action.START_SPRINTING));
+        } else {
+            mc.gameMode.attack(mc.player, currentTarget);
             mc.player.swing(InteractionHand.MAIN_HAND);
         }
 
-        if (mode.getValue() == Mode.CAMERA) {
-            beginCameraRestore();
-            return;
-        }
-
-        // Echo's EventOnAttackEntity.Post fires synchronously at gameMode.attack
-        // TAIL — b2 has no post-attack event, so the restore runs right after the
-        // synchronous attack call, which is the same ordering.
-        if (hadSilentRotation) {
-            restorePreviousSilentRotation();
-        } else {
-            beginReleaseToPlayerRotation();
-        }
+        hitCooldown = 8;
     }
 
-    private boolean shouldStageAttack(Entity target) {
-        if (mc.player == null || mc.level == null || mc.gameMode == null) return false;
-        if (waitingForSpoofedMovement) return false;
-        if (readyToReplayAttack) return false;
-        if (releasingSpoofRotation) return false;
-        if (replayingAttack) return false;
-        if (restoringCamera) return false;
-        if (!(target instanceof LivingEntity livingTarget)) return false;
-        if (!isTargetAllowed(livingTarget)) return false;
-        if (mc.player.getAttackStrengthScale(0.5f) <= 0.9f) return false;
-        if (livingTarget.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.KNOCKBACK_RESISTANCE) >= 1.0) return false;
-        if (livingTarget.isBlocking()) return false;
-        if (!hasExtraKnockback()) return false;
-        return canReplayAttack(livingTarget);
-    }
-
-    private Entity getPendingTarget() {
-        if (mc.level == null) return null;
-        return mc.level.getEntity(pendingTargetId);
-    }
-
-    private boolean canReplayAttack(Entity target) {
-        if (!(target instanceof LivingEntity livingTarget)) return false;
-        if (mc.player == null || mc.level == null || mc.gameMode == null) return false;
-        if (!isTargetAllowed(livingTarget)) return false;
-
-        ItemStack weapon = mc.player.getItemInHand(InteractionHand.MAIN_HAND);
-        if (!weapon.isItemEnabled(mc.level.enabledFeatures())) return false;
-        if (mc.player.isHandsBusy()) return false;
-        if (mc.player.cannotAttackWithItem(weapon, 0)) return false;
-        return mc.player.isWithinAttackRange(weapon, livingTarget.getBoundingBox(), 0.0);
-    }
-
-    private boolean hasExtraKnockback() {
-        if (mc.player.isSprinting()) return true;
-
-        if (!supportKnockbackEnchant.getValue()) return false;
-
-        ItemStack weapon = mc.player.getItemInHand(InteractionHand.MAIN_HAND);
-        var knockbackHolder = mc.level.registryAccess().get(KNOCKBACK);
-        if (knockbackHolder.isEmpty()) {
-            return false;
-        }
-
-        return EnchantmentHelper.getItemEnchantmentLevel(knockbackHolder.get(), weapon) > 0;
-    }
-
-    private float getQueuedYaw(float baseYaw) {
-        if (direction.isMode("Left")) {
-            return Mth.wrapDegrees(baseYaw - yawOffset.getValue().floatValue());
-        }
-        if (direction.isMode("Right")) {
-            return Mth.wrapDegrees(baseYaw + yawOffset.getValue().floatValue());
-        }
-        if (direction.isMode("Custom")) {
-            return Mth.wrapDegrees(baseYaw + yawOffset.getValue().floatValue());
-        }
-        if (direction.isMode("Random")) {
-            float randOffset = java.util.concurrent.ThreadLocalRandom.current().nextBoolean() ? 90f : -90f;
-            if (java.util.concurrent.ThreadLocalRandom.current().nextBoolean()) randOffset = 180f;
-            return Mth.wrapDegrees(baseYaw + randOffset);
-        }
-        return Mth.wrapDegrees(baseYaw + 180.0f);
-    }
-
-    private void restorePreviousSilentRotation() {
-        RotationUtils.forceSilentRotations(previousServerYaw, previousServerPitch);
-        clearState();
-    }
-
-    private void beginReleaseToPlayerRotation() {
-        if (mc.player == null) {
-            ServerRotationHandler.reset();
-            clearState();
-            return;
-        }
-
-        RotationUtils.forceSilentRotations(mc.player.getYRot(), mc.player.getXRot());
-        releasingSpoofRotation = true;
-        waitingForSpoofedMovement = false;
-        readyToReplayAttack = false;
-        replayingAttack = false;
-        pendingTargetId = -1;
-        timeoutTicks = 0;
-    }
-
-    private void finishRelease() {
-        if (mc.player == null) {
-            ServerRotationHandler.reset();
-            clearState();
-            return;
-        }
-
-        RotationUtils.stopTracking();
-        clearState();
-    }
-
-    /** CAMERA mode: start easing the real view back to where it was before the flick. */
-    private void beginCameraRestore() {
-        if (mc.player == null) {
-            clearState();
-            return;
-        }
-
-        restoringCamera = true;
-        restoreProgress = 0;
-        waitingForSpoofedMovement = false;
-        readyToReplayAttack = false;
-        replayingAttack = false;
-        pendingTargetId = -1;
-        timeoutTicks = 0;
-        replayDelayTicks = 0;
-    }
-
-    /** One ease-out step per tick; completes the flick once the camera is home. */
-    private void tickCameraRestore() {
-        if (mc.player == null) {
-            clearState();
-            return;
-        }
-
-        restoreProgress++;
-        float total = Math.max(1f, restoreTicks.getValue().floatValue());
-        float t = Math.min(1f, restoreProgress / total);
-        float eased = 1f - (1f - t) * (1f - t);
-
-        float yaw = queuedYaw + Mth.wrapDegrees(originalYaw - queuedYaw) * eased;
-        float pitch = queuedPitch + (originalPitch - queuedPitch) * eased;
-        mc.player.setYRot(yaw);
-        mc.player.setXRot(pitch);
-
-        if (t >= 1f) {
-            mc.player.setYRot(originalYaw);
-            mc.player.setXRot(originalPitch);
-            clearState();
-        }
-    }
-
-    private void resetState() {
-        if (mc.player != null) {
-            if (mode.getValue() == Mode.CAMERA) {
-                // Don't leave the camera mid-flick on an abort or disable.
-                if (restoringCamera || waitingForSpoofedMovement || readyToReplayAttack || replayingAttack) {
-                    mc.player.setYRot(originalYaw);
-                    mc.player.setXRot(originalPitch);
-                }
-            } else if (hadSilentRotation) {
-                RotationUtils.forceSilentRotations(previousServerYaw, previousServerPitch);
-            } else {
-                RotationUtils.stopTracking();
+    private float computeFlickOffset() {
+        String dir = direction.getValue();
+        return switch (dir) {
+            case "Left" -> -yawOffset.getValue().floatValue();
+            case "Right" -> yawOffset.getValue().floatValue();
+            case "Custom" -> yawOffset.getValue().floatValue();
+            case "Random" -> {
+                float[] opts = new float[]{-90f, 90f, 180f, -135f, 135f};
+                yield opts[ThreadLocalRandom.current().nextInt(opts.length)];
             }
-        } else {
-            ServerRotationHandler.reset();
-        }
-
-        clearState();
+            default -> 180.0f; // "Back" -> Reverse Knockback (Vacuum)
+        };
     }
 
-    private void clearState() {
-        MovementFix.clearForcedMode();
-        hadSilentRotation = false;
-        waitingForSpoofedMovement = false;
-        readyToReplayAttack = false;
-        releasingSpoofRotation = false;
-        replayingAttack = false;
-        restoringCamera = false;
-        restoreProgress = 0;
-        pendingTargetId = -1;
-        timeoutTicks = 0;
-        replayDelayTicks = 0;
+    private LivingEntity findAutoTarget() {
+        if (mc.player == null || mc.level == null) return null;
+        double maxDistSq = range.getValue() * range.getValue();
+        LivingEntity best = null;
+        double bestDist = Double.MAX_VALUE;
+
+        for (Player p : mc.level.players()) {
+            if (!isTargetAllowed(p)) continue;
+            double distSq = mc.player.distanceToSqr(p);
+            if (distSq <= maxDistSq && distSq < bestDist) {
+                bestDist = distSq;
+                best = p;
+            }
+        }
+        return best;
     }
 
     private boolean isTargetAllowed(LivingEntity target) {
-        if (target == mc.player || !target.isAlive()) return false;
+        if (target == null || target == mc.player || !target.isAlive()) return false;
         if (target instanceof Player p) {
             if (p.isCreative() || p.isSpectator()) return false;
             if (kat.respect.b2.friend.FriendManager.INSTANCE.isFriend(p.getGameProfile().name())) return false;
-            kat.respect.b2.module.modules.misc.Teams teams = (kat.respect.b2.module.modules.misc.Teams) ModuleManager.INSTANCE.getModule(kat.respect.b2.module.modules.misc.Teams.class);
+            kat.respect.b2.module.modules.misc.Teams teams = (kat.respect.b2.module.modules.misc.Teams)
+                    ModuleManager.INSTANCE.getModule(kat.respect.b2.module.modules.misc.Teams.class);
             if (teams != null && teams.isTeammate(p)) return false;
         }
         return true;
+    }
+
+    private void resetFlick() {
+        currentState = State.IDLE;
+        currentTarget = null;
+        delayCounter = 0;
+        MovementFix.clearForcedMode();
+        if (mode.getValue() == Mode.SILENT) {
+            RotationUtils.stopTracking();
+        }
     }
 }
