@@ -60,6 +60,7 @@ public class KillAura extends Module {
     private final BooleanSetting crits = new BooleanSetting("Crits", "", true);
     private final BooleanSetting keepSprint = new BooleanSetting("Keep Sprint", "Keep sprinting velocity when attacking targets.", true);
     private final BooleanSetting targetsMobs = new BooleanSetting("Mobs", "", false);
+    private final BooleanSetting sameTarget = new BooleanSetting("Same Target", "Attack the shared target locked by other combat modules", false);
     private final EnumSetting<AutoBlockMode> autoBlockMode = new EnumSetting<>("Autoblock Mode", "Autoblock mode for combat.", AutoBlockMode.NONE);
     private final NumberSetting aimSpeed = new NumberSetting("Aim Speed", "Rotations interpolation speed.", 1.0, 0.1, 10.0, 0.1);
     private final EnumSetting<AimMode> aimMode = new EnumSetting<>("Aim Mode", "Normal uses smooth-damp. ML Based uses a session-unique behavioral profile.", AimMode.NORMAL);
@@ -85,7 +86,7 @@ public class KillAura extends Module {
         addSettings(
                 attackMode, minCps, maxCps,
                 targetPriority, range, lookRange, wallRange,
-                crits, keepSprint, targetsMobs, autoBlockMode,
+                crits, keepSprint, targetsMobs, sameTarget, autoBlockMode,
                 aimSpeed, aimMode, targetPointMode, autoF5, noCombatDelay
         );
     }
@@ -450,6 +451,14 @@ public class KillAura extends Module {
     }
 
     private LivingEntity findOptimalTarget(LocalPlayer player, Level level) {
+        if (sameTarget.getValue()) {
+            Entity synced = kat.respect.b2.util.TargetSync.get();
+            if (synced instanceof LivingEntity living && isValidTarget(player, living)) {
+                kat.respect.b2.util.TargetSync.set(living);
+                return living;
+            }
+        }
+
         double maxLookRange = lookRange.getValue();
         LivingEntity best = null;
         double bestValue = Double.MAX_VALUE;
@@ -475,6 +484,10 @@ public class KillAura extends Module {
                 bestValue = metricValue;
                 best = living;
             }
+        }
+
+        if (best != null) {
+            kat.respect.b2.util.TargetSync.set(best);
         }
 
         return best;

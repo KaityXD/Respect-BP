@@ -63,7 +63,8 @@ def moduleMains = [
         'combat.backtrack'          : 'kat.respect.b2.module.modules.combat.Backtrack',
         'combat.knockbackdelay'     : 'kat.respect.b2.module.modules.combat.KnockbackDelay',
         'combat.autopot'            : 'kat.respect.b2.module.modules.combat.AutoPot',
-        'combat.autopotrefill'      : 'kat.respect.b2.module.modules.combat.AutoPotRefill',
+'combat.autopotrefill'    : 'kat.respect.b2.module.modules.combat.AutoPotRefill',
+        'combat.autodrain'          : 'kat.respect.b2.module.modules.combat.AutoDrain',
         'combat.autocart'           : 'kat.respect.b2.module.modules.combat.AutoCart',
         'movement.movementfix'      : 'kat.respect.b2.module.modules.movement.MovementFix',
         'movement.divebomb'         : 'kat.respect.b2.module.modules.movement.DiveBomb',
@@ -77,6 +78,7 @@ def moduleMains = [
         'misc.totemoffhand'         : 'kat.respect.b2.module.modules.misc.TotemOffhand',
         'misc.invitems'             : 'kat.respect.b2.module.modules.misc.InvItems',
         'render.freelook'           : 'kat.respect.b2.module.modules.render.FreeLook',
+        'render.jumpcircles'        : 'kat.respect.b2.module.modules.render.JumpCircles',
 ]
 
 task packageModules(dependsOn: classes) {

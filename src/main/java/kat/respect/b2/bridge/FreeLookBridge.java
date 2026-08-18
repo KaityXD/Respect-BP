@@ -17,6 +17,10 @@ public final class FreeLookBridge {
         float getCameraYaw();
 
         float getCameraPitch();
+
+        /** Steers the owned camera to absolute angles (used by camera-mode rotation). */
+        default void steerCamera(float yaw, float pitch) {
+        }
     }
 
     private static final java.util.List<Hook> hooks = new java.util.concurrent.CopyOnWriteArrayList<>();
@@ -82,6 +86,14 @@ public final class FreeLookBridge {
     public static float getCameraPitch() {
         Hook active = getActiveHook();
         return active == null ? Float.NaN : active.getCameraPitch();
+    }
+
+    /** Steers the active camera hook to absolute angles; no-op when no hook owns the camera. */
+    public static void steerCamera(float yaw, float pitch) {
+        Hook active = getActiveHook();
+        if (active != null) {
+            active.steerCamera(yaw, pitch);
+        }
     }
 
     private FreeLookBridge() {

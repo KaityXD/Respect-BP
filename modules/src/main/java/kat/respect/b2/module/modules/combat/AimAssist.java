@@ -1,20 +1,16 @@
 package kat.respect.b2.module.modules.combat;
 
 import kat.respect.b2.event.EventHandler;
-import kat.respect.b2.event.events.MotionEvent;
+import kat.respect.b2.event.events.Render3DEvent;
 import kat.respect.b2.friend.FriendManager;
 import kat.respect.b2.module.Category;
 import kat.respect.b2.module.Module;
 import kat.respect.b2.module.ModuleManager;
 import kat.respect.b2.module.modules.misc.Teams;
-import kat.respect.b2.module.modules.render.FreeLook;
 import kat.respect.b2.module.setting.BooleanSetting;
 import kat.respect.b2.module.setting.EnumSetting;
-import kat.respect.b2.module.setting.KeySetting;
 import kat.respect.b2.module.setting.NumberSetting;
-import kat.respect.b2.rotation.RotationManager;
-import kat.respect.b2.util.RotationHandler;
-import kat.respect.b2.util.RotationUtils;
+import kat.respect.b2.util.TargetSync;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.tags.ItemTags;
@@ -22,398 +18,457 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.MaceItem;
-import net.minecraft.world.item.TridentItem;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.Vec3;
-
-import java.util.Optional;
-import java.util.Random;
+import org.lwjgl.glfw.GLFW;
 
 /**
- * AimAssist — Advanced humanized aim assistance inspired by Vape V4 and Echo.
- * Features multi-point hitbox resolution, weapon gating, GCD quantization, and
- * adaptive velocity dampening for seamless, undetected targeting.
+ * AimAssist — port of Starware's AimAssist (Kaity + Sticky modes).
+ *
+ * Kaity: proportional pull whose speed scales with FOV position, anti-pull
+ * damping that yields while the mouse pulls away, and a requirement that the
+ * player is physically moving the mouse (assist, not lock).
+ *
+ * Sticky: magnetic attraction with FOV falloff, distance scaling, centered
+ * lock-on bonus, and a mouse-speed threshold that breaks the lock when the
+ * player fights it.
+ *
+ * Both quantize every step to the Minecraft mouse GCD, and the per-frame step
+ * is clamped so a target switch can never yank the view.
  */
 public final class AimAssist extends Module {
 
-    public enum Priority { ANGLE, DISTANCE, LOWEST_HP, HIGHEST_HP }
+    public enum PriorityMode { DISTANCE, ANGLE }
 
-    public enum Activation { ALWAYS, HOLD_KEY, MOUSE_DOWN }
+    public enum FovCurve { LINEAR, SMOOTHSTEP, EXPONENTIAL }
 
-    public enum ApplyTo { ACTUAL, SILENT }
+    public enum AntiPullMode { OFF, SMOOTH, STRICT }
 
-    public enum Vertical { FULL, HALF, OFF }
+    public enum Mode { KAITY, STICKY }
 
-    private final NumberSetting range = new NumberSetting("Range", "Maximum distance to acquire a target.", 4.5, 1.0, 8.0, 0.1);
-    private final NumberSetting fov = new NumberSetting("FOV", "Activation cone around your crosshair in degrees. 0 = 360.", 70.0, 0.0, 180.0, 1.0);
-    private final EnumSetting<Priority> priority = new EnumSetting<>("Priority", "Which target wins when several are in range.", Priority.ANGLE);
-    private final BooleanSetting players = new BooleanSetting("Players", true);
-    private final BooleanSetting mobs = new BooleanSetting("Mobs", false);
-    private final BooleanSetting invisible = new BooleanSetting("Target Invisible", "Allow invisible players as targets.", false);
-    private final BooleanSetting throughWalls = new BooleanSetting("Through Walls", "Keep targets behind blocks.", false);
-    private final BooleanSetting weaponsOnly = new BooleanSetting("Weapons Only", "Only assist when holding a weapon (sword, axe, mace, spear).", true);
-    private final BooleanSetting ignoreFriends = new BooleanSetting("Ignore Friends", true);
-    private final BooleanSetting ignoreTeams = new BooleanSetting("Ignore Teammates", true);
-    private final BooleanSetting prediction = new BooleanSetting("Prediction", "Aim ahead of moving targets.", true);
-    private final NumberSetting predictionMs = new NumberSetting("Prediction Time", "How far ahead to aim, in ms.", 100.0, 0.0, 300.0, 10.0);
+    // Shared / General Settings
+    private final EnumSetting<Mode> mode = new EnumSetting<>("Mode", "Aim assist algorithm mode", Mode.KAITY);
+    private final EnumSetting<PriorityMode> priority = new EnumSetting<>("Priority", "Target selection priority", PriorityMode.DISTANCE);
+    private final NumberSetting range = new NumberSetting("Range", "Maximum targeting reach in blocks", 4.5, 1.0, 6.0, 0.1);
+    private final NumberSetting fov = new NumberSetting("FOV", "Targeting field of view limit in degrees", 90.0, 5.0, 360.0, 5.0);
+    private final BooleanSetting clickOnly = new BooleanSetting("Click Only", "Only assist while holding attack button", false);
+    private final BooleanSetting weaponOnly = new BooleanSetting("Weapon Only", "Only assist when holding a sword or axe", false);
+    private final BooleanSetting blockCheck = new BooleanSetting("Block Check", "Pause assistance when breaking blocks", true);
+    private final BooleanSetting targetsMobs = new BooleanSetting("Mobs", "Target mobs in addition to players", false);
+    private final BooleanSetting sameTarget = new BooleanSetting("Same Target", "Aim the shared target locked by other combat modules", false);
 
-    private final EnumSetting<Activation> activation = new EnumSetting<>("Activation", "When the assist is allowed to pull.", Activation.ALWAYS);
-    private final KeySetting holdKey = new KeySetting("Hold Key", "Key held to enable the assist (Activation: Hold Key).", -1);
-    private final BooleanSetting requireMouseDown = new BooleanSetting("Require Mouse Down", "Only assist while the attack button is held.", false);
-    private final BooleanSetting ignoreUsing = new BooleanSetting("Ignore While Using", "Pause assist while eating, drinking or blocking.", true);
+    // Kaity Mode Settings
+    private final NumberSetting horizontalSpeed = new NumberSetting("Horizontal Speed", "Horizontal aim assist movement speed", 3.0, 0.1, 15.0, 0.1);
+    private final NumberSetting verticalSpeed = new NumberSetting("Vertical Speed", "Vertical aim assist movement speed", 2.0, 0.0, 15.0, 0.1);
+    private final EnumSetting<FovCurve> fovCurve = new EnumSetting<>("FOV Scaling", "Speed attenuation curve near FOV boundary", FovCurve.SMOOTHSTEP);
+    private final EnumSetting<AntiPullMode> antiPullMode = new EnumSetting<>("Anti-Pull Mode", "Handling manual mouse input opposing aim target", AntiPullMode.SMOOTH);
+    private final NumberSetting antiPullFactor = new NumberSetting("Anti-Pull Damping", "Dampening multiplier when pulling away from target", 0.35, 0.0, 1.0, 0.05);
+    private final BooleanSetting requireMouseMovement = new BooleanSetting("Require Movement", "Only assist when active physical mouse movement is detected", true);
+    private final BooleanSetting stopOnHorz = new BooleanSetting("Stop on Horz", "Stop horizontal assist when crosshair overlaps target width", false);
+    private final BooleanSetting stopOnVert = new BooleanSetting("Stop on Vert", "Stop vertical assist when crosshair overlaps target height", false);
+    private final BooleanSetting aimYaw = new BooleanSetting("Aim Yaw", "Assist horizontal rotations", true);
+    private final BooleanSetting aimPitch = new BooleanSetting("Aim Pitch", "Assist vertical rotations", true);
+    private final BooleanSetting humanizeJitter = new BooleanSetting("Humanize Jitter", "Inject subtle GCD-aligned micro-movements to simulate sensor noise", false);
+    private final NumberSetting jitterIntensity = new NumberSetting("Jitter Intensity", "Magnitude of micro-jitter noise steps", 0.5, 0.1, 2.0, 0.1);
 
-    private final EnumSetting<ApplyTo> applyTo = new EnumSetting<>("Apply To", "Actual = moves camera view. Silent = packet-only aim.", ApplyTo.ACTUAL);
-    private final NumberSetting speed = new NumberSetting("Speed", "Aim pull speed; degrees/s of pull at base rate.", 15.0, 1.0, 50.0, 0.5);
-    private final NumberSetting speedRandom = new NumberSetting("Speed Random", "Percent random variation on speed (0 = off).", 10.0, 0.0, 100.0, 5.0);
-    private final NumberSetting yawSpeed = new NumberSetting("Yaw Speed", "Multiplier for horizontal pull.", 1.0, 0.1, 2.0, 0.05);
-    private final NumberSetting pitchSpeed = new NumberSetting("Pitch Speed", "Multiplier for vertical pull.", 0.75, 0.1, 2.0, 0.05);
-    private final EnumSetting<Vertical> verticalMode = new EnumSetting<>("Vertical Aim", "How much the assist touches pitch.", Vertical.FULL);
-    private final EnumSetting<RotationUtils.EntityPoints> aimPoint = new EnumSetting<>("Aim Point", "Hitbox scan mode", RotationUtils.EntityPoints.CLOSEST);
-    private final NumberSetting deadzone = new NumberSetting("Deadzone", "Stop pulling once within this many degrees of the target.", 1.2, 0.0, 10.0, 0.2);
-    private final NumberSetting smoothness = new NumberSetting("Smoothness", "Lower = snappier, higher = floatier.", 1.0, 0.2, 3.0, 0.05);
-    private final NumberSetting reactionDelay = new NumberSetting("Reaction Delay", "Pause after acquiring before pulling, in ms (0 = off).", 0.0, 0.0, 300.0, 10.0);
-    private final NumberSetting jitter = new NumberSetting("Jitter", "Micro-jitter wobble on aim in degrees (0 = off).", 0.0, 0.0, 1.0, 0.05);
+    // Sticky Mode Settings
+    private final NumberSetting stickyHorizStrength = new NumberSetting("Sticky Horiz", "Horizontal magnetic sticky attraction strength", 4.0, 0.5, 10.0, 0.1);
+    private final NumberSetting stickyVertStrength = new NumberSetting("Sticky Vert", "Vertical magnetic sticky attraction strength", 2.5, 0.0, 10.0, 0.1);
+    private final NumberSetting stickinessFactor = new NumberSetting("Stickiness Lock", "Intensity of lock-on tracking when crosshair is centered", 0.8, 0.1, 1.0, 0.05);
+    private final NumberSetting trackingResponsiveness = new NumberSetting("Responsiveness", "Smoothing responsiveness for target position changes", 6.0, 1.0, 15.0, 0.5);
+    private final NumberSetting stickyFOVFalloff = new NumberSetting("Sticky Falloff", "FOV radius where sticky magnetic force fades out", 30.0, 5.0, 180.0, 5.0);
+    private final BooleanSetting distanceFactor = new BooleanSetting("Distance Scaling", "Scale stickiness based on distance to target", true);
+    private final NumberSetting stickyMouseThreshold = new NumberSetting("Mouse Threshold", "Mouse movement speed threshold to break sticky lock (0 = lock always)", 0.0, 0.0, 5.0, 0.1);
+    private final BooleanSetting stickyYawLock = new BooleanSetting("Sticky Yaw", "Enable horizontal sticky assistance", true);
+    private final BooleanSetting stickyPitchLock = new BooleanSetting("Sticky Pitch", "Enable vertical sticky assistance", true);
 
-    private static final Minecraft mc = Minecraft.getInstance();
-    private static final float TICK_DT = 1.0f / 20.0f;
-
-    private final Random random = new Random();
-
-    private LivingEntity target;
-    private long targetAcquiredAt;
-    private long reactionEndTime;
-    private long speedReRandAt;
-    private float speedMul = 1f;
-
-    private float outYaw;
-    private float outPitch;
-    private float yawVel;
-    private float pitchVel;
-    private boolean pulling;
-    private float jitterPhase;
+    private float lastSetYaw = 0f;
+    private float lastSetPitch = 0f;
+    private long lastFrameTime = System.nanoTime();
+    private float frameDt = 0.05f;
 
     public AimAssist() {
-        super("AimAssist", "Humanized, smooth, and consistent aim assistance", Category.COMBAT);
+        super("AimAssist", "Smoothly aims at targets with anti-cheat safe GCD clamping", Category.COMBAT);
+
+        // Kaity mode setting visibilities
+        horizontalSpeed.setVisibility(() -> mode.getValue() == Mode.KAITY);
+        verticalSpeed.setVisibility(() -> mode.getValue() == Mode.KAITY);
+        fovCurve.setVisibility(() -> mode.getValue() == Mode.KAITY);
+        antiPullMode.setVisibility(() -> mode.getValue() == Mode.KAITY);
+        antiPullFactor.setVisibility(() -> mode.getValue() == Mode.KAITY && antiPullMode.getValue() != AntiPullMode.OFF);
+        requireMouseMovement.setVisibility(() -> mode.getValue() == Mode.KAITY);
+        stopOnHorz.setVisibility(() -> mode.getValue() == Mode.KAITY);
+        stopOnVert.setVisibility(() -> mode.getValue() == Mode.KAITY);
+        aimYaw.setVisibility(() -> mode.getValue() == Mode.KAITY);
+        aimPitch.setVisibility(() -> mode.getValue() == Mode.KAITY);
+        humanizeJitter.setVisibility(() -> mode.getValue() == Mode.KAITY);
+        jitterIntensity.setVisibility(() -> mode.getValue() == Mode.KAITY && humanizeJitter.getValue());
+
+        // Sticky mode setting visibilities
+        stickyHorizStrength.setVisibility(() -> mode.getValue() == Mode.STICKY);
+        stickyVertStrength.setVisibility(() -> mode.getValue() == Mode.STICKY);
+        stickinessFactor.setVisibility(() -> mode.getValue() == Mode.STICKY);
+        trackingResponsiveness.setVisibility(() -> mode.getValue() == Mode.STICKY);
+        stickyFOVFalloff.setVisibility(() -> mode.getValue() == Mode.STICKY);
+        distanceFactor.setVisibility(() -> mode.getValue() == Mode.STICKY);
+        stickyMouseThreshold.setVisibility(() -> mode.getValue() == Mode.STICKY);
+        stickyYawLock.setVisibility(() -> mode.getValue() == Mode.STICKY);
+        stickyPitchLock.setVisibility(() -> mode.getValue() == Mode.STICKY);
+
         addSettings(
-                range, fov, priority, players, mobs, invisible, throughWalls,
-                weaponsOnly, ignoreFriends, ignoreTeams, prediction, predictionMs,
-                activation, holdKey, requireMouseDown, ignoreUsing,
-                applyTo, speed, speedRandom, yawSpeed, pitchSpeed,
-                verticalMode, aimPoint, deadzone, smoothness,
-                reactionDelay, jitter
+                mode, priority, range, fov, clickOnly, weaponOnly, blockCheck, targetsMobs, sameTarget,
+                horizontalSpeed, verticalSpeed, fovCurve, antiPullMode, antiPullFactor, requireMouseMovement,
+                stopOnHorz, stopOnVert, aimYaw, aimPitch, humanizeJitter, jitterIntensity,
+                stickyHorizStrength, stickyVertStrength, stickinessFactor, trackingResponsiveness,
+                stickyFOVFalloff, distanceFactor, stickyMouseThreshold, stickyYawLock, stickyPitchLock
         );
     }
 
     @Override
     protected void onEnable() {
-        resetState();
-    }
-
-    @Override
-    protected void onDisable() {
-        RotationHandler.clearSilent();
-        resetState();
-    }
-
-    private void resetState() {
-        target = null;
-        pulling = false;
-        yawVel = 0;
-        pitchVel = 0;
-        jitterPhase = 0;
+        lastFrameTime = System.nanoTime();
+        if (mc.player != null) {
+            lastSetYaw = mc.player.getYRot();
+            lastSetPitch = mc.player.getXRot();
+        }
     }
 
     @EventHandler
-    public void onMotion(MotionEvent event) {
-        if (event.getState() != MotionEvent.State.PRE) return;
+    public void onGameRender(Render3DEvent event) {
         if (!isEnabled()) return;
 
         LocalPlayer player = mc.player;
         Level level = mc.level;
+
         if (player == null || level == null || mc.screen != null) {
-            clearSession();
             return;
         }
 
-        if (weaponsOnly.getValue() && !isHoldingWeapon(player)) {
-            clearSession();
+        if (clickOnly.getValue() && GLFW.glfwGetMouseButton(mc.getWindow().handle(), GLFW.GLFW_MOUSE_BUTTON_LEFT) != GLFW.GLFW_PRESS) {
             return;
         }
 
-        if (ignoreUsing.getValue() && player.isUsingItem()) {
-            clearSession();
+        if (blockCheck.getValue() && mc.gameMode != null && mc.gameMode.isDestroying()) {
             return;
         }
 
-        if (!isActivated(player)) {
-            clearSession();
-            return;
-        }
-
-        long now = System.currentTimeMillis();
-
-        if (target != null && !isValidTarget(target)) {
-            target = null;
-        }
-        if (target == null) {
-            LivingEntity newTarget = findTarget(player, level);
-            if (newTarget != null) acquire(newTarget, now);
-        }
-
-        if (target == null) {
-            clearSession();
-            return;
-        }
-
-        Vec3 aimPos = resolveAimPoint(target, player);
-        if (aimPos == null) {
-            clearSession();
-            return;
-        }
-
-        float[] desired = RotationUtils.calculate(player.getEyePosition(), aimPos);
-        float desiredYaw = desired[0];
-        float desiredPitch = desired[1];
-
-        boolean silent = applyTo.getValue() == ApplyTo.SILENT;
-        float curYaw = pulling ? outYaw
-                : (silent && RotationHandler.isSilentActive() ? RotationHandler.getSilentYaw() : player.getYRot());
-        float curPitch = pulling ? outPitch
-                : (silent && RotationHandler.isSilentActive() ? RotationHandler.getSilentPitch() : player.getXRot());
-
-        if (!pulling) {
-            outYaw = curYaw;
-            outPitch = curPitch;
-            yawVel = 0;
-            pitchVel = 0;
-            pulling = true;
-        }
-
-        if (now < reactionEndTime) {
-            hold(silent, player);
-            return;
-        }
-
-        float yawErr = Mth.wrapDegrees(desiredYaw - curYaw);
-        float pitchErr = desiredPitch - curPitch;
-        if (Math.abs(yawErr) < deadzone.getValue().floatValue()
-                && Math.abs(pitchErr) < deadzone.getValue().floatValue()) {
-            hold(silent, player);
-            return;
-        }
-
-        if (now > speedReRandAt) {
-            speedReRandAt = now + 250 + (int) (random.nextFloat() * 350);
-            speedMul = 1f + (random.nextFloat() * 2f - 1f) * speedRandom.getValue().floatValue() / 100f;
-        }
-        float effSpeed = Math.max(0.5f, speed.getValue().floatValue() * speedMul);
-
-        // Increase tracking speed dynamically when strafing to maintain fluid pull
-        if (player.input != null && (player.input.keyPresses.left() || player.input.keyPresses.right())) {
-            effSpeed *= 1.25f;
-        }
-
-        float smoothTime = Mth.clamp((1.0f / effSpeed) * 0.85f * smoothness.getValue().floatValue(), 0.01f, 0.6f);
-        float maxYawVel = effSpeed * yawSpeed.getValue().floatValue() * 20f;
-        float maxPitchVel = effSpeed * pitchSpeed.getValue().floatValue() * 20f
-                * (verticalMode.getValue() == Vertical.FULL ? 1f : verticalMode.getValue() == Vertical.HALF ? 0.5f : 0f);
-
-        float[] dampYaw = smoothDampAngle(outYaw, desiredYaw, yawVel, smoothTime, maxYawVel, TICK_DT);
-        outYaw = dampYaw[0];
-        yawVel = dampYaw[1];
-
-        if (verticalMode.getValue() != Vertical.OFF) {
-            float[] dampPitch = smoothDamp(outPitch, desiredPitch, pitchVel, smoothTime, maxPitchVel, TICK_DT);
-            outPitch = dampPitch[0];
-            pitchVel = dampPitch[1];
-        } else {
-            outPitch = player.getXRot();
-            pitchVel = 0;
-        }
-
-        float j = jitter.getValue().floatValue();
-        if (j > 0.001f) {
-            jitterPhase += 0.25f;
-            outYaw += (float) (Math.sin(jitterPhase) * j * 0.4);
-            outPitch += (float) (Math.sin(jitterPhase * 1.6 + 1.2) * j * 0.3);
-        }
-
-        outPitch = Mth.clamp(outPitch, -90f, 90f);
-        apply(outYaw, outPitch, silent, player);
-    }
-
-    private Vec3 resolveAimPoint(LivingEntity target, LocalPlayer player) {
-        float pt = mc.getDeltaTracker().getGameTimeDeltaPartialTick(false);
-        Optional<Vec3> opt = RotationUtils.getPossiblePoints(target, 0.45f, aimPoint.getValue(), false, throughWalls.getValue(), pt);
-        Vec3 base = opt.orElseGet(() -> target.getBoundingBox().getCenter());
-
-        if (prediction.getValue()) {
-            Vec3 vel = target.getDeltaMovement();
-            double t = predictionMs.getValue() / 1000.0;
-            base = base.add(vel.x * t, vel.y * t * 0.5, vel.z * t);
-        }
-        return base;
-    }
-
-    private boolean isHoldingWeapon(LocalPlayer player) {
-        ItemStack main = player.getMainHandItem();
-        if (main.isEmpty()) return false;
-        return main.is(ItemTags.SWORDS)
-                || main.is(ItemTags.AXES)
-                || main.getItem() instanceof MaceItem
-                || main.getItem() instanceof TridentItem;
-    }
-
-    private void hold(boolean silent, LocalPlayer player) {
-        if (silent) {
-            float pitch = verticalMode.getValue() == Vertical.OFF ? player.getXRot() : outPitch;
-            RotationHandler.setSilent(outYaw, pitch, 10f, RotationHandler.PRIORITY_HIGH);
-        }
-    }
-
-    private void apply(float yaw, float pitch, boolean silent, LocalPlayer player) {
-        if (silent) {
-            RotationHandler.setSilent(yaw, pitch, 10f, RotationHandler.PRIORITY_HIGH);
-        } else {
-            // Apply smoothly with mouse sensitivity quantization (GCD alignment)
-            float mouseSensitivity = mc.options != null ? mc.options.sensitivity().get().floatValue() : 0.5f;
-            float f = mouseSensitivity * 0.6f + 0.2f;
-            float gcd = f * f * f * 8.0f * 0.15f;
-
-            float deltaYaw = yaw - player.getYRot();
-            float deltaPitch = pitch - player.getXRot();
-
-            int stepsX = Math.round(deltaYaw / gcd);
-            int stepsY = Math.round(deltaPitch / gcd);
-
-            float fixedYaw = player.getYRot() + stepsX * gcd;
-            float fixedPitch = Mth.clamp(player.getXRot() + stepsY * gcd, -90.0f, 90.0f);
-
-            player.setYRot(fixedYaw);
-            player.setXRot(fixedPitch);
-            player.yHeadRot = fixedYaw;
-            player.yBodyRot = fixedYaw;
-
-            FreeLook freeLook = FreeLook.get();
-            if (freeLook != null) freeLook.steerCamera(fixedYaw, fixedPitch);
-        }
-    }
-
-    private void acquire(LivingEntity newTarget, long now) {
-        target = newTarget;
-        targetAcquiredAt = now;
-        reactionEndTime = now + reactionDelay.getValue().longValue();
-    }
-
-    private void clearSession() {
-        if (!pulling && target == null) return;
-        pulling = false;
-        target = null;
-        yawVel = 0;
-        pitchVel = 0;
-        if (applyTo.getValue() == ApplyTo.SILENT) {
-            RotationHandler.clearSilent();
-        }
-    }
-
-    private boolean isActivated(LocalPlayer player) {
-        switch (activation.getValue()) {
-            case HOLD_KEY -> {
-                if (!holdKey.isPressed()) return false;
-            }
-            case MOUSE_DOWN -> {
-                if (!mc.options.keyAttack.isDown()) return false;
+        if (weaponOnly.getValue()) {
+            boolean isWeapon = player.getMainHandItem().is(ItemTags.SWORDS) || player.getMainHandItem().is(ItemTags.AXES);
+            if (!isWeapon) {
+                return;
             }
         }
-        if (requireMouseDown.getValue() && !mc.options.keyAttack.isDown()) return false;
-        return true;
+
+        long now = System.nanoTime();
+        frameDt = (now - lastFrameTime) / 1_000_000_000f;
+        if (frameDt > 0.1f) frameDt = 0.1f;
+        if (frameDt < 0.001f) frameDt = 0.001f;
+        lastFrameTime = now;
+
+        if (mode.getValue() == Mode.KAITY) {
+            tickKaity(player, level);
+        } else {
+            tickSticky(player, level);
+        }
     }
 
-    private LivingEntity findTarget(LocalPlayer player, Level level) {
-        double rangeD = range.getValue();
-        double fovD = fov.getValue();
-        Vec3 eyes = player.getEyePosition();
-        Vec3 look = player.getLookAngle();
+    // =====================================================================
+    //  Kaity mode
+    // =====================================================================
 
+    private void tickKaity(LocalPlayer player, Level level) {
+        float currentYaw = player.getYRot();
+        float currentPitch = player.getXRot();
+
+        float deltaYaw = wrapAngle(currentYaw - lastSetYaw);
+        float deltaPitch = currentPitch - lastSetPitch;
+
+        lastSetYaw = currentYaw;
+        lastSetPitch = currentPitch;
+
+        LivingEntity target = findOptimalTarget(player, level);
+        if (target == null) return;
+
+        float[] targetRotations = calculateAdvancedRotations(player, target);
+
+        float yawDiff = wrapAngle(targetRotations[0] - currentYaw);
+        float pitchDiff = targetRotations[1] - currentPitch;
+        double angleDiff = Math.hypot(yawDiff, pitchDiff);
+
+        float halfFov = fov.getValue().floatValue() / 2.0f;
+        if (angleDiff > halfFov) return;
+
+        double t = Math.min(1.0, angleDiff / halfFov);
+        float fovFactor = 1.0f;
+        switch (fovCurve.getValue()) {
+            case LINEAR -> fovFactor = (float) (1.0 - t);
+            case SMOOTHSTEP -> fovFactor = (float) (1.0 - (3.0 * t * t - 2.0 * t * t * t));
+            case EXPONENTIAL -> fovFactor = (float) Math.exp(-2.5 * t);
+        }
+
+        double dist = player.distanceTo(target);
+        double bbWidth = target.getBbWidth();
+        double bbHeight = target.getBbHeight();
+
+        double angularWidth = Math.toDegrees(Math.atan2(bbWidth / 2.0, dist)) * 2.0;
+        double angularHeight = Math.toDegrees(Math.atan2(bbHeight / 2.0, dist)) * 2.0;
+
+        boolean isOverHorz = Math.abs(yawDiff) < angularWidth / 2.0;
+        boolean isOverVert = Math.abs(pitchDiff) < angularHeight / 2.0;
+
+        float speedH = horizontalSpeed.getValue().floatValue() * fovFactor;
+        float speedV = verticalSpeed.getValue().floatValue() * fovFactor;
+
+        if (stopOnHorz.getValue() && isOverHorz) speedH = 0f;
+        if (stopOnVert.getValue() && isOverVert) speedV = 0f;
+        if (!aimYaw.getValue()) speedH = 0f;
+        if (!aimPitch.getValue()) speedV = 0f;
+
+        double inputMag = Math.hypot(deltaYaw, deltaPitch);
+        boolean isMovingMouse = inputMag > 0.0001;
+
+        if (requireMouseMovement.getValue() && !isMovingMouse) {
+            return;
+        }
+
+        float antiPullDampH = 1.0f;
+        float antiPullDampV = 1.0f;
+
+        if (isMovingMouse && antiPullMode.getValue() != AntiPullMode.OFF) {
+            float dampMin = antiPullFactor.getValue().floatValue();
+            if (antiPullMode.getValue() == AntiPullMode.STRICT) {
+                if (Math.signum(deltaYaw) != 0 && Math.signum(deltaYaw) != Math.signum(yawDiff)) {
+                    antiPullDampH = dampMin;
+                }
+                if (Math.signum(deltaPitch) != 0 && Math.signum(deltaPitch) != Math.signum(pitchDiff)) {
+                    antiPullDampV = dampMin;
+                }
+            } else if (antiPullMode.getValue() == AntiPullMode.SMOOTH) {
+                double targetMag = Math.hypot(yawDiff, pitchDiff);
+                if (targetMag > 0.001) {
+                    double cosAngle = (deltaYaw * yawDiff + deltaPitch * pitchDiff) / (inputMag * targetMag);
+                    if (cosAngle < 0) {
+                        double normCos = 1.0 + cosAngle;
+                        float damp = (float) (normCos * (1.0 - dampMin) + dampMin);
+                        antiPullDampH = damp;
+                        antiPullDampV = damp;
+                    }
+                }
+            }
+        }
+
+        float desiredStepYaw = yawDiff * speedH * antiPullDampH * frameDt;
+        float desiredStepPitch = pitchDiff * speedV * antiPullDampV * frameDt;
+
+        // Rework: cap the step so a target switch can never yank the view.
+        float maxStepH = speedH * 45.0f * frameDt;
+        float maxStepV = speedV * 45.0f * frameDt;
+        desiredStepYaw = Mth.clamp(desiredStepYaw, -maxStepH, maxStepH);
+        desiredStepPitch = Mth.clamp(desiredStepPitch, -maxStepV, maxStepV);
+
+        float[] quantized = quantizeSteps(desiredStepYaw, desiredStepPitch);
+        long stepsYaw = Math.round(quantized[0]);
+        long stepsPitch = Math.round(quantized[1]);
+
+        if (humanizeJitter.getValue() && (stepsYaw != 0 || stepsPitch != 0 || !requireMouseMovement.getValue())) {
+            double time = System.currentTimeMillis() * 0.003;
+            float intensity = jitterIntensity.getValue().floatValue();
+            double noiseX = Math.sin(time * 1.7) * Math.cos(time * 0.9) * intensity;
+            double noiseY = Math.cos(time * 1.4) * Math.sin(time * 1.1) * intensity;
+
+            stepsYaw += Math.round(noiseX);
+            stepsPitch += Math.round(noiseY);
+        }
+
+        applySteps(player, stepsYaw, stepsPitch, speedH, speedV);
+    }
+
+    // =====================================================================
+    //  Sticky mode
+    // =====================================================================
+
+    private void tickSticky(LocalPlayer player, Level level) {
+        float currentYaw = player.getYRot();
+        float currentPitch = player.getXRot();
+
+        float deltaYaw = wrapAngle(currentYaw - lastSetYaw);
+        float deltaPitch = currentPitch - lastSetPitch;
+
+        lastSetYaw = currentYaw;
+        lastSetPitch = currentPitch;
+
+        LivingEntity target = findOptimalTarget(player, level);
+        if (target == null) return;
+
+        float[] targetRotations = calculateAdvancedRotations(player, target);
+
+        float yawDiff = wrapAngle(targetRotations[0] - currentYaw);
+        float pitchDiff = targetRotations[1] - currentPitch;
+        double angleDiff = Math.hypot(yawDiff, pitchDiff);
+
+        float falloffRadius = stickyFOVFalloff.getValue().floatValue();
+        if (angleDiff > falloffRadius) return;
+
+        double t = angleDiff / falloffRadius;
+        float falloff = (float) (1.0 - (3.0 * t * t - 2.0 * t * t * t));
+
+        double distScale = 1.0;
+        if (distanceFactor.getValue()) {
+            double dist = player.distanceTo(target);
+            distScale = Math.max(0.4, Math.min(1.2, 3.5 / Math.max(1.0, dist)));
+        }
+
+        double lockRatio = Math.max(0.0, 1.0 - angleDiff / 8.0) * stickinessFactor.getValue();
+
+        double inputRate = Math.hypot(deltaYaw, deltaPitch) / Math.max(0.001, frameDt);
+        double mouseDamp = 1.0;
+        float thresh = stickyMouseThreshold.getValue().floatValue();
+        if (thresh > 0f && inputRate > thresh * 20.0) {
+            double over = (inputRate - thresh * 20.0) / (thresh * 40.0);
+            mouseDamp = Math.max(0.1, 1.0 - Math.min(0.9, over));
+        }
+
+        double resp = trackingResponsiveness.getValue();
+        double dampFactor = 1.0 - Math.exp(-resp * frameDt);
+
+        float speedH = (float) (stickyHorizStrength.getValue() * falloff * distScale * (1.0 + lockRatio) * mouseDamp * dampFactor);
+        float speedV = (float) (stickyVertStrength.getValue() * falloff * distScale * (1.0 + lockRatio) * mouseDamp * dampFactor);
+
+        if (!stickyYawLock.getValue()) speedH = 0f;
+        if (!stickyPitchLock.getValue()) speedV = 0f;
+
+        float desiredStepYaw = yawDiff * speedH;
+        float desiredStepPitch = pitchDiff * speedV;
+
+        // Rework: cap the step so a target switch can never yank the view.
+        float maxStepH = speedH * 45.0f * frameDt;
+        float maxStepV = speedV * 45.0f * frameDt;
+        desiredStepYaw = Mth.clamp(desiredStepYaw, -maxStepH, maxStepH);
+        desiredStepPitch = Mth.clamp(desiredStepPitch, -maxStepV, maxStepV);
+
+        float[] quantized = quantizeSteps(desiredStepYaw, desiredStepPitch);
+        long stepsYaw = Math.round(quantized[0]);
+        long stepsPitch = Math.round(quantized[1]);
+
+        applySteps(player, stepsYaw, stepsPitch, speedH, speedV);
+    }
+
+    // =====================================================================
+    //  Shared helpers
+    // =====================================================================
+
+    /**
+     * Convert desired angular deltas into GCD-aligned mouse steps.
+     * Returns {stepsYaw, stepsPitch} already rounded.
+     */
+    private float[] quantizeSteps(float deltaYaw, float deltaPitch) {
+        float sens = mc.options.sensitivity().get().floatValue() * 0.6F + 0.2F;
+        float gcd = sens * sens * sens * 1.2F;
+        return new float[]{Math.round(deltaYaw / gcd), Math.round(deltaPitch / gcd)};
+    }
+
+    private void applySteps(LocalPlayer player, long stepsYaw, long stepsPitch, float speedH, float speedV) {
+        float sens = mc.options.sensitivity().get().floatValue() * 0.6F + 0.2F;
+        float gcd = sens * sens * sens * 1.2F;
+
+        float finalDeltaYaw = stepsYaw * gcd;
+        float finalDeltaPitch = stepsPitch * gcd;
+
+        if (finalDeltaYaw != 0f && speedH > 0f) {
+            float nextYaw = player.getYRot() + finalDeltaYaw;
+            player.setYRot(nextYaw);
+            lastSetYaw = nextYaw;
+        }
+        if (finalDeltaPitch != 0f && speedV > 0f) {
+            float nextPitch = Mth.clamp(player.getXRot() + finalDeltaPitch, -90.0F, 90.0F);
+            player.setXRot(nextPitch);
+            lastSetPitch = nextPitch;
+        }
+
+        player.yRotO = player.getYRot();
+        player.xRotO = player.getXRot();
+    }
+
+    private boolean isValidTarget(LocalPlayer player, LivingEntity entity) {
+        if (entity.isRemoved() || entity.deathTime > 5 || entity == player || entity == mc.getCameraEntity()) return false;
+        if (!(entity instanceof Player) && !targetsMobs.getValue()) return false;
+
+        if (entity instanceof Player p) {
+            if (p.isCreative() || p.isSpectator()) return false;
+            if (FriendManager.INSTANCE.isFriend(p.getGameProfile().name())) return false;
+            Teams teams = (Teams) ModuleManager.INSTANCE.getModule(Teams.class);
+            if (teams != null && teams.isTeammate(p)) return false;
+        }
+
+        double dist = player.distanceTo(entity);
+        boolean canSee = player.hasLineOfSight(entity);
+        double limit = range.getValue();
+
+        if (dist > limit || !canSee) return false;
+
+        float[] rotations = calculateAdvancedRotations(player, entity);
+        float yawDiff = wrapAngle(rotations[0] - player.getYRot());
+        float pitchDiff = rotations[1] - player.getXRot();
+        double angleDiff = Math.hypot(yawDiff, pitchDiff);
+
+        return angleDiff <= fov.getValue() / 2.0;
+    }
+
+    private LivingEntity findOptimalTarget(LocalPlayer player, Level level) {
+        if (sameTarget.getValue()) {
+            Entity synced = TargetSync.get();
+            if (synced instanceof LivingEntity living && isValidTarget(player, living)) {
+                TargetSync.set(living);
+                return living;
+            }
+        }
+
+        double maxRange = range.getValue();
         LivingEntity best = null;
-        double bestScore = Double.MAX_VALUE;
+        double bestVal = Double.MAX_VALUE;
 
-        for (Entity entity : level.getEntities(null, player.getBoundingBox().inflate(rangeD))) {
-            if (!(entity instanceof LivingEntity living) || !isValidTarget(living)) continue;
+        for (Entity entity : level.getEntities(null, player.getBoundingBox().inflate(maxRange))) {
+            if (!(entity instanceof LivingEntity living) || !isValidTarget(player, living)) continue;
+            if (AntiBot.isBot(living)) continue;
 
-            Vec3 dir = living.getBoundingBox().getCenter().subtract(eyes).normalize();
-            double angle = Math.toDegrees(Math.acos(Mth.clamp(look.dot(dir), -1.0, 1.0)));
-            if (fovD > 0 && angle > fovD) continue;
+            if (priority.getValue() == PriorityMode.DISTANCE) {
+                double dist = player.distanceTo(living);
+                if (dist < bestVal) {
+                    bestVal = dist;
+                    best = living;
+                }
+            } else if (priority.getValue() == PriorityMode.ANGLE) {
+                float[] rotations = calculateAdvancedRotations(player, living);
+                float yawDiff = wrapAngle(rotations[0] - player.getYRot());
+                float pitchDiff = rotations[1] - player.getXRot();
+                double angleDiff = Math.hypot(yawDiff, pitchDiff);
 
-            double score;
-            switch (priority.getValue()) {
-                case ANGLE -> score = angle;
-                case LOWEST_HP -> score = living.getHealth();
-                case HIGHEST_HP -> score = -living.getHealth();
-                default -> score = player.distanceTo(living);
-            }
-            if (score < bestScore) {
-                bestScore = score;
-                best = living;
+                if (angleDiff < bestVal) {
+                    bestVal = angleDiff;
+                    best = living;
+                }
             }
         }
+
+        if (best != null) {
+            TargetSync.set(best);
+        }
+
         return best;
     }
 
-    private boolean isValidTarget(LivingEntity entity) {
-        if (entity == null || !entity.isAlive() || entity.getHealth() <= 0) return false;
-        if (entity == mc.player || entity == mc.getCameraEntity()) return false;
-        if (AntiBot.isBot(entity)) return false;
-
-        if (entity instanceof Player p) {
-            if (!players.getValue()) return false;
-            if (p.isCreative() || p.isSpectator()) return false;
-            if (ignoreFriends.getValue() && FriendManager.INSTANCE.isFriend(p.getGameProfile().name())) return false;
-            if (ignoreTeams.getValue()) {
-                Teams teams = (Teams) ModuleManager.INSTANCE.getModule(Teams.class);
-                if (teams != null && teams.isTeammate(p)) return false;
-            }
-        } else if (!mobs.getValue()) {
-            return false;
-        }
-
-        if (!invisible.getValue() && entity.isInvisible()) return false;
-        if (!throughWalls.getValue() && !mc.player.hasLineOfSight(entity)) return false;
-
-        return mc.player.distanceTo(entity) <= range.getValue();
+    private float wrapAngle(float angle) {
+        return ((((angle) % 360f) + 540f) % 360f) - 180f;
     }
 
-    public LivingEntity getTarget() {
-        return target;
-    }
+    private float[] calculateAdvancedRotations(LocalPlayer player, LivingEntity entity) {
+        double dX = entity.getX() - player.getX();
+        double dZ = entity.getZ() - player.getZ();
+        double targetY = entity.getY() + (entity.getEyeHeight() / 2.0D);
+        double dY = targetY - (player.getY() + player.getEyeHeight());
 
-    private float[] smoothDampAngle(float current, float target, float currentVelocity,
-                                    float smoothTime, float maxSpeed, float deltaTime) {
-        float diff = Mth.wrapDegrees(target - current);
-        return smoothDamp(current, current + diff, currentVelocity, smoothTime, maxSpeed, deltaTime);
-    }
+        float yaw = (float) Math.toDegrees(Math.atan2(dZ, dX)) - 90.0F;
+        float pitch = (float) -Math.toDegrees(Math.atan2(dY, Math.hypot(dX, dZ)));
 
-    private float[] smoothDamp(float current, float target, float currentVelocity,
-                                float smoothTime, float maxSpeed, float deltaTime) {
-        smoothTime = Math.max(0.0001f, smoothTime);
-        float num = 2.0f / smoothTime;
-        float num2 = num * deltaTime;
-        float num3 = 1.0f / (1.0f + num2 + 0.48f * num2 * num2 + 0.235f * num2 * num2 * num2);
-        float num4 = current - target;
-        float num5 = target;
-        float num6 = maxSpeed * smoothTime;
-        num4 = Mth.clamp(num4, -num6, num6);
-        float target2 = current - num4;
-        float num7 = (currentVelocity + num * num4) * deltaTime;
-        currentVelocity = (currentVelocity - num * num7) * num3;
-        float num8 = target2 + (num4 + num7) * num3;
-        if (num5 - current > 0.0f == num8 > num5) {
-            num8 = num5;
-            currentVelocity = (num8 - num5) / deltaTime;
-        }
-        return new float[]{num8, currentVelocity};
+        return new float[]{yaw, pitch};
     }
 }

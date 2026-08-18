@@ -246,14 +246,15 @@ public class CategoryPanel {
 
         if (!collapsed) {
             int headerH = getHeaderHeight();
-            float visibleBottom = lastScreenH - 4f;
-            // The panel owns every click inside its visible band (header + body
-            // up to the bottom of the screen). A click that misses all buttons
-            // is still consumed here so it can never fall through to a panel
-            // underneath — that was what caused "can't toggle the module" when
-            // another window overlapped the button.
-            boolean insideBody = mouseX >= x && mouseX <= x + width
-                    && mouseY >= y + headerH && mouseY <= visibleBottom;
+            int contentH = getTotalContentHeight();
+            float visibleContentH = Math.max(0f, lastScreenH - y - headerH - 4f);
+            float panelH = headerH + Math.min(contentH, visibleContentH);
+            float visibleBottom = y + panelH;
+
+            // Clicks outside this panel's horizontal or vertical bounds are not consumed
+            if (mouseX < x || mouseX > x + width || mouseY < y + headerH || mouseY > visibleBottom) {
+                return false;
+            }
 
             int currentY = y + headerH + scrollOffset;
             int btnCount = buttons.size();
@@ -268,9 +269,7 @@ public class CategoryPanel {
                 }
                 currentY += buttonH;
             }
-            if (insideBody) {
-                return true;
-            }
+            return true;
         }
         return false;
     }
@@ -309,9 +308,12 @@ public class CategoryPanel {
     }
 
     public boolean mouseScrolled(int mouseX, int mouseY, double scrollAmount, double speedMultiplier) {
-        if (mouseX >= x && mouseX <= x + width && mouseY >= y) {
-            int headerH = getHeaderHeight();
-            int contentH = getTotalContentHeight();
+        int headerH = getHeaderHeight();
+        int contentH = getTotalContentHeight();
+        float visibleContentH = collapsed ? 0f : Math.max(0f, lastScreenH - y - headerH - 4f);
+        float panelH = headerH + Math.min(contentH, visibleContentH);
+
+        if (mouseX >= x && mouseX <= x + width && mouseY >= y && mouseY <= y + panelH) {
             int maxScroll = Math.max(0, contentH - 200);
 
             scrollOffset += (int) (scrollAmount * 15 * speedMultiplier);

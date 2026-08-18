@@ -2,6 +2,7 @@ package kat.respect.b2.module.modules.combat;
 
 import kat.respect.b2.event.EventHandler;
 import kat.respect.b2.event.events.MotionEvent;
+import kat.respect.b2.event.events.Render3DEvent;
 import kat.respect.b2.mixin.IMinecraftAccessor;
 import kat.respect.b2.module.Category;
 import kat.respect.b2.module.Module;
@@ -11,6 +12,7 @@ import kat.respect.b2.module.setting.KeySetting;
 import kat.respect.b2.module.setting.NumberSetting;
 import kat.respect.b2.util.PacketUtils;
 import kat.respect.b2.util.RotationHandler;
+import kat.respect.b2.util.SmoothRotation;
 import kat.respect.b2.util.TrajectoryLaunchUtils;
 import net.minecraft.core.Direction;
 import net.minecraft.util.Mth;
@@ -57,6 +59,7 @@ public final class AutoCart extends Module {
     private BlockHitResult landingHit;
     private boolean triggerKeyWasDown = false;
     private boolean charging = false;
+    private final SmoothRotation smoothRotation = new SmoothRotation();
 
     public AutoCart() {
         super("AutoCart", "Cart pvp: flame bow weak shot, predicts the arrow landing, places rail + TNT minecart there to explode", Category.COMBAT);
@@ -101,6 +104,14 @@ public final class AutoCart extends Module {
         tickSequence();
     }
 
+    /** Frame-driven camera aim: advances the smooth rotation once per rendered frame. */
+    @EventHandler
+    public void onRender3D(Render3DEvent event) {
+        if (mc.player == null || step != Step.AIM || aimMode.getValue() != AimMode.CAMERA) return;
+        smoothRotation.update();
+        smoothRotation.apply();
+    }
+
     private boolean shouldTrigger() {
         switch (trigger.getValue()) {
             case HOLD_KEY -> {
@@ -140,23 +151,36 @@ public final class AutoCart extends Module {
                     return;
                 }
                 Vec3 aimPoint = computeAimPoint(target);
-                float[] rots = rotationsTo(aimPoint);
-                float currentYaw = mc.player.getYRot();
-                float currentPitch = mc.player.getXRot();
+                if (aimMode.getValue() == AimMode.CAMERA) {
+                    // Frame-driven camera aim: the Render3DEvent handler advances
+                    // the rotation each frame; here we just feed it the target.
+                    smoothRotation
+                            .setSpeed(rotationSpeed.getValue().floatValue())
+                            .setTolerance(1.0f)
+                            .setTarget(aimPoint);
+                    if (smoothRotation.isDone()) {
+                        startCharge();
+                        return;
+                    }
+                } else {
+                    float[] rots = rotationsTo(aimPoint);
+                    float currentYaw = mc.player.getYRot();
+                    float currentPitch = mc.player.getXRot();
 
-                if (Math.abs(Mth.wrapDegrees(rots[0] - currentYaw)) < 1.0f
-                        && Math.abs(rots[1] - currentPitch) < 1.0f) {
-                    startCharge();
-                    return;
+                    if (Math.abs(Mth.wrapDegrees(rots[0] - currentYaw)) < 1.0f
+                            && Math.abs(rots[1] - currentPitch) < 1.0f) {
+                        startCharge();
+                        return;
+                    }
+
+                    float maxStep = Math.max(1.0f, rotationSpeed.getValue().floatValue() / 20.0f);
+                    float nextYaw = currentYaw + Mth.clamp(Mth.wrapDegrees(rots[0] - currentYaw), -maxStep, maxStep);
+                    float nextPitch = Mth.clamp(currentPitch + Mth.clamp(rots[1] - currentPitch, -maxStep, maxStep), -90f, 90f);
+                    mc.player.setYRot(nextYaw);
+                    mc.player.yRotO = nextYaw;
+                    mc.player.setXRot(nextPitch);
+                    mc.player.xRotO = nextPitch;
                 }
-
-                float maxStep = Math.max(1.0f, rotationSpeed.getValue().floatValue() / 20.0f);
-                float nextYaw = currentYaw + Mth.clamp(Mth.wrapDegrees(rots[0] - currentYaw), -maxStep, maxStep);
-                float nextPitch = Mth.clamp(currentPitch + Mth.clamp(rots[1] - currentPitch, -maxStep, maxStep), -90f, 90f);
-                mc.player.setYRot(nextYaw);
-                mc.player.yRotO = nextYaw;
-                mc.player.setXRot(nextPitch);
-                mc.player.xRotO = nextPitch;
             }
             case CHARGE -> {
                 stepCounter++;
@@ -383,5 +407,6 @@ public final class AutoCart extends Module {
         originalSlot = -1;
         landingHit = null;
         charging = false;
+        smoothRotation.reset();
     }
 }

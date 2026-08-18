@@ -38,6 +38,8 @@ public class AutoMace extends Module {
 
     private final EnumSetting<Mode> mode = new EnumSetting<>("Mode", "Targeting mode", Mode.SILENT);
     private final NumberSetting range = new NumberSetting("Range", "Targeting range", 5.0, 1.0, 10.0, 0.1);
+    private final NumberSetting fov = new NumberSetting("FOV", "Targeting field of view limit in degrees (360 = off)", 360.0, 5.0, 360.0, 5.0);
+    private final BooleanSetting sameTarget = new BooleanSetting("Same Target", "Slam the shared target locked by other combat modules", false);
     private final EnumSetting<AimMode> aimMode = new EnumSetting<>("Aim Mode", "Rotation mode", AimMode.NORMAL);
     private final EnumSetting<TargetPointMode> targetPointMode = new EnumSetting<>("Aim Point", "Hitbox target point", TargetPointMode.NEAREST_VECTOR);
     private final NumberSetting aimSpeed = new NumberSetting("Aim Speed", "Rotations interpolation speed", 1.0, 0.1, 20.0, 0.1);
@@ -145,7 +147,7 @@ public class AutoMace extends Module {
         rocketPathfind.setVisibility(() -> autoRocket.getValue());
         rocketRecover.setVisibility(() -> autoRocket.getValue());
 
-        addSettings(mode, range, aimMode, targetPointMode, aimSpeed, checkFalling, minFallDistance, densityThreshold, autoRocket, rocketLoop, rocketTargetRange, rocketAttackRange, rocketSnapFov, rocketHeightAboveTarget, rocketFireworkDelay, rocketDropDelay, rocketAttackDelay, rocketReequipDelay, rocketGlideDelay, rocketAimOffset, rocketJuice, rocketPathfind, rocketRecover, shieldMode, fastStunSlam, stunSlamDelay, directPackets, reactionDelay, drainClicks, targetPlayers, targetMobs, autoSwitch, stayOnMace, swapBackOnHit, retrySlam, retryDelay);
+        addSettings(mode, range, fov, sameTarget, aimMode, targetPointMode, aimSpeed, checkFalling, minFallDistance, densityThreshold, autoRocket, rocketLoop, rocketTargetRange, rocketAttackRange, rocketSnapFov, rocketHeightAboveTarget, rocketFireworkDelay, rocketDropDelay, rocketAttackDelay, rocketReequipDelay, rocketGlideDelay, rocketAimOffset, rocketJuice, rocketPathfind, rocketRecover, shieldMode, fastStunSlam, stunSlamDelay, directPackets, reactionDelay, drainClicks, targetPlayers, targetMobs, autoSwitch, stayOnMace, swapBackOnHit, retrySlam, retryDelay);
     }
 
     @Override
@@ -634,6 +636,14 @@ public class AutoMace extends Module {
     }
 
     private Entity findOptimalTarget() {
+        if (sameTarget.getValue()) {
+            Entity synced = kat.respect.b2.util.TargetSync.get();
+            if (isValidTarget(synced)) {
+                kat.respect.b2.util.TargetSync.set(synced);
+                return synced;
+            }
+        }
+
         double maxRange = range.getValue();
         double bestDistSq = maxRange * maxRange;
         Entity best = null;
@@ -642,9 +652,18 @@ public class AutoMace extends Module {
             if (!isValidTarget(entity)) continue;
             double distSq = mc.player.distanceToSqr(entity);
             if (distSq < bestDistSq && mc.player.hasLineOfSight(entity)) {
+                if (fov.getValue() < 360.0) {
+                    float[] rot = calculateAdvancedRotations(mc.player, entity);
+                    float yawDiff = Math.abs(RotationHandler.getAngleDifference(rot[0], mc.player.getYRot()));
+                    float pitchDiff = Math.abs(rot[1] - mc.player.getXRot());
+                    if (Math.hypot(yawDiff, pitchDiff) > fov.getValue() / 2.0) continue;
+                }
                 bestDistSq = distSq;
                 best = entity;
             }
+        }
+        if (best != null) {
+            kat.respect.b2.util.TargetSync.set(best);
         }
         return best;
     }

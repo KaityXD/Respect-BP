@@ -472,11 +472,17 @@ public class ConfigPanel {
 
         if (collapsed && !embedded) return false;
 
-        // Rows/buttons below the render clip are invisible — never let them
-        // eat a click. Embedded is clipped by the host; standalone is clipped
-        // at the bottom of the screen.
-        float bottom = embedded ? y + embeddedVisibleH : lastScreenH - 4f;
+        int headerH = embedded ? 0 : getHeaderHeight();
+        int contentH = getTotalContentHeight();
+        float visibleContentH = embedded ? embeddedVisibleH : Math.max(0f, lastScreenH - y - headerH - 4f);
+        float panelH = headerH + Math.min(contentH, visibleContentH);
+        float bottom = y + panelH;
         float top = contentTop();
+
+        // Clicks outside this panel's horizontal or vertical bounds are not consumed
+        if (mouseX < x || mouseX > x + width || mouseY < top || mouseY > bottom) {
+            return false;
+        }
 
         float ry = newRowY();
         if (btn == 0) {
@@ -514,11 +520,8 @@ public class ConfigPanel {
             }
         }
 
-        // The config window owns every click inside its visible body (header +
-        // rows up to the bottom of the screen). Clicks that miss a row are still
-        // consumed here so they can never fall through to a category panel and
-        // toggle a module hidden behind this window.
-        if (!embedded && mouseY >= y + getHeaderHeight() && mouseY <= bottom
+        // The config window owns every click inside its visible body
+        if (!embedded && mouseY >= top && mouseY <= bottom
                 && mouseX >= x && mouseX <= x + width) {
             return true;
         }
@@ -539,8 +542,12 @@ public class ConfigPanel {
     }
 
     public boolean mouseScrolled(int mouseX, int mouseY, double scrollAmount, double speedMultiplier) {
-        if (mouseX >= x && mouseX <= x + width && mouseY >= y) {
-            int contentH = getTotalContentHeight();
+        int headerH = embedded ? 0 : getHeaderHeight();
+        int contentH = getTotalContentHeight();
+        float visibleContentH = embedded ? embeddedVisibleH : Math.max(0f, lastScreenH - y - headerH - 4f);
+        float panelH = headerH + Math.min(contentH, visibleContentH);
+
+        if (mouseX >= x && mouseX <= x + width && mouseY >= y && mouseY <= y + panelH) {
             int maxScroll = Math.max(0, contentH - (embedded ? embeddedVisibleH : 200));
 
             scrollOffset += (int) (scrollAmount * 15 * speedMultiplier);

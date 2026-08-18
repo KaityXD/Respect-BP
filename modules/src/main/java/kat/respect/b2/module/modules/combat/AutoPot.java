@@ -1,6 +1,7 @@
 package kat.respect.b2.module.modules.combat;
 
 import kat.respect.b2.event.EventHandler;
+import kat.respect.b2.event.events.Render3DEvent;
 import kat.respect.b2.event.events.TickEvent;
 import kat.respect.b2.module.Category;
 import kat.respect.b2.module.Module;
@@ -11,6 +12,7 @@ import kat.respect.b2.module.setting.RangeSetting;
 import kat.respect.b2.util.InventoryUtil;
 import kat.respect.b2.util.PacketUtils;
 import kat.respect.b2.util.RotationHandler;
+import kat.respect.b2.util.SmoothRotation;
 import kat.respect.b2.util.TimerUtil;
 import net.minecraft.core.Holder;
 import net.minecraft.world.InteractionHand;
@@ -41,6 +43,7 @@ public final class AutoPot extends Module {
     private int prevSlot = -1;
     private float sampledThrowDelay = -1f;
     private int potsRemaining = -1;
+    private final SmoothRotation smoothRotation = new SmoothRotation();
 
     public AutoPot() {
         super("AutoPot", "Intelligent potion usage: heals with instant health splashes and auto-buffs speed/strength", Category.COMBAT);
@@ -62,6 +65,7 @@ public final class AutoPot extends Module {
         potsRemaining = -1;
         throwTimer.reset();
         swapBackTimer.reset();
+        smoothRotation.reset();
     }
 
     @EventHandler
@@ -213,12 +217,20 @@ public final class AutoPot extends Module {
         if (aimMode.getValue() == AimMode.SILENT) {
             RotationHandler.setSilent(mc.player.getYRot(), targetPitch, 450.0F, RotationHandler.PRIORITY_HIGHEST);
         } else {
-            float step = Math.max(1.0f, rotationSpeed.getValue().floatValue() / 20.0f);
-            float current = mc.player.getXRot();
-            mc.player.setXRot(current < targetPitch
-                    ? Math.min(targetPitch, current + step)
-                    : Math.max(targetPitch, current - step));
+            smoothRotation
+                    .setSpeed(rotationSpeed.getValue().floatValue())
+                    .setTolerance(0.5f)
+                    .setTargetAngles(mc.player.getYRot(), targetPitch);
         }
+    }
+
+    /** Frame-driven camera aim: eases the real view down to the throw pitch per frame. */
+    @EventHandler
+    public void onRender3D(Render3DEvent event) {
+        if (mc.player == null || aimMode.getValue() != AimMode.CAMERA || !throwPot.getValue()) return;
+        if (!hasAnyHealthPotion() || !isLowHealth()) return;
+        smoothRotation.update();
+        smoothRotation.apply();
     }
 
     private boolean hasInstantHealthPotionInOffhand() {

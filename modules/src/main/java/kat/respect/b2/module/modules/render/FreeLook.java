@@ -191,6 +191,7 @@ public class FreeLook extends Module implements kat.respect.b2.bridge.FreeLookBr
      * Lets other modules (e.g. Actual aim assist) pull the freelook camera while it is active,
      * so the aim rotates the player cam instead of fighting a detached body.
      */
+    @Override
     public void steerCamera(float yaw, float pitch) {
         if (!freeLooking || returning) return;
         cameraYaw = yaw;

@@ -24,6 +24,7 @@ public class MaceSwap extends Module {
     private final BooleanSetting requireSword = new BooleanSetting("Require Sword/Axe", true);
     private final NumberSetting restoreDelay = new NumberSetting("Restore Delay", 0.0, 10.0, 0.0, 1.0);
     private final BooleanSetting prioritizeShield = new BooleanSetting("Prioritize Shield Disable", true);
+    private final BooleanSetting breachOnGround = new BooleanSetting("Breach on Ground", "Prefer Breach mace when on ground; skip the swap entirely if no Breach mace is in the hotbar", false);
     private final NumberSetting densityThreshold = new NumberSetting("Density Threshold", 0.0, 10.0, 1.5, 0.1);
     private final BooleanSetting stunSlam = new BooleanSetting("Stun Slam", "Axe shield-break (ShieldStun's logic) then a mace slam", false);
     private final RangeSetting stunSlamDelay = new RangeSetting("Stun Slam Delay", 1.0, 10.0, 2.0, 2.0, 1.0);
@@ -42,7 +43,7 @@ public class MaceSwap extends Module {
     public MaceSwap() {
         super("MaceSwap", "Swaps to Mace or Axe when attacking to apply Breach/Density or disable shields", Category.COMBAT);
         stunSlamDelay.setVisibility(() -> stunSlam.getValue());
-        addSettings(requireSword, restoreDelay, prioritizeShield, densityThreshold, stunSlam, stunSlamDelay);
+        addSettings(requireSword, restoreDelay, prioritizeShield, breachOnGround, densityThreshold, stunSlam, stunSlamDelay);
     }
 
     @Override
@@ -102,9 +103,15 @@ public class MaceSwap extends Module {
 
         if (targetSlot == -1) {
             boolean useDensity = mc.player.fallDistance >= densityThreshold.getValue();
-            int primarySlot = useDensity ? findEnchantedMaceSlot("density") : findEnchantedMaceSlot("breach");
-            int secondarySlot = useDensity ? findEnchantedMaceSlot("breach") : findEnchantedMaceSlot("density");
-            targetSlot = primarySlot != -1 ? primarySlot : (secondarySlot != -1 ? secondarySlot : findMaceSlot());
+            if (!useDensity && breachOnGround.getValue()) {
+                // Ground hit: only Breach counts. If there's no Breach mace in the
+                // hotbar, skip the swap entirely and let the vanilla attack through.
+                targetSlot = findEnchantedMaceSlot("breach");
+            } else {
+                int primarySlot = useDensity ? findEnchantedMaceSlot("density") : findEnchantedMaceSlot("breach");
+                int secondarySlot = useDensity ? findEnchantedMaceSlot("breach") : findEnchantedMaceSlot("density");
+                targetSlot = primarySlot != -1 ? primarySlot : (secondarySlot != -1 ? secondarySlot : findMaceSlot());
+            }
         }
 
         int currentSlot = PacketUtils.getSelectedSlot();

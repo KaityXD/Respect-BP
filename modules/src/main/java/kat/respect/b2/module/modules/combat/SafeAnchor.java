@@ -10,7 +10,6 @@ import kat.respect.b2.module.setting.EnumSetting;
 import kat.respect.b2.module.setting.KeySetting;
 import kat.respect.b2.module.setting.NumberSetting;
 import kat.respect.b2.util.AdaptiveRotationEngine;
-import kat.respect.b2.util.AnchorAimSearch;
 import kat.respect.b2.util.PacketUtils;
 import kat.respect.b2.util.RotationHandler;
 import net.minecraft.core.BlockPos;
@@ -40,7 +39,6 @@ public class SafeAnchor extends Module {
     private final KeySetting triggerKey = new KeySetting("Trigger Key", "Keybind that activates safe anchor macro", GLFW.GLFW_KEY_G);
     private final EnumSetting<Mode> mode = new EnumSetting<>("Mode", "Rotation targeting mode", Mode.SILENT);
     private final BooleanSetting blatant = new BooleanSetting("Blatant", "Execute everything in 1 tick (SILENT mode only)", false);
-    private final BooleanSetting fastMode = new BooleanSetting("Fast Mode", "Switch slot and act in the same tick for faster spam", true);
     private final NumberSetting switchDelay = new NumberSetting("Switch Delay", "Ticks delay between sequence steps (Non-blatant)", 2.0, 0.0, 20.0, 1.0);
     private final NumberSetting totemSlot = new NumberSetting("Totem Slot", "Hotbar slot for totem/holding item", 9.0, 1.0, 9.0, 1.0);
     private final NumberSetting range = new NumberSetting("Range", "Targeting range in blocks", 4.5, 3.0, 6.0, 0.1);
@@ -56,8 +54,6 @@ public class SafeAnchor extends Module {
     private int delayCounter = 0;
     private int finishCooldown = 0;
     private boolean isActive = false;
-    private boolean triggerWasDown = false;
-    private int placeConfirmCounter = 0;
 
     // --- Ported from Kat's client: AdaptiveRotationEngine ---
     private final AdaptiveRotationEngine rotationEngine = new AdaptiveRotationEngine();
@@ -73,7 +69,7 @@ public class SafeAnchor extends Module {
         super("SafeAnchor", "GrimAC-bypassing safe anchor macro with Vape-ported rotation engine", Category.COMBAT);
         blatant.setVisibility(() -> mode.getValue() == Mode.SILENT);
         rotationSpeed.setVisibility(() -> mode.getValue() == Mode.CAMERA);
-        addSettings(triggerKey, mode, blatant, fastMode, switchDelay, totemSlot, range, rotationSpeed, protectSelf, checkLoot);
+        addSettings(triggerKey, mode, blatant, switchDelay, totemSlot, range, rotationSpeed, protectSelf, checkLoot);
     }
 
     @Override
@@ -99,13 +95,12 @@ public class SafeAnchor extends Module {
     public void onRender3D(Render3DEvent event) {
         if (mc.player == null || !this.isActive || mode.getValue() != Mode.CAMERA) return;
 
-        float delta = event.getTickDelta();
-        float yaw = Mth.rotLerp(delta, rotationEngine.getPreviousYaw(), rotationEngine.getCurrentYaw());
-        float pitch = Mth.lerp(delta, rotationEngine.getPreviousPitch(), rotationEngine.getCurrentPitch());
-        mc.player.setYRot(yaw);
-        mc.player.yRotO = yaw;
-        mc.player.setXRot(pitch);
-        mc.player.xRotO = pitch;
+        // In CAMERA mode, the engine updates on the motion-tick path
+        // and we apply its current position directly to the player.
+        mc.player.setYRot(rotationEngine.getCurrentYaw());
+        mc.player.yRotO = rotationEngine.getPreviousYaw();
+        mc.player.setXRot(rotationEngine.getCurrentPitch());
+        mc.player.xRotO = rotationEngine.getPreviousPitch();
     }
 
     // ===================================================================
@@ -122,15 +117,13 @@ public class SafeAnchor extends Module {
             return;
         }
 
-        // --- Trigger activation (edge-triggered: one press = one macro run) ---
-        boolean triggerDown = triggerKey.isPressed();
-        if (!isActive && triggerDown && !triggerWasDown) {
+        // --- Trigger activation ---
+        if (!isActive && triggerKey.isPressed()) {
             isActive = true;
             currentStep = Step.FIND_TARGET;
             delayCounter = 0;
             rotationEngine.reset();
         }
-        triggerWasDown = triggerDown;
 
         if (!isActive) return;
 
@@ -146,10 +139,10 @@ public class SafeAnchor extends Module {
         updateAimTarget();
 
         // SILENT: 60 iterations ensures instant 1-tick convergence
-        // CAMERA: realistic mouse delta stepping for natural, buttery-smooth aim
+        // CAMERA: scale iterations dynamically with rotationSpeed setting for fast, smooth aim
         int iterations = (mode.getValue() == Mode.SILENT)
                 ? 60
-                : Math.max(1, Math.min(8, Math.round(rotationSpeed.getValue().floatValue() / 45.0f)));
+                : Math.max(10, Math.round(rotationSpeed.getValue().floatValue() * 6.0f));
         rotationEngine.update(iterations);
 
         // --- 3. Apply: push engine's current rotation to the player/server ---
@@ -157,12 +150,11 @@ public class SafeAnchor extends Module {
 
         // --- Step execution ---
         boolean isBlatant = blatant.getValue() && mode.getValue() == Mode.SILENT;
-        boolean isFast = fastMode.getValue() || isBlatant;
-        int maxStepsPerTick = isFast ? 10 : 1;
+        int maxStepsPerTick = isBlatant ? 10 : 1;
         int stepsExecuted = 0;
 
         while (isActive && stepsExecuted < maxStepsPerTick) {
-            int requiredDelay = isFast ? 0 : switchDelay.getValue().intValue();
+            int requiredDelay = isBlatant ? 0 : switchDelay.getValue().intValue();
             if (delayCounter < requiredDelay) {
                 delayCounter++;
                 break;
@@ -224,13 +216,8 @@ public class SafeAnchor extends Module {
             }
             case CHARGE_ANCHOR, SWAP_TOTEM, EXPLODE -> {
                 if (targetAnchorPos != null) {
-                    Vec3 clear = AnchorAimSearch.findClearAimPoint(targetAnchorPos, 0.0f);
-                    if (clear != null) {
-                        aimTarget = clear;
-                    } else {
-                        BlockHitResult bestHit = getBestBlockHitResult(targetAnchorPos);
-                        if (bestHit != null) aimTarget = bestHit.getLocation();
-                    }
+                    BlockHitResult bestHit = getBestBlockHitResult(targetAnchorPos);
+                    if (bestHit != null) aimTarget = bestHit.getLocation();
                 }
             }
             case PLACE_SHIELD -> {
@@ -239,8 +226,8 @@ public class SafeAnchor extends Module {
                     BlockHitResult hit = findPlacementSide(protectionBlockPos);
                     if (hit != null) aimTarget = hit.getLocation();
                 } else if (targetAnchorPos != null) {
-                    Vec3 clear = AnchorAimSearch.findClearAimPoint(targetAnchorPos, 0.0f);
-                    aimTarget = clear != null ? clear : Vec3.atCenterOf(targetAnchorPos);
+                    BlockHitResult bestHit = getBestBlockHitResult(targetAnchorPos);
+                    if (bestHit != null) aimTarget = bestHit.getLocation();
                 }
             }
             default -> {}
@@ -270,10 +257,10 @@ public class SafeAnchor extends Module {
                     .setAccelerationMode(AdaptiveRotationEngine.AccelerationMode.CUBIC)
                     .setJitterEnabled(false);  // no jitter in silent
         } else {
-            float engineSpeed = Mth.clamp((float) (rotationSpeed.getValue() / 180.0 * 2.2), 0.3f, 4.0f);
+            float engineSpeed = Mth.clamp((float) (rotationSpeed.getValue() / 36.0 * 9.5), 0.1f, 9.5f);
             rotationEngine
                     .setSpeed(engineSpeed)
-                    .setTolerance(1.5f)
+                    .setTolerance(1.0f)
                     .setClampStepToRemaining(true)
                     .setScaleAxesProportionally(true)
                     .setAccelerationMode(AdaptiveRotationEngine.AccelerationMode.CUBIC)
@@ -395,15 +382,6 @@ public class SafeAnchor extends Module {
             return;
         }
 
-        // Wait for the server to confirm the anchor before charging unless in fastMode.
-        if (!fastMode.getValue() && !mc.level.getBlockState(targetAnchorPos).is(Blocks.RESPAWN_ANCHOR)) {
-            if (++placeConfirmCounter > 20) {
-                fullReset();
-            }
-            return;
-        }
-        placeConfirmCounter = 0;
-
         if (!hasItem(Items.GLOWSTONE)) { fullReset(); return; }
 
         BlockHitResult hit = getBestBlockHitResult(targetAnchorPos);
@@ -492,7 +470,7 @@ public class SafeAnchor extends Module {
             if (mainHand.is(Items.GLOWSTONE) || mainHand.is(Items.RESPAWN_ANCHOR)) {
                 int safeSlot = findSafeSlotForExplode();
                 PacketUtils.setSelectedSlot(safeSlot);
-                if (!fastMode.getValue()) return;
+                return;
             }
         }
 
@@ -508,7 +486,11 @@ public class SafeAnchor extends Module {
 
         performBlockInteraction(hit, net.minecraft.world.InteractionHand.MAIN_HAND);
 
-        finishCooldown = fastMode.getValue() ? 0 : switchDelay.getValue().intValue() + 2;
+        if (mc.level != null) {
+            mc.level.setBlock(targetAnchorPos, mc.level.getFluidState(targetAnchorPos).createLegacyBlock(), 0);
+        }
+
+        finishCooldown = switchDelay.getValue().intValue() + 2;
         advanceTo(Step.DONE);
     }
 
@@ -526,7 +508,6 @@ public class SafeAnchor extends Module {
     private void advanceTo(Step next) {
         currentStep = next;
         delayCounter = 0;
-        placeConfirmCounter = 0;
     }
 
     private void fullReset() {
@@ -535,7 +516,6 @@ public class SafeAnchor extends Module {
         delayCounter = 0;
         targetAnchorPos = null;
         protectionBlockPos = null;
-        placeConfirmCounter = 0;
         rotationEngine.reset();
         RotationHandler.clearSilent();
     }
@@ -583,19 +563,7 @@ public class SafeAnchor extends Module {
         Vec3 eyePos = mc.player.getEyePosition();
         Vec3 blockCenter = Vec3.atCenterOf(pos);
 
-        // 1. Try AnchorAimSearch for clear unoccluded raycast
-        Vec3 clearPoint = AnchorAimSearch.findClearAimPoint(pos, 0.0f);
-        if (clearPoint != null) {
-            Vec3 dir = clearPoint.subtract(eyePos);
-            Vec3 end = eyePos.add(dir.normalize().scale(range.getValue()));
-            BlockHitResult clearClip = mc.level.clip(new ClipContext(
-                    eyePos, end, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, mc.player));
-            if (clearClip != null && clearClip.getType() == HitResult.Type.BLOCK && clearClip.getBlockPos().equals(pos)) {
-                return clearClip;
-            }
-        }
-
-        // 2. Try direct raycast from eye to block center
+        // 1. Try direct raycast from eye to block center
         BlockHitResult centerClip = mc.level.clip(new ClipContext(
                 eyePos, blockCenter, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, mc.player));
 
@@ -605,7 +573,7 @@ public class SafeAnchor extends Module {
             if (eyePos.subtract(centerClip.getLocation()).dot(normal) > 0) return centerClip;
         }
 
-        // 3. Try all front-facing face centers
+        // 2. Try all front-facing face centers
         double bestDist = Double.MAX_VALUE;
         BlockHitResult bestClip = null;
 
@@ -625,7 +593,7 @@ public class SafeAnchor extends Module {
 
         if (bestClip != null) return bestClip;
 
-        // 4. Fallback to best front-facing face
+        // 3. Fallback to best front-facing face
         Direction bestSide = null;
         double minCenterDist = Double.MAX_VALUE;
 
