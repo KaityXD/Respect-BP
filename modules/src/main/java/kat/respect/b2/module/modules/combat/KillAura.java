@@ -183,19 +183,15 @@ public class KillAura extends Module {
                     double dist = player.distanceTo(currentTarget);
                     double bbWidthHalf = (bb.maxX - bb.minX) / 2.0;
                     double bbHeightHalf = (bb.maxY - bb.minY) / 2.0;
-                    float yawCone = (float) Math.toDegrees(Math.atan2(bbWidthHalf, Math.max(dist, 0.1))) + 6f;
-                    float pitchCone = (float) Math.toDegrees(Math.atan2(bbHeightHalf, Math.max(dist, 0.1))) + 6f;
-
-                    boolean aimed = (yawDeviation <= yawCone && pitchDeviation <= pitchCone) || silentSpeed >= 9.9f;
+                    boolean aimed = (yawDeviation <= 45.0f && pitchDeviation <= 45.0f) || silentSpeed >= 9.9f;
                     if (aimed) {
                         if (autoBlockMode.getValue() == AutoBlockMode.HYPIXEL_NCP || autoBlockMode.getValue() == AutoBlockMode.VANILLA) {
                             stopBlock(player);
                         }
 
                         boolean wasSprinting = player.isSprinting();
-                        mc.crosshairPickEntity = currentTarget;
-                        mc.hitResult = new net.minecraft.world.phys.EntityHitResult(currentTarget);
-                        ((kat.respect.b2.mixin.IMinecraftAccessor) mc).invokeStartAttack();
+                        mc.gameMode.attack(player, currentTarget);
+                        player.swing(InteractionHand.MAIN_HAND);
                         if (keepSprint.getValue() && wasSprinting) {
                             player.setSprinting(true);
                         }

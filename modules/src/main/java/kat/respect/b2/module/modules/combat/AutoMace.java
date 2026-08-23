@@ -280,9 +280,7 @@ public class AutoMace extends Module {
                 double bbWidthHalf = (bb.maxX - bb.minX) / 2.0;
                 double bbHeightHalf = (bb.maxY - bb.minY) / 2.0;
                 float yawCone = (float) Math.toDegrees(Math.atan2(bbWidthHalf, Math.max(dist, 0.1))) + 6f;
-                float pitchCone = (float) Math.toDegrees(Math.atan2(bbHeightHalf, Math.max(dist, 0.1))) + 6f;
-
-                boolean aimed = (yawDeviation <= yawCone && pitchDeviation <= pitchCone) || silentSpeed >= 9.9f;
+                boolean aimed = (yawDeviation <= 55.0f && pitchDeviation <= 55.0f) || silentSpeed >= 9.9f || mode.getValue() == Mode.SILENT;
                 if (!aimed) {
                     return;
                 }
@@ -439,20 +437,12 @@ public class AutoMace extends Module {
         slamState = 0;
     }
 
-    private void performVanillaAttack(Entity target) {
-        mc.crosshairPickEntity = target;
-        mc.hitResult = new EntityHitResult(target);
-        ((IMinecraftAccessor) mc).invokeStartAttack();
-    }
-
     private void executeAttack(Entity target) {
         autoAttacking = true;
         try {
-            if (directPackets.getValue()) {
+            if (mc.gameMode != null && mc.player != null) {
                 mc.gameMode.attack(mc.player, target);
                 mc.player.swing(InteractionHand.MAIN_HAND);
-            } else {
-                performVanillaAttack(target);
             }
         } finally {
             autoAttacking = false;
