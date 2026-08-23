@@ -23,21 +23,17 @@ public class NanoVGService {
     private static ByteBuffer fontBuffer;
 
     public static boolean isAvailable() {
-        if (!attemptedInit) {
-            get();
-        }
-        return available && vg != -1L;
+        if (vg != -1L) return true;
+        return get() != -1L;
     }
 
     public static long get() {
-        if (attemptedInit) {
+        if (vg != -1L) {
             return vg;
         }
-        attemptedInit = true;
 
         if (VulkanUtil.isVulkan()) {
             available = false;
-            vg = -1L;
             return -1L;
         }
 

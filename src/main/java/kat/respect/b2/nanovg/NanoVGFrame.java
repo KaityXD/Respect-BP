@@ -59,6 +59,9 @@ public final class NanoVGFrame {
         boolean blendWas = GL11.glIsEnabled(GL11.GL_BLEND);
         boolean cullWas = GL11.glIsEnabled(GL11.GL_CULL_FACE);
         boolean stencilWas = GL11.glIsEnabled(GL11.GL_STENCIL_TEST);
+        boolean scissorWas = GL11.glIsEnabled(GL11.GL_SCISSOR_TEST);
+        int[] prevScissor = new int[4];
+        GL11.glGetIntegerv(GL11.GL_SCISSOR_BOX, prevScissor);
 
         int[] prevBlendSrcRGB = new int[1], prevBlendDstRGB = new int[1];
         int[] prevBlendSrcAlpha = new int[1], prevBlendDstAlpha = new int[1];
@@ -121,6 +124,12 @@ public final class NanoVGFrame {
         if (blendWas) GL11.glEnable(GL11.GL_BLEND); else GL11.glDisable(GL11.GL_BLEND);
         if (cullWas) GL11.glEnable(GL11.GL_CULL_FACE); else GL11.glDisable(GL11.GL_CULL_FACE);
         if (stencilWas) GL11.glEnable(GL11.GL_STENCIL_TEST); else GL11.glDisable(GL11.GL_STENCIL_TEST);
+        if (scissorWas) {
+            GL11.glEnable(GL11.GL_SCISSOR_TEST);
+            GL11.glScissor(prevScissor[0], prevScissor[1], prevScissor[2], prevScissor[3]);
+        } else {
+            GL11.glDisable(GL11.GL_SCISSOR_TEST);
+        }
 
         return true;
     } catch (Throwable t) {

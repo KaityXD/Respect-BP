@@ -18,7 +18,7 @@ public class Blaze3DRenderer2D implements IRenderer2D {
     private float currentScale = 1.0f;
     private float currentAlpha = 1.0f;
 
-    private final Stack<Vector4i> scissorStack = new Stack<>();
+    private int scissorDepth = 0;
     private final Stack<Integer> saveStack = new Stack<>();
 
     public void setGraphics(GuiGraphicsExtractor graphics) {
@@ -40,28 +40,37 @@ public class Blaze3DRenderer2D implements IRenderer2D {
     public void begin(float screenW, float screenH, float scale, float alpha) {
         this.currentScale = scale;
         this.currentAlpha = alpha;
+        this.scissorDepth = 0;
+        this.saveStack.clear();
+        if (graphics != null) {
+            graphics.pose().pushMatrix();
+            graphics.pose().scale(scale, scale);
+        }
     }
 
     @Override
     public void end() {
-        while (!scissorStack.isEmpty()) {
+        while (scissorDepth > 0) {
             popScissor();
         }
         saveStack.clear();
+        if (graphics != null) {
+            graphics.pose().popMatrix();
+        }
         this.currentScale = 1.0f;
         this.currentAlpha = 1.0f;
     }
 
     @Override
     public void save() {
-        saveStack.push(scissorStack.size());
+        saveStack.push(scissorDepth);
     }
 
     @Override
     public void restore() {
         if (!saveStack.isEmpty()) {
             int targetDepth = saveStack.pop();
-            while (scissorStack.size() > targetDepth) {
+            while (scissorDepth > targetDepth) {
                 popScissor();
             }
         }
@@ -70,34 +79,19 @@ public class Blaze3DRenderer2D implements IRenderer2D {
     @Override
     public void pushScissor(float x, float y, float w, float h) {
         if (graphics == null || w <= 0 || h <= 0) return;
-        int sx = (int) (x * currentScale);
-        int sy = (int) (y * currentScale);
-        int sw = (int) (w * currentScale);
-        int sh = (int) (h * currentScale);
-
-        Vector4i newRect = new Vector4i(sx, sy, sw, sh);
-        if (!scissorStack.isEmpty()) {
-            Vector4i prev = scissorStack.peek();
-            int ix1 = Math.max(prev.x, newRect.x);
-            int iy1 = Math.max(prev.y, newRect.y);
-            int ix2 = Math.min(prev.x + prev.z, newRect.x + newRect.z);
-            int iy2 = Math.min(prev.y + prev.w, newRect.y + newRect.w);
-            newRect = new Vector4i(ix1, iy1, Math.max(0, ix2 - ix1), Math.max(0, iy2 - iy1));
-        }
-        scissorStack.push(newRect);
-        graphics.enableScissor(newRect.x, newRect.y, newRect.x + newRect.z, newRect.y + newRect.w);
+        int x1 = (int) Math.floor(x);
+        int y1 = (int) Math.floor(y);
+        int x2 = (int) Math.ceil(x + w);
+        int y2 = (int) Math.ceil(y + h);
+        scissorDepth++;
+        graphics.enableScissor(x1, y1, x2, y2);
     }
 
     @Override
     public void popScissor() {
-        if (graphics == null || scissorStack.isEmpty()) return;
-        scissorStack.pop();
-        if (scissorStack.isEmpty()) {
-            graphics.disableScissor();
-        } else {
-            Vector4i prev = scissorStack.peek();
-            graphics.enableScissor(prev.x, prev.y, prev.x + prev.z, prev.y + prev.w);
-        }
+        if (graphics == null || scissorDepth <= 0) return;
+        scissorDepth--;
+        graphics.disableScissor();
     }
 
     @Override
