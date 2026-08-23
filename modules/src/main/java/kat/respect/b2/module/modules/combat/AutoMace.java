@@ -272,8 +272,10 @@ public class AutoMace extends Module {
                 double bbWidthHalf = (bb.maxX - bb.minX) / 2.0;
                 double bbHeightHalf = (bb.maxY - bb.minY) / 2.0;
                 float yawCone = (float) Math.toDegrees(Math.atan2(bbWidthHalf, Math.max(dist, 0.1))) + 3f;
-                boolean aimed = (yawDeviation <= 55.0f && pitchDeviation <= 55.0f) || silentSpeed >= 9.9f || mode.getValue() == Mode.SILENT;
-                if (!aimed) {
+                float pitchCone = (float) Math.toDegrees(Math.atan2(bbHeightHalf, Math.max(dist, 0.1))) + 3f;
+
+                if (yawDeviation > yawCone || pitchDeviation > pitchCone) {
+                    wasTargetingLastFrame = false;
                     return;
                 }
             } else {
@@ -402,22 +404,25 @@ public class AutoMace extends Module {
             return;
         }
 
-        if (fallStartY == -1 || currentY > fallStartY) {
-            fallStartY = currentY;
-        }
-
         if (yVel > 0.05) {
             // Player is ascending (e.g. launched by Wind Burst, Wind Charge, or jump)
+            if (fallStartY == -1 || currentY > fallStartY) {
+                fallStartY = currentY;
+            }
+            // Reset maceHit and slamState so a new mace attack can chain upon falling from the new peak height
             if (maceHit) {
                 maceHit = false;
                 slamState = 0;
                 wasTargetingLastFrame = false;
             }
-        } else if (yVel < -0.05) {
+        } else if (yVel < -0.1) {
             if (!isFalling) {
                 isFalling = true;
+                fallStartY = currentY;
                 maceHit = false;
                 slamState = 0;
+            } else if (fallStartY == -1 || currentY > fallStartY) {
+                fallStartY = currentY;
             }
         }
     }
@@ -429,12 +434,20 @@ public class AutoMace extends Module {
         slamState = 0;
     }
 
+    private void performVanillaAttack(Entity target) {
+        mc.crosshairPickEntity = target;
+        mc.hitResult = new EntityHitResult(target);
+        ((IMinecraftAccessor) mc).invokeStartAttack();
+    }
+
     private void executeAttack(Entity target) {
         autoAttacking = true;
         try {
-            if (mc.gameMode != null && mc.player != null) {
+            if (directPackets.getValue()) {
                 mc.gameMode.attack(mc.player, target);
                 mc.player.swing(InteractionHand.MAIN_HAND);
+            } else {
+                performVanillaAttack(target);
             }
         } finally {
             autoAttacking = false;
