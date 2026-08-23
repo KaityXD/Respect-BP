@@ -4,6 +4,7 @@ import kat.respect.b2.module.Category;
 import kat.respect.b2.bridge.ClickGuiSettings;
 import kat.respect.b2.nanovg.NanoVGFrame;
 import kat.respect.b2.nanovg.NanoVGService;
+import kat.respect.b2.render.Renderer2D;
 import kat.respect.b2.util.VulkanUtil;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -216,55 +217,68 @@ public class ClickGuiScreen extends Screen {
         if (!"None".equalsIgnoreCase(ClickGuiSettings.background.getValue())) {
             RenderUtil.fillRect(graphics, 0, 0, this.width, this.height, 0x66000000);
         }
+
+        if (!isNanoVGActive()) {
+            Renderer2D.setGraphics(graphics);
+            renderGuiInternal(0L, this.width, this.height);
+        }
     }
 
     public void renderNanoVG() {
         NanoVGFrame.render((vg, screenW, screenH) -> {
-            NVGColor col = sharedCol;
-            NVGPaint paint = sharedPaint;
+            renderGuiInternal(vg, screenW, screenH);
+        });
+    }
 
-            float totalScale = getTotalScale();
+    private void renderGuiInternal(long vg, float screenW, float screenH) {
+        NVGColor col = sharedCol;
+        NVGPaint paint = sharedPaint;
 
+        float totalScale = getTotalScale();
+
+        if (vg > 0) {
             NanoVG.nvgSave(vg);
             NanoVG.nvgGlobalAlpha(vg, openProgress);
             NanoVG.nvgScale(vg, totalScale, totalScale);
+        }
 
-            float w = screenW / totalScale;
-            float h = screenH / totalScale;
-            float mX = lastMouseX / totalScale;
-            float mY = lastMouseY / totalScale;
-            lastScaleW = w;
+        float w = screenW / totalScale;
+        float h = screenH / totalScale;
+        float mX = lastMouseX / totalScale;
+        float mY = lastMouseY / totalScale;
+        lastScaleW = w;
 
-            renderBackgroundNvg(vg, col, paint, w, h);
-            renderCornerImages(vg, paint, w, h);
+        renderBackgroundNvg(vg, col, paint, w, h);
+        renderCornerImages(vg, paint, w, h);
 
-            String[] descOut = new String[] { "" };
-            int headerColor = getHeaderColor();
-            int fontColor = getFontColor();
-            int accentColor = getAccentColor();
+        String[] descOut = new String[] { "" };
+        int headerColor = getHeaderColor();
+        int fontColor = getFontColor();
+        int accentColor = getAccentColor();
 
-            renderSearchBar(vg, col, w);
+        renderSearchBar(vg, col, w);
 
-            if (isPanelMode()) {
-                panelMode.renderNanoVG(vg, col, paint, mX, mY, headerColor, fontColor, accentColor, descOut, w, h);
-            } else {
-                int panelCount = panels.size();
-                for (int i = 0; i < panelCount; i++) {
-                    CategoryPanel panel = panels.get(i);
-                    if (!searchQuery.isEmpty() && !panel.hasMatches()) continue;
-                    panel.renderNanoVG(vg, col, paint, mX, mY, headerColor, fontColor, accentColor, descOut, w, h);
-                }
-                if (configPanel != null) {
-                    configPanel.setEmbedded(false, 200);
-                    configPanel.renderNanoVG(vg, col, paint, mX, mY, headerColor, fontColor, accentColor, descOut, w, h);
-                }
+        if (isPanelMode()) {
+            panelMode.renderNanoVG(vg, col, paint, mX, mY, headerColor, fontColor, accentColor, descOut, w, h);
+        } else {
+            int panelCount = panels.size();
+            for (int i = 0; i < panelCount; i++) {
+                CategoryPanel panel = panels.get(i);
+                if (!searchQuery.isEmpty() && !panel.hasMatches()) continue;
+                panel.renderNanoVG(vg, col, paint, mX, mY, headerColor, fontColor, accentColor, descOut, w, h);
             }
-            hoveredDescription = descOut[0];
+            if (configPanel != null) {
+                configPanel.setEmbedded(false, 200);
+                configPanel.renderNanoVG(vg, col, paint, mX, mY, headerColor, fontColor, accentColor, descOut, w, h);
+            }
+        }
+        hoveredDescription = descOut[0];
 
-            renderTooltipNvg(vg, col, paint, mX, mY, headerColor, fontColor, w, h);
+        renderTooltipNvg(vg, col, paint, mX, mY, headerColor, fontColor, w, h);
 
+        if (vg > 0) {
             NanoVG.nvgRestore(vg);
-        });
+        }
     }
 
     private void renderCornerImages(long vg, NVGPaint paint, float w, float h) {

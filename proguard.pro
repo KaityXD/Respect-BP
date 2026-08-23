@@ -46,9 +46,10 @@
 -keep class kat.respect.b2.bridge.** { public protected *; }
 -keep class kat.respect.b2.event.** { public protected *; }
 -keep class kat.respect.b2.friend.** { public protected *; }
--keep class kat.respect.b2.gui.ClickGuiScreen { public protected *; }
--keep class kat.respect.b2.gui.RenderUtil { public protected *; }
+-keep class kat.respect.b2.gui.** { public protected *; }
 -keep class kat.respect.b2.module.** { public protected *; }
+-keep class kat.respect.b2.nanovg.** { public protected *; }
+-keep class kat.respect.b2.render.** { public protected *; }
 -keep class kat.respect.b2.rotation.** { public protected *; }
 -keep class kat.respect.b2.util.** { public protected *; }
 

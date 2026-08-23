@@ -1,13 +1,18 @@
 package kat.respect.b2.gui;
 
 import kat.respect.b2.nanovg.NanoVGService;
+import kat.respect.b2.render.Renderer2D;
 import org.lwjgl.nanovg.NVGColor;
 import org.lwjgl.nanovg.NVGPaint;
 import org.lwjgl.nanovg.NanoVG;
+import org.lwjgl.system.MemoryUtil;
+
+import java.io.InputStream;
+import java.nio.ByteBuffer;
 
 /**
- * NanoVG drawing helpers for the ClickGUI. All coordinates are in GUI-scaled
- * user units; colors are packed ARGB ints (like the vanilla rendering used).
+ * Universal 2D drawing facade for the ClickGUI.
+ * Seamlessly routes drawing calls to NanoVG (OpenGL) or Blaze3D / Vulkan (Minecraft 26.2+ / Mobile).
  */
 public final class NvgUtil {
 
@@ -15,11 +20,14 @@ public final class NvgUtil {
     public static final int ALIGN_CENTER_TOP = NanoVG.NVG_ALIGN_CENTER | NanoVG.NVG_ALIGN_TOP;
     public static final int ALIGN_RIGHT_TOP = NanoVG.NVG_ALIGN_RIGHT | NanoVG.NVG_ALIGN_TOP;
 
+    private static final float[] textBounds = new float[4];
+
     private NvgUtil() {}
 
     // --- Colors --------------------------------------------------------------
 
     public static void setColor(NVGColor c, int argb) {
+        if (c == null) return;
         c.r(((argb >> 16) & 0xFF) / 255f);
         c.g(((argb >> 8) & 0xFF) / 255f);
         c.b((argb & 0xFF) / 255f);
@@ -27,6 +35,7 @@ public final class NvgUtil {
     }
 
     public static void setColor(NVGColor c, int argb, float alphaMul) {
+        if (c == null) return;
         float a = Math.max(0f, Math.min(1f, alphaMul));
         c.r(((argb >> 16) & 0xFF) / 255f * a);
         c.g(((argb >> 8) & 0xFF) / 255f * a);
@@ -35,10 +44,20 @@ public final class NvgUtil {
     }
 
     public static void setColor(NVGColor c, float r, float g, float b, float a) {
+        if (c == null) return;
         c.r(r);
         c.g(g);
         c.b(b);
         c.a(a);
+    }
+
+    public static int toArgb(NVGColor c) {
+        if (c == null) return 0xFFFFFFFF;
+        int a = Math.round(c.a() * 255f) & 0xFF;
+        int r = Math.round(c.r() * 255f) & 0xFF;
+        int g = Math.round(c.g() * 255f) & 0xFF;
+        int b = Math.round(c.b() * 255f) & 0xFF;
+        return (a << 24) | (r << 16) | (g << 8) | b;
     }
 
     public static int withAlpha(int argb, int alpha) {
@@ -69,56 +88,88 @@ public final class NvgUtil {
 
     public static void fillRect(long vg, NVGColor c, float x, float y, float w, float h) {
         if (w <= 0 || h <= 0) return;
-        NanoVG.nvgBeginPath(vg);
-        NanoVG.nvgRect(vg, x, y, w, h);
-        NanoVG.nvgFillColor(vg, c);
-        NanoVG.nvgFill(vg);
+        if (Renderer2D.isNanoVGActive() && vg > 0) {
+            NanoVG.nvgBeginPath(vg);
+            NanoVG.nvgRect(vg, x, y, w, h);
+            NanoVG.nvgFillColor(vg, c);
+            NanoVG.nvgFill(vg);
+        } else {
+            Renderer2D.getBlaze3D().fillRect(x, y, w, h, toArgb(c));
+        }
     }
 
     public static void fillRounded(long vg, NVGColor c, float x, float y, float w, float h, float r) {
         if (w <= 0 || h <= 0) return;
-        NanoVG.nvgBeginPath(vg);
-        NanoVG.nvgRoundedRect(vg, x, y, w, h, r);
-        NanoVG.nvgFillColor(vg, c);
-        NanoVG.nvgFill(vg);
+        if (Renderer2D.isNanoVGActive() && vg > 0) {
+            NanoVG.nvgBeginPath(vg);
+            if (r > 0f) {
+                NanoVG.nvgRoundedRect(vg, x, y, w, h, r);
+            } else {
+                NanoVG.nvgRect(vg, x, y, w, h);
+            }
+            NanoVG.nvgFillColor(vg, c);
+            NanoVG.nvgFill(vg);
+        } else {
+            Renderer2D.getBlaze3D().fillRounded(x, y, w, h, r, toArgb(c));
+        }
     }
 
     public static void strokeRect(long vg, NVGColor c, float x, float y, float w, float h, float lineW) {
         if (w <= 0 || h <= 0) return;
-        NanoVG.nvgBeginPath(vg);
-        NanoVG.nvgRect(vg, x, y, w, h);
-        NanoVG.nvgStrokeColor(vg, c);
-        NanoVG.nvgStrokeWidth(vg, lineW);
-        NanoVG.nvgStroke(vg);
+        if (Renderer2D.isNanoVGActive() && vg > 0) {
+            NanoVG.nvgBeginPath(vg);
+            NanoVG.nvgRect(vg, x, y, w, h);
+            NanoVG.nvgStrokeColor(vg, c);
+            NanoVG.nvgStrokeWidth(vg, lineW);
+            NanoVG.nvgStroke(vg);
+        } else {
+            Renderer2D.getBlaze3D().strokeRect(x, y, w, h, lineW, toArgb(c));
+        }
     }
 
     public static void strokeRounded(long vg, NVGColor c, float x, float y, float w, float h, float r, float lineW) {
         if (w <= 0 || h <= 0) return;
-        NanoVG.nvgBeginPath(vg);
-        NanoVG.nvgRoundedRect(vg, x, y, w, h, r);
-        NanoVG.nvgStrokeColor(vg, c);
-        NanoVG.nvgStrokeWidth(vg, lineW);
-        NanoVG.nvgStroke(vg);
+        if (Renderer2D.isNanoVGActive() && vg > 0) {
+            NanoVG.nvgBeginPath(vg);
+            if (r > 0f) {
+                NanoVG.nvgRoundedRect(vg, x, y, w, h, r);
+            } else {
+                NanoVG.nvgRect(vg, x, y, w, h);
+            }
+            NanoVG.nvgStrokeColor(vg, c);
+            NanoVG.nvgStrokeWidth(vg, lineW);
+            NanoVG.nvgStroke(vg);
+        } else {
+            Renderer2D.getBlaze3D().strokeRounded(x, y, w, h, r, lineW, toArgb(c));
+        }
     }
 
     public static void fillRoundedTop(long vg, NVGColor c, float x, float y, float w, float h, float r) {
         if (w <= 0 || h <= 0) return;
-        NanoVG.nvgBeginPath(vg);
-        if (r > 0f) {
-            NanoVG.nvgRoundedRectVarying(vg, x, y, w, h, r, r, 0f, 0f);
+        if (Renderer2D.isNanoVGActive() && vg > 0) {
+            NanoVG.nvgBeginPath(vg);
+            if (r > 0f) {
+                NanoVG.nvgRoundedRectVarying(vg, x, y, w, h, r, r, 0f, 0f);
+            } else {
+                NanoVG.nvgRect(vg, x, y, w, h);
+            }
+            NanoVG.nvgFillColor(vg, c);
+            NanoVG.nvgFill(vg);
         } else {
-            NanoVG.nvgRect(vg, x, y, w, h);
+            Renderer2D.getBlaze3D().fillRoundedTop(x, y, w, h, r, toArgb(c));
         }
-        NanoVG.nvgFillColor(vg, c);
-        NanoVG.nvgFill(vg);
     }
 
     public static void fillCircle(long vg, NVGColor c, float cx, float cy, float r) {
         if (r <= 0) return;
-        NanoVG.nvgBeginPath(vg);
-        NanoVG.nvgCircle(vg, cx, cy, r);
-        NanoVG.nvgFillColor(vg, c);
-        NanoVG.nvgFill(vg);
+        if (Renderer2D.isNanoVGActive() && vg > 0) {
+            NanoVG.nvgBeginPath(vg);
+            NanoVG.nvgCircle(vg, cx, cy, r);
+            NanoVG.nvgFillColor(vg, c);
+            NanoVG.nvgFill(vg);
+        } else {
+            Renderer2D.getBlaze3D().fillCircle(cx, cy, r, toArgb(c));
+        }
     }
 
     /** Linear blend between two packed ARGB colors (t 0..1). */
@@ -139,87 +190,119 @@ public final class NvgUtil {
 
     public static void fillGradient(long vg, NVGPaint paint, NVGColor c1, NVGColor c2,
                                     float x, float y, float w, float h, float r, boolean vertical) {
-        NanoVG.nvgLinearGradient(vg,
-                vertical ? x : x, vertical ? y : y,
-                vertical ? x : x + w, vertical ? y + h : y,
-                c1, c2, paint);
-        NanoVG.nvgBeginPath(vg);
-        if (r > 0) {
-            NanoVG.nvgRoundedRect(vg, x, y, w, h, r);
+        if (w <= 0 || h <= 0) return;
+        if (Renderer2D.isNanoVGActive() && vg > 0) {
+            NanoVG.nvgLinearGradient(vg,
+                    x, y,
+                    vertical ? x : x + w, vertical ? y + h : y,
+                    c1, c2, paint);
+            NanoVG.nvgBeginPath(vg);
+            if (r > 0) {
+                NanoVG.nvgRoundedRect(vg, x, y, w, h, r);
+            } else {
+                NanoVG.nvgRect(vg, x, y, w, h);
+            }
+            NanoVG.nvgFillPaint(vg, paint);
+            NanoVG.nvgFill(vg);
         } else {
-            NanoVG.nvgRect(vg, x, y, w, h);
+            Renderer2D.getBlaze3D().fillGradient(x, y, w, h, r, toArgb(c1), toArgb(c2), vertical);
         }
-        NanoVG.nvgFillPaint(vg, paint);
-        NanoVG.nvgFill(vg);
     }
 
     /**
      * Drop shadow for sharp/rectangular panels.
      */
     public static void drawShadow(long vg, NVGColor c, float x, float y, float w, float h, float radius, int shadowArgb) {
-        float[] layers = { 4f, 3f, 2f, 1f };
-        int[] alphas = { 6, 12, 20, 30 };
-        for (int i = 0; i < layers.length; i++) {
-            setColor(c, shadowArgb, alphas[i] / 255f);
-            if (radius > 0) {
-                fillRounded(vg, c, x - layers[i], y - layers[i], w + layers[i] * 2, h + layers[i] * 2, radius + layers[i] * 0.6f);
-            } else {
-                fillRect(vg, c, x - layers[i], y - layers[i], w + layers[i] * 2, h + layers[i] * 2);
+        if (w <= 0 || h <= 0) return;
+        if (Renderer2D.isNanoVGActive() && vg > 0) {
+            float[] layers = { 4f, 3f, 2f, 1f };
+            int[] alphas = { 6, 12, 20, 30 };
+            for (int i = 0; i < layers.length; i++) {
+                setColor(c, shadowArgb, alphas[i] / 255f);
+                if (radius > 0) {
+                    fillRounded(vg, c, x - layers[i], y - layers[i], w + layers[i] * 2, h + layers[i] * 2, radius + layers[i] * 0.6f);
+                } else {
+                    fillRect(vg, c, x - layers[i], y - layers[i], w + layers[i] * 2, h + layers[i] * 2);
+                }
             }
+        } else {
+            Renderer2D.getBlaze3D().drawShadow(x, y, w, h, radius, shadowArgb);
         }
     }
 
     // --- Text -------------------------------------------------------------------
 
     public static void drawText(long vg, NVGColor c, String text, float x, float y, float size, int align) {
-        NanoVG.nvgFontFace(vg, NanoVGService.FONT_NAME);
-        NanoVG.nvgFontSize(vg, size);
-        NanoVG.nvgTextAlign(vg, align);
-        NanoVG.nvgFillColor(vg, c);
-        NanoVG.nvgText(vg, x, y, text);
+        if (text == null || text.isEmpty()) return;
+        if (Renderer2D.isNanoVGActive() && vg > 0) {
+            NanoVG.nvgFontFace(vg, NanoVGService.FONT_NAME);
+            NanoVG.nvgFontSize(vg, size);
+            NanoVG.nvgTextAlign(vg, align);
+            NanoVG.nvgFillColor(vg, c);
+            NanoVG.nvgText(vg, x, y, text);
+        } else {
+            Renderer2D.getBlaze3D().drawText(text, x, y, size, toArgb(c), align);
+        }
     }
 
     /**
      * Draws text with a soft shadow (draws a translucent copy offset down-right first).
      */
     public static void drawTextShadow(long vg, NVGColor c, NVGColor shadowC, String text, float x, float y, float size, int align) {
-        NanoVG.nvgFontFace(vg, NanoVGService.FONT_NAME);
-        NanoVG.nvgFontSize(vg, size);
-        NanoVG.nvgTextAlign(vg, align);
-        NanoVG.nvgFillColor(vg, shadowC);
-        NanoVG.nvgText(vg, x + 1f, y + 1f, text);
-        NanoVG.nvgFillColor(vg, c);
-        NanoVG.nvgText(vg, x, y, text);
+        if (text == null || text.isEmpty()) return;
+        if (Renderer2D.isNanoVGActive() && vg > 0) {
+            NanoVG.nvgFontFace(vg, NanoVGService.FONT_NAME);
+            NanoVG.nvgFontSize(vg, size);
+            NanoVG.nvgTextAlign(vg, align);
+            NanoVG.nvgFillColor(vg, shadowC);
+            NanoVG.nvgText(vg, x + 1f, y + 1f, text);
+            NanoVG.nvgFillColor(vg, c);
+            NanoVG.nvgText(vg, x, y, text);
+        } else {
+            Renderer2D.getBlaze3D().drawTextShadow(text, x, y, size, toArgb(c), toArgb(shadowC), align);
+        }
     }
 
     public static float textWidth(long vg, String text, float size) {
-        NanoVG.nvgFontFace(vg, NanoVGService.FONT_NAME);
-        NanoVG.nvgFontSize(vg, size);
-        float[] bounds = new float[4];
-        NanoVG.nvgTextBounds(vg, 0, 0, text, bounds);
-        return bounds[2] - bounds[0];
+        if (text == null || text.isEmpty()) return 0f;
+        if (Renderer2D.isNanoVGActive() && vg > 0) {
+            NanoVG.nvgFontFace(vg, NanoVGService.FONT_NAME);
+            NanoVG.nvgFontSize(vg, size);
+            NanoVG.nvgTextBounds(vg, 0, 0, text, textBounds);
+            return textBounds[2] - textBounds[0];
+        } else {
+            return Renderer2D.getBlaze3D().textWidth(text, size);
+        }
     }
 
     // --- Chevrons -----------------------------------------------------------------
 
     public static void drawChevronDown(long vg, NVGColor c, float cx, float cy, float size) {
-        NanoVG.nvgBeginPath(vg);
-        NanoVG.nvgMoveTo(vg, cx - size, cy - size * 0.55f);
-        NanoVG.nvgLineTo(vg, cx + size, cy - size * 0.55f);
-        NanoVG.nvgLineTo(vg, cx, cy + size * 0.55f);
-        NanoVG.nvgClosePath(vg);
-        NanoVG.nvgFillColor(vg, c);
-        NanoVG.nvgFill(vg);
+        if (Renderer2D.isNanoVGActive() && vg > 0) {
+            NanoVG.nvgBeginPath(vg);
+            NanoVG.nvgMoveTo(vg, cx - size, cy - size * 0.55f);
+            NanoVG.nvgLineTo(vg, cx + size, cy - size * 0.55f);
+            NanoVG.nvgLineTo(vg, cx, cy + size * 0.55f);
+            NanoVG.nvgClosePath(vg);
+            NanoVG.nvgFillColor(vg, c);
+            NanoVG.nvgFill(vg);
+        } else {
+            Renderer2D.getBlaze3D().drawChevronDown(cx, cy, size, toArgb(c));
+        }
     }
 
     public static void drawChevronRight(long vg, NVGColor c, float cx, float cy, float size) {
-        NanoVG.nvgBeginPath(vg);
-        NanoVG.nvgMoveTo(vg, cx - size * 0.55f, cy - size);
-        NanoVG.nvgLineTo(vg, cx - size * 0.55f, cy + size);
-        NanoVG.nvgLineTo(vg, cx + size * 0.55f, cy);
-        NanoVG.nvgClosePath(vg);
-        NanoVG.nvgFillColor(vg, c);
-        NanoVG.nvgFill(vg);
+        if (Renderer2D.isNanoVGActive() && vg > 0) {
+            NanoVG.nvgBeginPath(vg);
+            NanoVG.nvgMoveTo(vg, cx - size * 0.55f, cy - size);
+            NanoVG.nvgLineTo(vg, cx - size * 0.55f, cy + size);
+            NanoVG.nvgLineTo(vg, cx + size * 0.55f, cy);
+            NanoVG.nvgClosePath(vg);
+            NanoVG.nvgFillColor(vg, c);
+            NanoVG.nvgFill(vg);
+        } else {
+            Renderer2D.getBlaze3D().drawChevronRight(cx, cy, size, toArgb(c));
+        }
     }
 
     // --- Images / Textures --------------------------------------------------------
@@ -228,11 +311,11 @@ public final class NvgUtil {
         try (var is = NvgUtil.class.getResourceAsStream(resourcePath)) {
             if (is == null) return 0;
             byte[] bytes = is.readAllBytes();
-            java.nio.ByteBuffer buf = org.lwjgl.system.MemoryUtil.memAlloc(bytes.length);
+            ByteBuffer buf = MemoryUtil.memAlloc(bytes.length);
             buf.put(bytes);
             buf.flip();
-            int img = NanoVG.nvgCreateImageMem(vg, 0, buf);
-            org.lwjgl.system.MemoryUtil.memFree(buf);
+            int img = (Renderer2D.isNanoVGActive() && vg > 0) ? NanoVG.nvgCreateImageMem(vg, 0, buf) : 0;
+            MemoryUtil.memFree(buf);
             return img;
         } catch (Exception e) {
             return 0;
@@ -241,10 +324,14 @@ public final class NvgUtil {
 
     public static void drawImage(long vg, NVGPaint paint, int imgId, float x, float y, float w, float h, float alpha) {
         if (imgId <= 0 || w <= 0 || h <= 0) return;
-        NanoVG.nvgImagePattern(vg, x, y, w, h, 0f, imgId, alpha, paint);
-        NanoVG.nvgBeginPath(vg);
-        NanoVG.nvgRect(vg, x, y, w, h);
-        NanoVG.nvgFillPaint(vg, paint);
-        NanoVG.nvgFill(vg);
+        if (Renderer2D.isNanoVGActive() && vg > 0) {
+            NanoVG.nvgImagePattern(vg, x, y, w, h, 0f, imgId, alpha, paint);
+            NanoVG.nvgBeginPath(vg);
+            NanoVG.nvgRect(vg, x, y, w, h);
+            NanoVG.nvgFillPaint(vg, paint);
+            NanoVG.nvgFill(vg);
+        } else {
+            Renderer2D.getBlaze3D().drawImage(imgId, x, y, w, h, alpha);
+        }
     }
 }
