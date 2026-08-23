@@ -1,24 +1,31 @@
 package kat.respect.b2.module.modules.combat;
 
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.ByteBufferBuilder;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import kat.respect.b2.event.EventHandler;
 import kat.respect.b2.event.events.ItemUseEvent;
 import kat.respect.b2.event.events.MotionEvent;
+import kat.respect.b2.event.events.PacketEvent;
 import kat.respect.b2.event.events.Render3DEvent;
+import kat.respect.b2.friend.FriendManager;
 import kat.respect.b2.module.Category;
 import kat.respect.b2.module.Module;
+import kat.respect.b2.module.ModuleManager;
+import kat.respect.b2.module.modules.misc.Teams;
 import kat.respect.b2.module.setting.BooleanSetting;
 import kat.respect.b2.module.setting.EnumSetting;
 import kat.respect.b2.module.setting.NumberSetting;
 import kat.respect.b2.util.PacketUtils;
 import kat.respect.b2.util.RotationHandler;
-import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.ByteBufferBuilder;
-import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket;
+import net.minecraft.network.protocol.game.ClientboundSectionBlocksUpdatePacket;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
@@ -38,17 +45,18 @@ import java.util.Map;
 /**
  * AutoDrain — drains water placed by opponents with an empty bucket.
  *
- * Scans for freshly placed water source blocks around the player; when one
- * appears and the player has an empty bucket, rotates head and body to it
- * (KillAura-style GCD-quantized silent rotation) and right-clicks it to
- * collect the water with the bucket.
+ * Listens to incoming block updates and detects newly placed water source
+ * blocks placed by nearby players, ignoring generated world water (oceans,
+ * rivers, lakes). Automatically rotates and collects the water with an empty
+ * bucket (or fills it with a block / cobweb if no bucket).
  */
 public class AutoDrain extends Module {
 
     private final NumberSetting range = new NumberSetting("Range", "Pickup reach in blocks (bucket raycast = 4.5 survival / 5.0 creative)", 4.5, 1.0, 5.0, 0.1);
     private final NumberSetting fov = new NumberSetting("FOV", "Targeting field of view limit in degrees (360 = anywhere)", 360.0, 5.0, 360.0, 5.0);
-    private final NumberSetting aimSpeed = new NumberSetting("Aim Speed", "Rotation speed (same engine as KillAura)", 1.0, 0.1, 10.0, 0.1);
+    private final NumberSetting aimSpeed = new NumberSetting("Aim Speed", "Rotation speed (same engine as KillAura; 10 = instant snap)", 10.0, 0.1, 10.0, 0.1);
     private final BooleanSetting thruWall = new BooleanSetting("Thru Wall", "Pick up water without line of sight (range-only check)", false);
+    private final BooleanSetting enemyOnly = new BooleanSetting("Enemy Only", "Only target water placed near an enemy player (ignores natural/world water)", true);
     private final BooleanSetting autoSwitch = new BooleanSetting("Auto Switch", "Switch to an empty bucket in the hotbar", true);
     private final BooleanSetting swapBack = new BooleanSetting("Swap Back", "Restore the previous slot after picking up", true);
     private final BooleanSetting ignoreOwn = new BooleanSetting("Ignore Own", "Ignore water placed by yourself", true);
@@ -78,10 +86,9 @@ public class AutoDrain extends Module {
     private static final Minecraft mc = Minecraft.getInstance();
 
     private static final long FRESH_WINDOW_MS = 3000L;
-    private static final long STALE_PURGE_MS = 5000L;
     private static final long IGNORE_OWN_WINDOW_MS = 1000L;
 
-    /** Freshly seen water sources: pos -> first seen time. */
+    /** Freshly placed water sources by players: pos -> placed timestamp. */
     private final Map<BlockPos, Long> knownWater = new HashMap<>();
     private final Map<BlockPos, Long> ignoredWater = new HashMap<>();
 
@@ -98,7 +105,7 @@ public class AutoDrain extends Module {
 
     public AutoDrain() {
         super("AutoDrain", "Removes opponent water: picks it up with an empty bucket, or fills it with a block / cobweb if no bucket", Category.COMBAT);
-        addSettings(range, fov, aimSpeed, thruWall, autoSwitch, swapBack, ignoreOwn, cooldown, renderTarget, fallback, webOnEnemies, fallbackBlock);
+        addSettings(range, fov, aimSpeed, thruWall, enemyOnly, autoSwitch, swapBack, ignoreOwn, cooldown, renderTarget, fallback, webOnEnemies, fallbackBlock);
     }
 
     @Override
@@ -134,6 +141,69 @@ public class AutoDrain extends Module {
         }
     }
 
+    /**
+     * Listen to server block updates to detect newly placed water sources in real-time.
+     * This avoids scanning chunk blocks, ensuring world-generated water is never targeted.
+     */
+    @EventHandler
+    public void onPacket(PacketEvent event) {
+        if (!isEnabled() || !event.isReceive() || mc.level == null || mc.player == null) return;
+        Packet<?> packet = event.getPacket();
+        if (packet instanceof ClientboundBlockUpdatePacket blockUpdate) {
+            handleBlockUpdate(blockUpdate.getPos(), blockUpdate.getBlockState());
+        } else if (packet instanceof ClientboundSectionBlocksUpdatePacket sectionUpdate) {
+            sectionUpdate.runUpdates(this::handleBlockUpdate);
+        }
+    }
+
+    private void handleBlockUpdate(BlockPos pos, BlockState newState) {
+        if (mc.level == null || mc.player == null) return;
+        // Must be a water source or waterlogged block
+        if (!newState.getFluidState().isSourceOfType(Fluids.WATER)) return;
+
+        // If the world already had a water source here before this packet, it's not a fresh placement
+        if (mc.level.getFluidState(pos).isSourceOfType(Fluids.WATER)) return;
+
+        long now = System.currentTimeMillis();
+        if (knownWater.containsKey(pos) || ignoredWater.containsKey(pos)) return;
+
+        if (ignoreOwn.getValue() && now < ownWaterUntil) {
+            ignoredWater.put(pos, now);
+            return;
+        }
+
+        double maxDetectRange = range.getValue() + 5.0;
+        if (mc.player.distanceToSqr(Vec3.atCenterOf(pos)) > maxDetectRange * maxDetectRange) return;
+
+        if (enemyOnly.getValue() && !isPlacedByEnemy(pos)) {
+            return;
+        }
+
+        knownWater.put(pos, now);
+    }
+
+    /**
+     * Checks if the water block was placed within reach (~6.5 blocks) of an enemy player.
+     */
+    private boolean isPlacedByEnemy(BlockPos pos) {
+        if (mc.level == null || mc.player == null) return false;
+        Vec3 blockCenter = Vec3.atCenterOf(pos);
+        Teams teams = ModuleManager.INSTANCE.getModule(Teams.class);
+
+        for (Player player : mc.level.players()) {
+            if (player == mc.player || !player.isAlive() || player.isSpectator()) continue;
+            if (FriendManager.INSTANCE.isFriend(player.getGameProfile().name())) continue;
+            if (teams != null && teams.isTeammate(player)) continue;
+            if (AntiBot.isBot(player)) continue;
+
+            // Opponent placement reach check (within ~6.5 blocks)
+            if (player.distanceToSqr(blockCenter) <= 42.25) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     @EventHandler
     public void onMotion(MotionEvent event) {
         if (!isEnabled() || event.getState() != MotionEvent.State.PRE) return;
@@ -152,7 +222,13 @@ public class AutoDrain extends Module {
             return;
         }
 
-        updateKnownWater(now);
+        // Purge expired placements or blocks that are no longer water sources
+        knownWater.entrySet().removeIf(e -> {
+            BlockPos pos = e.getKey();
+            if (!mc.level.getFluidState(pos).isSourceOfType(Fluids.WATER)) return true;
+            return now - e.getValue() > FRESH_WINDOW_MS;
+        });
+
         BlockPos target = findTarget(now);
 
         if (target == null) {
@@ -161,55 +237,42 @@ public class AutoDrain extends Module {
             return;
         }
 
+        // Decide the interaction first. With no bucket and nothing to fill the
+        // water with there is nothing to do — don't even rotate toward it.
+        Interaction interaction = resolveInteraction(target);
+        if (interaction == null) {
+            currentTarget = null;
+            aimTicks = 0;
+            return;
+        }
+
+        // Never rotate during the pickup cooldown — the camera should not sit on
+        // the water between pickups.
+        if (now < nextPickupAt) return;
+
         if (!target.equals(currentTarget)) {
             currentTarget = target;
             aimTicks = 0;
         }
         aimTicks++;
 
-        // KillAura-style GCD-quantized silent rotation toward the water
-        float[] rotations = rotationsTo(Vec3.atCenterOf(target));
+        // KillAura-style GCD-quantized silent rotation toward the interaction point
+        float[] rotations = rotationsTo(interaction.aimPoint);
         float[] finalRotations = applyGCDMouseFix(player.getYRot(), player.getXRot(), rotations[0], rotations[1]);
         RotationHandler.setSilent(finalRotations[0], finalRotations[1], aimSpeed.getValue().floatValue());
         player.setYBodyRot(finalRotations[0]);
 
-        // SafeAnchor-style click: rotate on this tick, click on a later tick
-        // once the rotation has reached the server via a move packet and the
-        // aim has converged (BucketItem.use raycasts from the player rotation).
-        if (now < nextPickupAt || aimTicks < 2) return;
-        float yawDiff = Math.abs(RotationHandler.getAngleDifference(finalRotations[0], RotationHandler.getSilentYaw()));
-        float pitchDiff = Math.abs(finalRotations[1] - RotationHandler.getSilentPitch());
-        if (Math.hypot(yawDiff, pitchDiff) > 5.0) return;
+        // Click once the rotation has reached the server via a move packet
+        // (aimTicks >= 2) and the silent rotation's ray actually hits the target
+        // block. The raycast gate replaces a strict convergence check, so walking
+        // around — which shifts the exact aim point by fractions of a block — can
+        // no longer stall the drain forever.
+        if (aimTicks < 2) return;
+        if (!rayHitsBlock(interaction.hit.getBlockPos(), interaction.fluidClip)) return;
 
-        // Decide the interaction: bucket pickup, cobweb on enemies in the water,
-        // or a solid block to destroy the source.
-        Item item = null;
-        boolean isBucket = false;
-        boolean placing = false;
-        if (findItemSlot(Items.BUCKET) != -1 || handWithItem(Items.BUCKET) != null) {
-            item = Items.BUCKET;
-            isBucket = true;
-        } else if (fallback.getValue()) {
-            boolean enemyInWater = hasEnemyInWater(target);
-            if (enemyInWater && webOnEnemies.getValue()
-                    && (findItemSlot(Items.COBWEB) != -1 || handWithItem(Items.COBWEB) != null)) {
-                item = Items.COBWEB;
-                placing = true;
-            } else {
-                item = fallbackBlock.getValue().getItem();
-                if (findItemSlot(item) == -1 && handWithItem(item) == null) item = null;
-                placing = item != null;
-            }
-        }
-        if (item == null) return;
-
-        BlockHitResult hit;
-        if (isBucket) {
-            hit = new BlockHitResult(Vec3.atCenterOf(target), Direction.UP, target, false);
-        } else {
-            hit = findPlacementHit(target);
-            if (hit == null) return;
-        }
+        Item item = interaction.item;
+        boolean isBucket = interaction.isBucket;
+        BlockHitResult hit = interaction.hit;
 
         // Same slot discipline as SafeAnchor: one slot packet per tick max.
         // Track whether a switch packet was actually sent so the swap-back
@@ -238,14 +301,18 @@ public class AutoDrain extends Module {
             savedSlot = currentSlot;
         }
 
-        // SafeAnchor-style click, useItemOn only. Never useItem: since 1.21 the
-        // ServerboundUseItemPacket carries yaw/pitch, and GrimAC BadPacketsJ flags
-        // any mismatch against the rotation tracked from move packets (still the
-        // previous tick's value when this packet goes out). ServerboundUseItemOnPacket
-        // has no rotation field, and the server resolves bucket pickup via
-        // BucketItem.use raycasting from the rotation already sent in the move
-        // packet of the previous tick (see the aimTicks >= 2 gate above).
-        if (mc.gameMode != null && mc.gameMode.useItemOn(player, hand, hit).consumesAction()) {
+        if (isBucket) {
+            // Bucket pickup MUST go through ServerboundUseItemPacket — that is
+            // the vanilla bucket path (BucketItem.use raycasts server-side from
+            // the rotation in the packet). We pass the silent rotation so it
+            // matches the rotation already sent via move packets (no Grim
+            // BadPacketsJ mismatch), and because it is not a block-place
+            // interaction it can never trigger liquid/air place flags.
+            // Never useItemOn here: clicking the fluid source itself is what
+            // anticheats flag as an invalid placement.
+            PacketUtils.sendUseItem(hand, RotationHandler.getSilentYaw(), RotationHandler.getSilentPitch());
+            player.swing(hand);
+        } else if (mc.gameMode != null && mc.gameMode.useItemOn(player, hand, hit).consumesAction()) {
             player.swing(hand);
         }
         knownWater.remove(target);
@@ -257,46 +324,6 @@ public class AutoDrain extends Module {
             savedSlot = -1;
         }
         nextPickupAt = System.currentTimeMillis() + cooldown.getValue().longValue();
-    }
-
-    // =====================================================================
-    //  Water tracking
-    // =====================================================================
-
-    private void updateKnownWater(long now) {
-        if (mc.player == null || mc.level == null) return;
-
-        BlockPos playerPos = mc.player.blockPosition();
-        int r = (int) Math.ceil(range.getValue());
-        for (int dx = -r; dx <= r; dx++) {
-            for (int dy = -r; dy <= r; dy++) {
-                for (int dz = -r; dz <= r; dz++) {
-                    BlockPos pos = playerPos.offset(dx, dy, dz);
-                    if (!mc.level.getFluidState(pos).isSourceOfType(Fluids.WATER)) {
-                        continue;
-                    }
-                    if (knownWater.containsKey(pos) || ignoredWater.containsKey(pos)) {
-                        continue;
-                    }
-                    if (ignoreOwn.getValue() && now < ownWaterUntil) {
-                        ignoredWater.put(pos, now);
-                        continue;
-                    }
-                    knownWater.put(pos, now);
-                }
-            }
-        }
-
-        // Purge: entries whose water is gone, and stale placements
-        knownWater.entrySet().removeIf(e -> {
-            BlockPos pos = e.getKey();
-            if (!mc.level.getFluidState(pos).isSourceOfType(Fluids.WATER)) return true;
-            if (now - e.getValue() > STALE_PURGE_MS) return true;
-            if (mc.player.distanceToSqr(Vec3.atCenterOf(pos)) > range.getValue() * range.getValue() * 4.0) return true;
-            return false;
-        });
-        ignoredWater.entrySet().removeIf(e ->
-                !mc.level.getFluidState(e.getKey()).isSourceOfType(Fluids.WATER));
     }
 
     private BlockPos findTarget(long now) {
@@ -337,8 +364,10 @@ public class AutoDrain extends Module {
     private boolean hasSight(BlockPos pos) {
         if (mc.player == null || mc.level == null) return false;
         Vec3 eye = mc.player.getEyePosition();
+        // Fluid.SOURCE_ONLY: the water source itself counts as the hit target,
+        // otherwise the ray passes through water in open air and misses.
         BlockHitResult hit = mc.level.clip(new ClipContext(
-                eye, Vec3.atCenterOf(pos), ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, mc.player));
+                eye, Vec3.atCenterOf(pos), ClipContext.Block.OUTLINE, ClipContext.Fluid.SOURCE_ONLY, mc.player));
         return hit != null && hit.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK
                 && hit.getBlockPos().equals(pos);
     }
@@ -346,6 +375,67 @@ public class AutoDrain extends Module {
     // =====================================================================
     //  Item handling
     // =====================================================================
+
+    /** Resolved interaction for a water source, or null when nothing usable. */
+    private record Interaction(Item item, boolean isBucket, BlockHitResult hit,
+                               ClipContext.Fluid fluidClip, Vec3 aimPoint) {
+    }
+
+    /**
+     * Decide how to handle the water: bucket pickup, cobweb on enemies inside it,
+     * or a solid block to destroy the source. Null when nothing usable — callers
+     * must skip rotation entirely in that case.
+     */
+    private Interaction resolveInteraction(BlockPos target) {
+        if (mc.level == null || mc.player == null) return null;
+
+        if (findItemSlot(Items.BUCKET) != -1 || handWithItem(Items.BUCKET) != null) {
+            return new Interaction(Items.BUCKET, true,
+                    new BlockHitResult(Vec3.atCenterOf(target), Direction.UP, target, false),
+                    ClipContext.Fluid.SOURCE_ONLY, Vec3.atCenterOf(target));
+        }
+
+        if (fallback.getValue()) {
+            boolean enemyInWater = hasEnemyInWater(target);
+            Item item;
+            if (enemyInWater && webOnEnemies.getValue()
+                    && (findItemSlot(Items.COBWEB) != -1 || handWithItem(Items.COBWEB) != null)) {
+                item = Items.COBWEB;
+            } else {
+                item = fallbackBlock.getValue().getItem();
+                if (findItemSlot(item) == -1 && handWithItem(item) == null) item = null;
+            }
+            if (item != null) {
+                BlockHitResult hit = findPlacementHit(target);
+                if (hit != null) {
+                    return new Interaction(item, false, hit, ClipContext.Fluid.NONE, hit.getLocation());
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * True when the current silent rotation's ray reaches the given block — the
+     * client-side equivalent of the server's interaction raycast, used as the
+     * click gate so walking offsets can't stall the drain.
+     */
+    private boolean rayHitsBlock(BlockPos pos, ClipContext.Fluid fluid) {
+        if (mc.player == null || mc.level == null) return false;
+        Vec3 eye = mc.player.getEyePosition();
+        Vec3 dir = lookDirection(RotationHandler.getSilentYaw(), RotationHandler.getSilentPitch());
+        Vec3 end = eye.add(dir.scale(range.getValue() + 1.0));
+        BlockHitResult hit = mc.level.clip(new ClipContext(eye, end, ClipContext.Block.OUTLINE, fluid, mc.player));
+        return hit != null && hit.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK
+                && hit.getBlockPos().equals(pos);
+    }
+
+    private Vec3 lookDirection(float yaw, float pitch) {
+        double yawRad = Math.toRadians(yaw);
+        double pitchRad = Math.toRadians(pitch);
+        double cosPitch = Math.cos(pitchRad);
+        return new Vec3(-Math.sin(yawRad) * cosPitch, -Math.sin(pitchRad), Math.cos(yawRad) * cosPitch);
+    }
 
     private int findItemSlot(Item item) {
         if (mc.player == null) return -1;
@@ -398,6 +488,7 @@ public class AutoDrain extends Module {
                     face.getStepY() * 0.5,
                     face.getStepZ() * 0.5);
             if (eye.subtract(faceCenter).dot(new Vec3(face.getStepX(), face.getStepY(), face.getStepZ())) <= 0) continue;
+            if (eye.distanceToSqr(faceCenter) > range.getValue() * range.getValue()) continue;
 
             return new BlockHitResult(faceCenter, face, neighbor, false);
         }

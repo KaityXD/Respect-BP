@@ -260,6 +260,11 @@ public final class PacketUtils {
         send(new ServerboundUseItemPacket(hand, 0, mc.player.getYRot(), mc.player.getXRot()));
     }
 
+    public static void sendUseItem(InteractionHand hand, float yaw, float pitch) {
+        if (mc.player == null) return;
+        send(new ServerboundUseItemPacket(hand, 0, yaw, pitch));
+    }
+
     public static void sendUseItem() {
         sendUseItem(InteractionHand.MAIN_HAND);
     }

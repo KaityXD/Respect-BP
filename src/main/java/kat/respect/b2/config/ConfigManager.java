@@ -5,7 +5,6 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-
 import kat.respect.b2.gui.CategoryPanel;
 import kat.respect.b2.gui.ClickGuiScreen;
 import kat.respect.b2.module.Module;
@@ -56,6 +55,23 @@ public class ConfigManager {
         return configDir;
     }
 
+    public Path getGuiConfigFile() {
+        try {
+            File gameDir = Minecraft.getInstance().gameDirectory;
+            Path base = gameDir != null ? gameDir.toPath().resolve("respect") : Path.of("respect");
+            Files.createDirectories(base);
+            return base.resolve("gui.json");
+        } catch (Exception e) {
+            return Path.of("respect", "gui.json");
+        }
+    }
+
+    private boolean isClickGuiModule(Module module) {
+        if (module == null) return false;
+        String name = module.getName();
+        return "ClickGUI".equalsIgnoreCase(name) || "Click GUI".equalsIgnoreCase(name);
+    }
+
     public void saveConfig(String name) {
         if (name == null || name.isBlank()) name = "default";
         name = sanitizeName(name);
@@ -67,71 +83,21 @@ public class ConfigManager {
 
             JsonObject root = new JsonObject();
 
-            // 1. Modules
+            // 1. Modules (skip ClickGUI so configs never override ClickGUI settings/theme)
             JsonObject modulesObj = new JsonObject();
             for (Module module : ModuleManager.INSTANCE.getModules()) {
+                if (isClickGuiModule(module)) continue;
+
                 JsonObject moduleObj = new JsonObject();
                 moduleObj.addProperty("enabled", module.isEnabled());
                 moduleObj.addProperty("key", module.getKey());
 
                 JsonObject settingsObj = new JsonObject();
-                for (Setting<?> setting : module.getSettings()) {
-                    if (setting instanceof BooleanSetting bs) {
-                        settingsObj.addProperty(bs.getName(), bs.getValue());
-                    } else if (setting instanceof NumberSetting ns) {
-                        settingsObj.addProperty(ns.getName(), ns.getValue());
-                    } else if (setting instanceof RangeSetting rs) {
-                        JsonObject rangeObj = new JsonObject();
-                        rangeObj.addProperty("min", rs.getMinValue());
-                        rangeObj.addProperty("max", rs.getMaxValue());
-                        settingsObj.add(rs.getName(), rangeObj);
-                    } else if (setting instanceof ModeSetting ms) {
-                        settingsObj.addProperty(ms.getName(), ms.getValue());
-                    } else if (setting instanceof EnumSetting<?> es) {
-                        settingsObj.addProperty(es.getName(), es.getValue().name());
-                    } else if (setting instanceof KeySetting ks) {
-                        settingsObj.addProperty(ks.getName(), ks.getValue());
-                    } else if (setting instanceof ColorSetting cs) {
-                        settingsObj.addProperty(cs.getName(), cs.getValue());
-                    } else if (setting instanceof StringSetting ss) {
-                        settingsObj.addProperty(ss.getName(), ss.getValue());
-                    }
-                }
+                serializeSettings(module, settingsObj);
                 moduleObj.add("settings", settingsObj);
                 modulesObj.add(module.getName(), moduleObj);
             }
             root.add("modules", modulesObj);
-
-            // 2. Panels
-            JsonObject panelsObj = new JsonObject();
-            ClickGuiScreen screen = ClickGuiScreen.getInstance();
-            if (screen != null && screen.getPanels() != null) {
-                for (CategoryPanel panel : screen.getPanels()) {
-                    JsonObject panelObj = new JsonObject();
-                    panelObj.addProperty("x", panel.getX());
-                    panelObj.addProperty("y", panel.getY());
-                    panelObj.addProperty("collapsed", panel.isCollapsed());
-                    panelsObj.add(panel.getCategory().name(), panelObj);
-                }
-            }
-            root.add("panels", panelsObj);
-
-            // 2b. Config panel (position only — it has no category)
-            if (screen != null && screen.getConfigPanel() != null) {
-                JsonObject configPanelObj = new JsonObject();
-                configPanelObj.addProperty("x", screen.getConfigPanel().getSavedX());
-                configPanelObj.addProperty("y", screen.getConfigPanel().getSavedY());
-                configPanelObj.addProperty("collapsed", screen.getConfigPanel().isCollapsed());
-                root.add("configPanel", configPanelObj);
-            }
-
-            // 2c. Panel mode (single-panel layout position)
-            if (screen != null && screen.getPanelMode() != null) {
-                JsonObject panelModeObj = new JsonObject();
-                panelModeObj.addProperty("x", screen.getPanelMode().getX());
-                panelModeObj.addProperty("y", screen.getPanelMode().getY());
-                root.add("panelMode", panelModeObj);
-            }
 
             try (FileWriter writer = new FileWriter(file)) {
                 GSON.toJson(root, writer);
@@ -152,13 +118,12 @@ public class ConfigManager {
         try (FileReader reader = new FileReader(file)) {
             JsonObject root = JsonParser.parseReader(reader).getAsJsonObject();
 
-            // 1. Modules
-            // Only modules present in the config get their state applied —
-            // modules added after the config was saved are left untouched,
-            // so adding a new module never deactivates it on config load.
+            // 1. Modules (skip ClickGUI so config loads never affect ClickGUI)
             if (root.has("modules") && root.get("modules").isJsonObject()) {
                 JsonObject modulesObj = root.getAsJsonObject("modules");
                 for (Module module : ModuleManager.INSTANCE.getModules()) {
+                    if (isClickGuiModule(module)) continue;
+
                     if (modulesObj.has(module.getName())) {
                         JsonObject moduleObj = modulesObj.getAsJsonObject(module.getName());
                         if (moduleObj.has("enabled")) {
@@ -169,74 +134,9 @@ public class ConfigManager {
                         }
 
                         if (moduleObj.has("settings") && moduleObj.get("settings").isJsonObject()) {
-                            JsonObject settingsObj = moduleObj.getAsJsonObject("settings");
-                            for (Setting<?> setting : module.getSettings()) {
-                                if (!settingsObj.has(setting.getName())) continue;
-                                JsonElement el = settingsObj.get(setting.getName());
-                                try {
-                                    if (setting instanceof BooleanSetting bs && el.isJsonPrimitive()) {
-                                        bs.setValue(el.getAsBoolean());
-                                    } else if (setting instanceof NumberSetting ns && el.isJsonPrimitive()) {
-                                        ns.setValue(el.getAsDouble());
-                                    } else if (setting instanceof RangeSetting rs && el.isJsonObject()) {
-                                        JsonObject rObj = el.getAsJsonObject();
-                                        if (rObj.has("min")) rs.setMinValue(rObj.get("min").getAsDouble());
-                                        if (rObj.has("max")) rs.setMaxValue(rObj.get("max").getAsDouble());
-                                    } else if (setting instanceof ModeSetting ms && el.isJsonPrimitive()) {
-                                        ms.setValue(el.getAsString());
-                                    } else if (setting instanceof EnumSetting<?> es && el.isJsonPrimitive()) {
-                                        es.setValueByName(el.getAsString());
-                                    } else if (setting instanceof KeySetting ks && el.isJsonPrimitive()) {
-                                        ks.setValue(el.getAsInt());
-                                    } else if (setting instanceof ColorSetting cs && el.isJsonPrimitive()) {
-                                        cs.setValue(el.getAsInt());
-                                    } else if (setting instanceof StringSetting ss && el.isJsonPrimitive()) {
-                                        ss.setValue(el.getAsString());
-                                    }
-                                } catch (Exception ignored) {
-                                }
-                            }
+                            deserializeSettings(module, moduleObj.getAsJsonObject("settings"));
                         }
                     }
-                }
-            }
-
-            // 2. Panels
-            if (root.has("panels") && root.get("panels").isJsonObject()) {
-                JsonObject panelsObj = root.getAsJsonObject("panels");
-                ClickGuiScreen screen = ClickGuiScreen.getInstance();
-                if (screen != null && screen.getPanels() != null) {
-                    for (CategoryPanel panel : screen.getPanels()) {
-                        String catName = panel.getCategory().name();
-                        if (panelsObj.has(catName)) {
-                            JsonObject pObj = panelsObj.getAsJsonObject(catName);
-                            if (pObj.has("x")) panel.setX(pObj.get("x").getAsInt());
-                            if (pObj.has("y")) panel.setY(pObj.get("y").getAsInt());
-                            if (pObj.has("collapsed")) panel.setCollapsed(pObj.get("collapsed").getAsBoolean());
-                        }
-                    }
-                }
-            }
-
-            // 2b. Config panel position
-            if (root.has("configPanel") && root.get("configPanel").isJsonObject()) {
-                JsonObject cpObj = root.getAsJsonObject("configPanel");
-                ClickGuiScreen screen = ClickGuiScreen.getInstance();
-                if (screen != null && screen.getConfigPanel() != null) {
-                    if (cpObj.has("x")) screen.getConfigPanel().setX(cpObj.get("x").getAsInt());
-                    if (cpObj.has("y")) screen.getConfigPanel().setY(cpObj.get("y").getAsInt());
-                    if (cpObj.has("collapsed")) screen.getConfigPanel().setCollapsed(cpObj.get("collapsed").getAsBoolean());
-                }
-            }
-
-            // 2c. Panel mode position
-            if (root.has("panelMode") && root.get("panelMode").isJsonObject()) {
-                JsonObject pmObj = root.getAsJsonObject("panelMode");
-                ClickGuiScreen screen = ClickGuiScreen.getInstance();
-                if (screen != null && screen.getPanelMode() != null) {
-                    int px = pmObj.has("x") ? pmObj.get("x").getAsInt() : screen.getPanelMode().getX();
-                    int py = pmObj.has("y") ? pmObj.get("y").getAsInt() : screen.getPanelMode().getY();
-                    screen.getPanelMode().setPosition(px, py);
                 }
             }
 
@@ -246,11 +146,196 @@ public class ConfigManager {
         }
     }
 
+    /**
+     * Saves ClickGUI module settings, keybind, and panel layout separately into respect/gui.json.
+     */
+    public void saveGui() {
+        try {
+            Path file = getGuiConfigFile();
+            JsonObject root = new JsonObject();
+
+            // 1. ClickGUI module
+            for (Module module : ModuleManager.INSTANCE.getModules()) {
+                if (isClickGuiModule(module)) {
+                    JsonObject moduleObj = new JsonObject();
+                    moduleObj.addProperty("key", module.getKey());
+                    JsonObject settingsObj = new JsonObject();
+                    serializeSettings(module, settingsObj);
+                    moduleObj.add("settings", settingsObj);
+                    root.add("clickGui", moduleObj);
+                    break;
+                }
+            }
+
+            // 2. Panels
+            JsonObject panelsObj = new JsonObject();
+            ClickGuiScreen screen = ClickGuiScreen.getInstance();
+            if (screen != null && screen.getPanels() != null) {
+                for (CategoryPanel panel : screen.getPanels()) {
+                    JsonObject panelObj = new JsonObject();
+                    panelObj.addProperty("x", panel.getX());
+                    panelObj.addProperty("y", panel.getY());
+                    panelObj.addProperty("collapsed", panel.isCollapsed());
+                    panelsObj.add(panel.getCategory().name(), panelObj);
+                }
+            }
+            root.add("panels", panelsObj);
+
+            // 2b. Config panel
+            if (screen != null && screen.getConfigPanel() != null) {
+                JsonObject configPanelObj = new JsonObject();
+                configPanelObj.addProperty("x", screen.getConfigPanel().getSavedX());
+                configPanelObj.addProperty("y", screen.getConfigPanel().getSavedY());
+                configPanelObj.addProperty("collapsed", screen.getConfigPanel().isCollapsed());
+                root.add("configPanel", configPanelObj);
+            }
+
+            // 2c. Panel mode
+            if (screen != null && screen.getPanelMode() != null) {
+                JsonObject panelModeObj = new JsonObject();
+                panelModeObj.addProperty("x", screen.getPanelMode().getX());
+                panelModeObj.addProperty("y", screen.getPanelMode().getY());
+                root.add("panelMode", panelModeObj);
+            }
+
+            try (FileWriter writer = new FileWriter(file.toFile())) {
+                GSON.toJson(root, writer);
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    /**
+     * Loads ClickGUI module settings, keybind, and panel layout from respect/gui.json.
+     */
+    public void loadGui() {
+        try {
+            File file = getGuiConfigFile().toFile();
+            if (!file.exists()) return;
+
+            try (FileReader reader = new FileReader(file)) {
+                JsonObject root = JsonParser.parseReader(reader).getAsJsonObject();
+
+                // 1. ClickGUI module
+                if (root.has("clickGui") && root.get("clickGui").isJsonObject()) {
+                    JsonObject moduleObj = root.getAsJsonObject("clickGui");
+                    for (Module module : ModuleManager.INSTANCE.getModules()) {
+                        if (isClickGuiModule(module)) {
+                            if (moduleObj.has("key")) {
+                                module.setKey(moduleObj.get("key").getAsInt());
+                            }
+                            if (moduleObj.has("settings") && moduleObj.get("settings").isJsonObject()) {
+                                deserializeSettings(module, moduleObj.getAsJsonObject("settings"));
+                            }
+                            break;
+                        }
+                    }
+                }
+
+                // 2. Panels
+                if (root.has("panels") && root.get("panels").isJsonObject()) {
+                    JsonObject panelsObj = root.getAsJsonObject("panels");
+                    ClickGuiScreen screen = ClickGuiScreen.getInstance();
+                    if (screen != null && screen.getPanels() != null) {
+                        for (CategoryPanel panel : screen.getPanels()) {
+                            String catName = panel.getCategory().name();
+                            if (panelsObj.has(catName)) {
+                                JsonObject pObj = panelsObj.getAsJsonObject(catName);
+                                if (pObj.has("x")) panel.setX(pObj.get("x").getAsInt());
+                                if (pObj.has("y")) panel.setY(pObj.get("y").getAsInt());
+                                if (pObj.has("collapsed")) panel.setCollapsed(pObj.get("collapsed").getAsBoolean());
+                            }
+                        }
+                    }
+                }
+
+                // 2b. Config panel
+                if (root.has("configPanel") && root.get("configPanel").isJsonObject()) {
+                    JsonObject cpObj = root.getAsJsonObject("configPanel");
+                    ClickGuiScreen screen = ClickGuiScreen.getInstance();
+                    if (screen != null && screen.getConfigPanel() != null) {
+                        if (cpObj.has("x")) screen.getConfigPanel().setX(cpObj.get("x").getAsInt());
+                        if (cpObj.has("y")) screen.getConfigPanel().setY(cpObj.get("y").getAsInt());
+                        if (cpObj.has("collapsed")) screen.getConfigPanel().setCollapsed(cpObj.get("collapsed").getAsBoolean());
+                    }
+                }
+
+                // 2c. Panel mode
+                if (root.has("panelMode") && root.get("panelMode").isJsonObject()) {
+                    JsonObject pmObj = root.getAsJsonObject("panelMode");
+                    ClickGuiScreen screen = ClickGuiScreen.getInstance();
+                    if (screen != null && screen.getPanelMode() != null) {
+                        int px = pmObj.has("x") ? pmObj.get("x").getAsInt() : screen.getPanelMode().getX();
+                        int py = pmObj.has("y") ? pmObj.get("y").getAsInt() : screen.getPanelMode().getY();
+                        screen.getPanelMode().setPosition(px, py);
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void serializeSettings(Module module, JsonObject settingsObj) {
+        for (Setting<?> setting : module.getSettings()) {
+            if (setting instanceof BooleanSetting bs) {
+                settingsObj.addProperty(bs.getName(), bs.getValue());
+            } else if (setting instanceof NumberSetting ns) {
+                settingsObj.addProperty(ns.getName(), ns.getValue());
+            } else if (setting instanceof RangeSetting rs) {
+                JsonObject rangeObj = new JsonObject();
+                rangeObj.addProperty("min", rs.getMinValue());
+                rangeObj.addProperty("max", rs.getMaxValue());
+                settingsObj.add(rs.getName(), rangeObj);
+            } else if (setting instanceof ModeSetting ms) {
+                settingsObj.addProperty(ms.getName(), ms.getValue());
+            } else if (setting instanceof EnumSetting<?> es) {
+                settingsObj.addProperty(es.getName(), es.getValue().name());
+            } else if (setting instanceof KeySetting ks) {
+                settingsObj.addProperty(ks.getName(), ks.getValue());
+            } else if (setting instanceof ColorSetting cs) {
+                settingsObj.addProperty(cs.getName(), cs.getValue());
+            } else if (setting instanceof StringSetting ss) {
+                settingsObj.addProperty(ss.getName(), ss.getValue());
+            }
+        }
+    }
+
+    private void deserializeSettings(Module module, JsonObject settingsObj) {
+        for (Setting<?> setting : module.getSettings()) {
+            if (!settingsObj.has(setting.getName())) continue;
+            JsonElement el = settingsObj.get(setting.getName());
+            try {
+                if (setting instanceof BooleanSetting bs && el.isJsonPrimitive()) {
+                    bs.setValue(el.getAsBoolean());
+                } else if (setting instanceof NumberSetting ns && el.isJsonPrimitive()) {
+                    ns.setValue(el.getAsDouble());
+                } else if (setting instanceof RangeSetting rs && el.isJsonObject()) {
+                    JsonObject rObj = el.getAsJsonObject();
+                    if (rObj.has("min")) rs.setMinValue(rObj.get("min").getAsDouble());
+                    if (rObj.has("max")) rs.setMaxValue(rObj.get("max").getAsDouble());
+                } else if (setting instanceof ModeSetting ms && el.isJsonPrimitive()) {
+                    ms.setValue(el.getAsString());
+                } else if (setting instanceof EnumSetting<?> es && el.isJsonPrimitive()) {
+                    es.setValueByName(el.getAsString());
+                } else if (setting instanceof KeySetting ks && el.isJsonPrimitive()) {
+                    ks.setValue(el.getAsInt());
+                } else if (setting instanceof ColorSetting cs && el.isJsonPrimitive()) {
+                    cs.setValue(el.getAsInt());
+                } else if (setting instanceof StringSetting ss && el.isJsonPrimitive()) {
+                    ss.setValue(el.getAsString());
+                }
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
     public void saveDefault() {
         saveConfig("default");
+        saveGui();
     }
 
     public void loadDefault() {
+        loadGui();
         if (!loadConfig("default")) {
             saveDefault();
         }

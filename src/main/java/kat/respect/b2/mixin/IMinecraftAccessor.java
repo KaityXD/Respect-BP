@@ -10,6 +10,9 @@ public interface IMinecraftAccessor {
     @Accessor("missTime") int getMissTime();
     @Accessor("missTime") void setMissTime(int missTime);
 
+    @Accessor("rightClickDelay") int getRightClickDelay();
+    @Accessor("rightClickDelay") void setRightClickDelay(int rightClickDelay);
+
     @Invoker("startUseItem") void invokeStartUseItem();
     @Invoker("startAttack") boolean invokeStartAttack();
 }
