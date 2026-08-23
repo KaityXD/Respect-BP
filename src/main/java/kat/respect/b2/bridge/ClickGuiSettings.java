@@ -10,6 +10,8 @@ public final class ClickGuiSettings {
 
     public static final kat.respect.b2.module.setting.ModeSetting mode =
             new kat.respect.b2.module.setting.ModeSetting("Mode", "Controls the GUI layout style", "Windows", "Windows", "Panel");
+    public static final kat.respect.b2.module.setting.ModeSetting renderEngine =
+            new kat.respect.b2.module.setting.ModeSetting("Render Engine", "Controls whether the ClickGUI renders with NanoVG (OpenGL) or Blaze3D (Vulkan/Mobile)", "Auto", "Auto", "NanoVG (GL)", "Blaze3D (Vulkan)");
     public static final kat.respect.b2.module.setting.ModeSetting theme =
             new kat.respect.b2.module.setting.ModeSetting("Theme", "Purple", "Purple", "Classic", "Midnight", "Crimson", "Cyan", "Custom");
     public static final kat.respect.b2.module.setting.ModeSetting background =
@@ -67,7 +69,7 @@ public final class ClickGuiSettings {
     }
 
     public static void addTo(kat.respect.b2.module.Module module) {
-        module.addPublicSettings(mode, theme, background, corners, transparency, headerHeight, moduleHeight, showCounters,
+        module.addPublicSettings(mode, renderEngine, theme, background, corners, transparency, headerHeight, moduleHeight, showCounters,
                 scrollSpeed, descriptions, pauseGame, renderImages, imageBackground, imageOpacity,
                 clientColour, fontColour, accentColour, drawn, scale, resetPositions);
     }

@@ -25,7 +25,7 @@ public class ClickGuiScreen extends Screen {
     private static ClickGuiScreen instance;
 
     public boolean isNanoVGActive() {
-        return NanoVGService.isAvailable() && !VulkanUtil.isVulkan();
+        return Renderer2D.isNanoVGActive();
     }
 
     // High performance zero-allocation reusable LWJGL native buffers
