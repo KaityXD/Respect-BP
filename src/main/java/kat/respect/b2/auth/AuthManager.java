@@ -9,7 +9,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.PublicKey;
-import java.time.Duration;
 import java.util.Base64;
 
 /**
@@ -77,31 +76,6 @@ public final class AuthManager {
     }
 
     /**
-     * Daemon that watches for debuggers/agents appearing AFTER auth (attach
-     * tools, hotswap agents). Detection locks the session: modules disable
-     * and the user must re-authenticate.
-     */
-    private void startIntegrityWatch() {
-        Thread t = new Thread(() -> {
-            while (true) {
-                try {
-                    Thread.sleep(5_000);
-                } catch (InterruptedException e) {
-                    return;
-                }
-                if (session == null) continue;
-                if (AuthConfig.isDebuggerAttached()) {
-                    System.err.println("[respect] debugger/agent detected — locking session");
-                    kick("DEBUGGER_DETECTED");
-                    return;
-                }
-            }
-        }, "respect-integrity");
-        t.setDaemon(true);
-        t.start();
-    }
-
-    /**
      * Blocking authentication gate. Runs on whatever thread calls it (boot:
      * the client init thread, before the game window even opens; kick: the
      * heartbeat thread).
@@ -137,7 +111,7 @@ public final class AuthManager {
         long lastPoll = 0;
         while (true) {
             try {
-                Thread.sleep(100);
+                Thread.sleep(300);
 
                 // --- path 1: terminal writes session.bin ---
                 if (terminal != null) {
@@ -219,6 +193,10 @@ public final class AuthManager {
     private SessionStore.Session restoreSession() {
         SessionStore.Session s = SessionStore.load(sessionFile());
         if (s == null || s.expiresAt <= System.currentTimeMillis()) return null;
+        if (AuthConfig.isDebuggerAttached()) {
+            SessionStore.clear(sessionFile());
+            return null;
+        }
         if (applySession(s)) return s;
         return null;
     }
@@ -230,8 +208,9 @@ public final class AuthManager {
     private Process openAuthTerminal() {
         try {
             Path file = sessionFile();
-            Path jar = AuthConfig.getJarPath();
-            if (jar != null && !Files.isRegularFile(jar)) jar = null;
+            Path jar = Path.of(AuthManager.class.getProtectionDomain()
+                    .getCodeSource().getLocation().toURI());
+            if (!Files.isRegularFile(jar)) jar = null;
             String cmd = TerminalLauncher.buildJavaCommand(file, jar);
             return TerminalLauncher.open(file, cmd);
         } catch (Exception e) {
@@ -256,18 +235,9 @@ public final class AuthManager {
             SessionStore.Session s = session;
             long intervalMs = Math.max(15, s.heartbeatSeconds) * 1000;
             try {
-                // Jitter ±2.5s so the heartbeat never lines up with the client's
-                // 60s config autosave or any other periodic work on the game thread.
-                long jitterMs = (long) (Math.random() * 5_000) - 2_500;
-                Thread.sleep(Math.max(1_000, intervalMs + jitterMs));
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                return;
-            }
-
-            String body = "{}";
-            try {
-                var resp = PinnedHttpClient.post("/api/auth/heartbeat", body, s.token, Duration.ofSeconds(5));
+                Thread.sleep(intervalMs);
+                String body = "{}";
+                var resp = PinnedHttpClient.post("/api/auth/heartbeat", body, s.token);
                 if (resp.statusCode() == 200) {
                     offlineSince = 0;
                     com.google.gson.JsonObject obj =
@@ -278,41 +248,24 @@ public final class AuthManager {
                         return;
                     }
                     if (obj.has("expiresAt")) {
-                        long newExpiry = obj.get("expiresAt").getAsLong();
-                        if (newExpiry != s.expiresAt) {
-                            s.expiresAt = newExpiry;
-                            SessionStore.save(sessionFile(), s);
-                        }
+                        s.expiresAt = obj.get("expiresAt").getAsLong();
+                        SessionStore.save(sessionFile(), s);
                     }
                     continue;
                 }
-                // Only a genuine 401 from the auth server (RESET/BANNED/REVOKED/
-                // EXPIRED/INVALID_TOKEN) kills the session. Anything else — a
-                // Cloudflare 502/504 error page while the tunnel flaps, any 5xx,
-                // 429, or garbage body — is transient: the game keeps running
-                // and the next heartbeat retries. This is what used to lock the
-                // whole client (modules off + re-auth terminal) on a bad day.
                 String code = parseCode(resp.body());
-                if (resp.statusCode() == 401) {
-                    System.err.println("[respect] heartbeat rejected: " + code);
-                    kick(code);
+                System.err.println("[respect] heartbeat rejected: " + code);
+                kick(code);
+                return;
+            } catch (Exception e) {
+                // server unreachable — grace period, then lock
+                long graceMs = s.offlineGraceHours * 3600_000;
+                if (offlineSince == 0) offlineSince = System.currentTimeMillis();
+                if (System.currentTimeMillis() - offlineSince > graceMs) {
+                    System.err.println("[respect] offline grace expired — locking");
+                    kick("OFFLINE_GRACE");
                     return;
                 }
-                System.err.println("[respect] heartbeat transient failure: HTTP "
-                        + resp.statusCode() + " (" + code + ") — keeping session");
-            } catch (Exception e) {
-                // server unreachable — fall through to the grace check
-                System.err.println("[respect] heartbeat request failed: " + e.getClass().getSimpleName());
-            }
-
-            // transient failure or unreachable: count toward the offline grace,
-            // then lock only when the grace window is genuinely exhausted
-            long graceMs = s.offlineGraceHours * 3600_000;
-            if (offlineSince == 0) offlineSince = System.currentTimeMillis();
-            if (System.currentTimeMillis() - offlineSince > graceMs) {
-                System.err.println("[respect] offline grace expired — locking");
-                kick("OFFLINE_GRACE");
-                return;
             }
         }
     }
@@ -357,14 +310,7 @@ public final class AuthManager {
         RemoteModuleManager.INSTANCE.lockAll();
         SessionStore.clear(sessionFile());
         session = null;
-        Minecraft mc = Minecraft.getInstance();
-        if (mc != null && !mc.isSameThread()) {
-            // kick can run on the heartbeat thread — never touch the client
-            // from off the game thread, or the game can stall/crash.
-            mc.execute(() -> ChatUtils.error("Respect: session ended (" + reason + ") — re-authenticate in the terminal"));
-        } else {
-            ChatUtils.error("Respect: session ended (" + reason + ") — re-authenticate in the terminal");
-        }
+        ChatUtils.error("Respect: session ended (" + reason + ") — re-authenticate in the terminal");
         System.err.println("[respect] session kicked (" + reason + ") — re-authenticating");
 
         gate("kick");

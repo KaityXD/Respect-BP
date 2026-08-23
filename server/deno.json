@@ -1,7 +1,7 @@
 {
   "tasks": {
-    "dev": "deno run --allow-net --allow-read --allow-write --allow-env --allow-run --unstable-kv src/main.ts",
-    "start": "deno run --allow-net --allow-read --allow-write --allow-env --allow-run --unstable-kv src/main.ts",
+    "dev": "deno run --allow-net --allow-read --allow-write --allow-env --unstable-kv src/main.ts",
+    "start": "deno run --allow-net --allow-read --allow-write --allow-env --unstable-kv src/main.ts",
     "gen-keys": "deno run --allow-read --allow-write scripts/gen-keys.ts"
   },
   "compilerOptions": {

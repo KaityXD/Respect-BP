@@ -128,19 +128,9 @@ public final class PinnedHttpClient {
     }
 
     public static HttpResponse<String> post(String path, String json, String bearer) throws Exception {
-        return post(path, json, bearer, Duration.ofSeconds(8));
-    }
-
-    /**
-     * POST with a per-request timeout. The heartbeat uses a short one so a dead
-     * tunnel/dns fails fast instead of pinning the thread for the full 15s.
-     * The request timeout covers connect + TLS + response, so this bounds the
-     * whole exchange even though the shared client's connectTimeout is 10s.
-     */
-    public static HttpResponse<String> post(String path, String json, String bearer, Duration timeout) throws Exception {
         HttpRequest.Builder b = HttpRequest.newBuilder()
                 .uri(URI.create(AuthConfig.getServerUrl() + path))
-                .timeout(timeout)
+                .timeout(Duration.ofSeconds(15))
                 .header("Content-Type", "application/json")
                 .header("User-Agent", "respect-client/2");
         if (bearer != null) b.header("Authorization", "Bearer " + bearer);

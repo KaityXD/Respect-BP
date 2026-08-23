@@ -45,29 +45,26 @@ return the same error (no account oracle).
 |---|---|
 | Transport | HTTPS + **TLS SPKI pinning** (client refuses to talk to any other key) |
 | Server authenticity | **Ed25519** signatures over canonical strings (login payload + module manifest). Pubkey pinned in the build |
-| Module delivery | **AES-256-GCM**, per-session key issued INSIDE the signed login payload. The server derives it from its own master secret; the client holds **no long-lived key material** (no master key in the jar) |
-| Per-user obfuscation | The server re-obfuscates the whole module set **per account** (ProGuard, unique package tag) at delivery time and caches it. A leaked jar identifies the leaker by its class names alone, and a crack built for one user's set does not match anyone else's |
-| Client integrity | `server/modules/client-jar.sha256` (written by build.sh) pins the official jar's sha256; login + pending reject anything else (`TAMPERED`) |
+| Module delivery | **AES-256-GCM**, key = `HKDF(masterKey, sha256("hwid:"+hwidHash), "respect:modules:"+token)` — unique per session, per user, per machine |
 | Session blob | AES-256-GCM keyed by HKDF(HWID + embedded salt) — copying the blob to another PC fails |
 | Key storage | Only SHA-256 hashes of keys and HWIDs stored server-side; raw key shown once |
-| Dev mode | Compiled into the build (`IS_DEV`): production jars have no runtime switch, no extracted-folder bypass, no `-Drespect.dev` |
-| Anti-dump | Class bytes zeroed after `defineClass`; per-account watermarks retained for leak tracing; debugger/agent detection at boot and while running |
-| Sessions | Short-lived tokens, sliding renewal on heartbeat, revocable server-side, single-session enforcement, IP-change tracking |
+| Strings | Server URL, pins and keys are XOR-obfuscated build-time constants (never plain in the jar) |
+| Sessions | Short-lived tokens, sliding renewal on heartbeat, revocable server-side, single-session enforcement |
 
 ### Auth lifecycle
 
 ```
-launch → tamper check (prod jar, no debugger/agent)
-   → session.bin valid? ──yes──► modules load (parallel + disk cache) → heartbeat
-          │ no
-          ▼
-   spawn auth terminal (username prefill, 2s auto-close)
-   login → server binds key↔HWID → session.bin written
+launch → session.bin valid? ──yes──► modules load → heartbeat loop (60s)
+          │ no                             │
+          ▼                                ▼ server says RESET/BANNED/REVOKED
+   spawn auth terminal               lock: all modules disabled,
+   (banner, HWID, key prompt)        session wiped, terminal reopens
+          │
+   login → server binds key↔HWID (first time) → writes session.bin
 ```
 
 Offline grace: if the server is unreachable the client keeps running for
-`offlineGraceHours`, then locks. Module jars are cached on disk encrypted
-with the session key — restarts with a valid session skip downloads.
+`offlineGraceHours`, then locks.
 
 ## Server setup
 
@@ -110,19 +107,17 @@ deno run --allow-net scripts/spki-pin.ts https://auth.yourdomain.com
 
 ## Building the client with secrets
 
-One command bakes every secret into the jar. No master key goes into the
-client anymore — the per-session module key is issued by the server:
+One command bakes every secret into the jar (XOR-obfuscated):
 
 ```bash
 ./gradlew build \
   -PrespectServerUrl=https://auth.yourdomain.com \
   -PrespectSpkiPin=<pin from spki-pin.ts> \
-  -PrespectServerPubkey=<ed25519 publicKey from config.json>
+  -PrespectServerPubkey=<ed25519 publicKey from config.json> \
+  -PrespectModuleMasterKey=<moduleMasterKey from config.json>
 ```
 
-Without the properties the build is dev-only (localhost, no pinning) and
-compiles `IS_DEV=true` — dev mode can never be switched on at runtime in a
-shipped jar.
+Without the properties the build is dev-only (localhost, no pinning).
 
 Ship `build/libs/respect-b2-b2.0.jar`. It contains **zero module code**.
 
@@ -140,11 +135,8 @@ manifest changes on next request anyway via `reloadModules`).
 Commands register on `deno task start` (bot runs in the same process):
 
 - `/register key:…` — user claims a key and picks username + password in a modal (required before first login)
-- `/login` — authorize this machine (HWID) to launch — no terminal needed
-- `/renew key:…` — self-serve: swap in a new key when yours expires (username, password, HWID binding all kept; no admin needed)
 - `/genkey plan:… days:… [count]` — admin creates keys (raw key shown once)
 - `/keys` — admin listing
-- `/rekey user:… key:…` — admin: swap the key on any account
 - `/reset-hwid user:…` — admin allows the account to rebind to a new machine
 - `/ban user:… [reason]` / `/unban user:…` — admin
 - `/userinfo user:…` — admin status dump
@@ -179,36 +171,25 @@ Login errors: `INVALID_CREDENTIALS`, `HWID_MISMATCH`, `HWID_BOUND`,
 ./gradlew runClient
 ```
 
-Dev builds are dev because the gradle build ran without prod secrets
-(`IS_DEV=true` compiled in) — no runtime flags, no directory tricks. They skip
-auth and load plaintext module jars from `modules/build/libs/`. To test the
-real auth flow under runClient: `./gradlew runClient -PrespectProdTest`.
+Dev builds (classes loaded from a directory, or `-Drespect.dev=true`) skip auth
+and load plaintext module jars from `modules/build/libs/` — the client must be
+built with the server running on `http://localhost:8443` for the terminal flow.
 
 ## What this protects against (honest threat model)
 
 - **Sharing the client**: requires a valid key bound to your HWID; key → one machine.
-- **Sharing modules**: jars are encrypted with a per-session key issued in the
-  signed login payload — a dumped jar blob is useless to anyone else.
+- **Sharing modules**: jars are encrypted per-session with a key derived from the
+  session token — a dumped jar blob is useless to anyone else, and decrypted
+  classes exist only in memory.
 - **Fake auth servers / patched hosts**: Ed25519 signature + TLS pinning.
 - **Session blob copying**: encrypted with an HWID-derived key.
-- **Brute forcing keys**: rate limiting (socket-IP based, header spoofing
-  fixed) + unguessable key alphabet.
-- **Heap dumps**: class byte arrays are zeroed after definition, so a plain
-  heap dump no longer contains plaintext module code.
-- **Leak tracing**: every delivered jar carries a per-account watermark that
-  the client retains in memory for the session — a leaked set of modules can
-  be traced back to the account that pulled it.
-- **Expired-key hell**: `/renew` keeps username/password/HWID binding; the
-  only thing that changes is the key.
-- **Not protected**: a paying user attaching a JVM agent and dumping classes
-  directly out of the metaspace (inherent to any client-side mod — the
-  protection is that only paying users ever *have* the modules at all, and
-  detection/watermarks make casual redistribution traceable).
+- **Brute forcing keys**: rate limiting + unguessable key alphabet.
+- **Not protected**: a paying user dumping their own memory at runtime (inherent
+  to any client-side mod — the protection is that only paying users ever *have*
+  the modules at all).
 
 ## Secrets checklist
 
 - `server/config.json` — never commit (gitignored)
 - Client build properties — pass on the command line, never commit
-- `w` at the repo root used to contain an API key — **deleted from the
-  working tree, but it's still in git history: rotate that key and purge
-  it from history**
+- The `w` file at the repo root contains an old token and should be deleted

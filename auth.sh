@@ -175,7 +175,7 @@ start_server_window() {
 
     log_step "Starting Respect Auth Server on port ${port}..."
 
-    local start_cmd="deno run --allow-net --allow-read --allow-write --allow-env --allow-run --unstable-kv src/main.ts 2>&1 | tee -a \"${log_file}\""
+    local start_cmd="deno run --allow-net --allow-read --allow-write --allow-env --unstable-kv src/main.ts 2>&1 | tee -a \"${log_file}\""
 
     if ! session_exists; then
         tmux new-session -d -s "$TMUX_SESSION" -n "server" -c "$SERVER_DIR"
@@ -224,7 +224,7 @@ start_bot_window() {
 
     log_step "Starting Discord Bot..."
 
-    local start_cmd="\"${python_bin}\" -u bot.py 2>&1 | tee -a \"${log_file}\""
+    local start_cmd="\"${python_bin}\" bot.py 2>&1 | tee -a \"${log_file}\""
 
     if ! session_exists; then
         tmux new-session -d -s "$TMUX_SESSION" -n "bot" -c "$SERVER_DIR"

@@ -20,7 +20,6 @@ async function route(req: Request): Promise<Response> {
     if (method === "GET" && path === "/api/auth/pending") return await api.handlePending(req);
     if (method === "POST" && path === "/api/auth/heartbeat") return await api.handleHeartbeat(req);
     if (method === "POST" && path === "/api/auth/logout") return await api.handleLogout(req);
-    if (method === "POST" && path === "/api/auth/renew") return await api.handleDiscordRenew(req);
 
     // ---- modules (session-gated) ----
     if (method === "GET" && path === "/api/modules/manifest") return await api.handleManifest(req);
@@ -83,19 +82,11 @@ if (!config.ed25519.privateKey || !config.moduleMasterKey || !config.adminToken)
   Deno.exit(1);
 }
 
-Deno.serve({ port: config.port, hostname: config.host }, async (req, connInfo) => {
-  // Real socket address, attached server-side (client-supplied headers with
-  // the same name are stripped first — rate limiting must never trust a
-  // spoofable x-forwarded-for).
-  const headers = new Headers(req.headers);
-  headers.delete("x-respect-real-ip");
-  headers.set("x-respect-real-ip", connInfo.remoteAddr.hostname);
-  const req2 = new Request(req, { headers });
-
+Deno.serve({ port: config.port, hostname: config.host }, async (req) => {
   const started = performance.now();
-  const res = await route(req2);
+  const res = await route(req);
   console.log(
-    `[http] ${req2.method} ${new URL(req2.url).pathname} ${res.status} ${Math.round(performance.now() - started)}ms`,
+    `[http] ${req.method} ${new URL(req.url).pathname} ${res.status} ${Math.round(performance.now() - started)}ms`,
   );
   return res;
 });

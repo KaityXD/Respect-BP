@@ -34,13 +34,6 @@ public final class RespectB2 {
 
     /** Posted every client tick from the entrypoint's ClientTickEvents hook. */
     public void onUpdate() {
-        // Redundant gate sweep: even if a patched jar bypasses the veto in
-        // Module#setEnabled, any locked state disables every module here.
-        if (!kat.respect.b2.auth.AuthConfig.isDevMode()
-                && kat.respect.b2.auth.AuthGate.isLocked()) {
-            kat.respect.b2.loader.RemoteModuleManager.INSTANCE.lockAll();
-        }
-
         EventBus.INSTANCE.post(new TickEvent(TickEvent.Phase.PRE));
         EventBus.INSTANCE.post(new PlayerTickEvent());
         EventBus.INSTANCE.post(new TickEvent(TickEvent.Phase.POST));

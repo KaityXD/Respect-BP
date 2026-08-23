@@ -2,22 +2,16 @@ package kat.respect.b2.auth;
 
 import java.net.URISyntaxException;
 import java.net.URL;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 
 /**
  * Runtime view of the build-time {@link AuthConstants} plus environment
- * detection (dev vs shipped jar, debuggers/agents, tampered layouts).
- *
- * Dev mode is decided ONCE at compile time ({@code AuthConstants.IS_DEV()}).
- * A production jar can never enter dev mode: no system property, no
- * extracted-folder install, nothing. The old {@code -Drespect.dev} switch is
- * intentionally gone.
+ * detection (dev vs shipped jar).
  */
 public final class AuthConfig {
 
-    private static final boolean DEV = AuthConstants.IS_DEV() && !Boolean.getBoolean("respect.forceProd");
+    private static final Boolean DEV = detectDev();
 
     public static String getServerUrl() {
         return AuthConstants.SERVER_URL().replaceAll("/+$", "");
@@ -33,51 +27,46 @@ public final class AuthConfig {
         return AuthConstants.SERVER_PUBKEY_B64();
     }
 
+    public static String getModuleMasterKeyB64() {
+        return AuthConstants.MODULE_MASTER_KEY_B64();
+    }
+
     public static String getSessionSalt() {
         return AuthConstants.SESSION_SALT();
     }
 
     /**
-     * Compile-time flag. Dev builds (gradle without prod secrets) are dev;
-     * shipped jars are never dev. {@code -Drespect.forceProd=true} lets a dev
-     * build exercise the real auth flow under runClient — it cannot turn a
-     * production jar into anything. Cached once: this runs every client tick.
+     * True when running from a classes directory (loom dev environment) or
+     * when -Drespect.dev=true. Shipped jars are never dev.
      */
     public static boolean isDevMode() {
         return DEV;
     }
 
-    /**
-     * Safely resolves the jar file path from the CodeSource location across platforms
-     * and custom classloaders (handling jar:file:, nested jars, Windows paths).
-     */
-    public static Path getJarPath() {
+    private static boolean detectDev() {
+        // -Drespect.forceProd=true lets you test the real auth flow under runClient
+        if (Boolean.getBoolean("respect.forceProd")) return false;
+        if (Boolean.getBoolean("respect.dev")) return true;
         try {
             URL loc = AuthConfig.class.getProtectionDomain().getCodeSource().getLocation();
-            if (loc == null) return null;
-            String urlStr = loc.toExternalForm();
-            if (urlStr.startsWith("jar:file:")) {
-                urlStr = urlStr.substring(4);
-            }
-            int bangIdx = urlStr.indexOf('!');
-            if (bangIdx > 0) {
-                urlStr = urlStr.substring(0, bangIdx);
-            }
-            if (urlStr.startsWith("file:")) {
-                return Path.of(new java.net.URI(urlStr));
-            }
-            return Paths.get(loc.toURI());
-        } catch (Throwable t) {
-            return null;
+            if (loc == null) return true;
+            Path p = Paths.get(loc.toURI());
+            return java.nio.file.Files.isDirectory(p);
+        } catch (URISyntaxException | IllegalArgumentException e) {
+            return false;
         }
     }
 
-    public static boolean isTamperedEnvironment() {
-        return false;
-    }
-
+    /** Best-effort debugger detection (checks JVMTI agent args). */
     public static boolean isDebuggerAttached() {
-        return false;
+        try {
+            java.lang.management.RuntimeMXBean rt = java.lang.management.ManagementFactory.getRuntimeMXBean();
+            String args = String.join(" ", rt.getInputArguments());
+            return args.contains("-agentlib:jdwp") || args.contains("-Xrunjdwp")
+                    || args.contains("jdwp");
+        } catch (Throwable t) {
+            return false;
+        }
     }
 
     private AuthConfig() {

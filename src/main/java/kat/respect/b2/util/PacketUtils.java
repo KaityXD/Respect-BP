@@ -199,9 +199,37 @@ public final class PacketUtils {
         send(new ServerboundSetCarriedItemPacket(slot));
     }
 
+    private static java.lang.reflect.Field cachedSlotField = null;
+    private static boolean slotFieldResolved = false;
+
+    private static java.lang.reflect.Field resolveSlotField() {
+        if (slotFieldResolved) return cachedSlotField;
+        slotFieldResolved = true;
+        try {
+            java.lang.reflect.Field f = net.minecraft.world.entity.player.Inventory.class.getDeclaredField("selected");
+            f.setAccessible(true);
+            cachedSlotField = f;
+        } catch (Exception e) {
+            try {
+                java.lang.reflect.Field f = net.minecraft.world.entity.player.Inventory.class.getDeclaredField("selectedSlot");
+                f.setAccessible(true);
+                cachedSlotField = f;
+            } catch (Exception ex) {
+                cachedSlotField = null;
+            }
+        }
+        return cachedSlotField;
+    }
+
     public static int getSelectedSlot() {
         if (mc.player == null) return 0;
-        return ((kat.respect.b2.mixin.IInventoryAccessor) mc.player.getInventory()).getSelected();
+        java.lang.reflect.Field f = resolveSlotField();
+        if (f == null) return 0;
+        try {
+            return f.getInt(mc.player.getInventory());
+        } catch (Exception e) {
+            return 0;
+        }
     }
 
     public static void setSelectedSlot(int slot) {
@@ -209,14 +237,31 @@ public final class PacketUtils {
         if (slot < 0 || slot > 8) return;
         if (getSelectedSlot() == slot) return;
 
-        ((kat.respect.b2.mixin.IInventoryAccessor) mc.player.getInventory()).setSelected(slot);
+        java.lang.reflect.Field f = resolveSlotField();
+        if (f != null) {
+            try {
+                f.setInt(mc.player.getInventory(), slot);
+            } catch (Exception e) {}
+        }
 
         if (mc.gameMode != null) {
             try {
                 java.lang.reflect.Field fc = net.minecraft.client.multiplayer.MultiPlayerGameMode.class.getDeclaredField("carriedIndex");
                 fc.setAccessible(true);
                 fc.setInt(mc.gameMode, slot);
-            } catch (Exception ignored) {}
+            } catch (Exception e) {
+                try {
+                    for (java.lang.reflect.Field field : net.minecraft.client.multiplayer.MultiPlayerGameMode.class.getDeclaredFields()) {
+                        if (field.getType() == int.class) {
+                            field.setAccessible(true);
+                            int val = field.getInt(mc.gameMode);
+                            if (val >= 0 && val <= 8) {
+                                field.setInt(mc.gameMode, slot);
+                            }
+                        }
+                    }
+                } catch (Exception ex) {}
+            }
         }
 
         send(new ServerboundSetCarriedItemPacket(slot));
@@ -225,18 +270,6 @@ public final class PacketUtils {
     public static void sendUseItem(InteractionHand hand) {
         if (mc.player == null) return;
         send(new ServerboundUseItemPacket(hand, 0, mc.player.getYRot(), mc.player.getXRot()));
-    }
-
-    /**
-     * useItem with an explicit rotation — required when a silent rotation is in
-     * effect: the packet's yaw/pitch must match what the server already saw in
-     * the move packets, otherwise GrimAC BadPacketsJ flags the mismatch. This is
-     * also the correct packet for bucket pickup; useItemOn against a fluid
-     * source gets flagged as a liquid/air block place.
-     */
-    public static void sendUseItem(InteractionHand hand, float yaw, float pitch) {
-        if (mc.player == null) return;
-        send(new ServerboundUseItemPacket(hand, 0, yaw, pitch));
     }
 
     public static void sendUseItem() {

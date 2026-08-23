@@ -372,13 +372,5 @@ public class ShieldStun extends Module {
         if (stack.is(Items.WOODEN_AXE)) return 10;
         return 5;
     }
-
-    public int getOriginalSlot() {
-        return originalSlot;
-    }
-
-    public boolean isBusy() {
-        return state != State.IDLE;
-    }
 }
 

@@ -20,7 +20,6 @@
 -flattenpackagehierarchy 'kat.respect.b2.o'
 -useuniqueclassmembernames
 -dontusemixedcaseclassnames
--overloadaggressively
 -renamesourcefileattribute SourceFile
 
 -keepattributes Exceptions,InnerClasses,Signature,Deprecated,EnclosingMethod
@@ -31,27 +30,19 @@
 # --- Fabric entrypoint (fabric.mod.json) ------------------------------------
 -keep public class kat.respect.b2.RespectB2Mod { *; }
 
-# --- Auth terminal entry point (spawned by name via `java -cp jar ...`) -----
--keep class kat.respect.b2.auth.AuthTerminal {
-    public static void main(java.lang.String[]);
-}
-
 # --- Mixins + accessors (respectb2.mixins.json; accessors are module API) ----
 -keep class kat.respect.b2.mixin.** { *; }
 
 # --- Module API surface: remote module jars reference these by name ---------
-# Class names must survive (module jars are compiled against them), but only
-# the public/protected surface — private internals get renamed like
-# everything else.
--keep class kat.respect.b2.bridge.** { public protected *; }
--keep class kat.respect.b2.event.** { public protected *; }
--keep class kat.respect.b2.friend.** { public protected *; }
--keep class kat.respect.b2.gui.** { public protected *; }
--keep class kat.respect.b2.module.** { public protected *; }
--keep class kat.respect.b2.nanovg.** { public protected *; }
--keep class kat.respect.b2.render.** { public protected *; }
--keep class kat.respect.b2.rotation.** { public protected *; }
--keep class kat.respect.b2.util.** { public protected *; }
+-keep class kat.respect.b2.bridge.** { *; }
+-keep class kat.respect.b2.event.** { *; }
+-keep class kat.respect.b2.friend.** { *; }
+-keep class kat.respect.b2.gui.** { *; }
+-keep class kat.respect.b2.module.** { *; }
+-keep class kat.respect.b2.nanovg.** { *; }
+-keep class kat.respect.b2.render.** { *; }
+-keep class kat.respect.b2.rotation.** { *; }
+-keep class kat.respect.b2.util.** { *; }
 
 # noise from nested-jar libs that aren't on the library classpath
 -dontwarn kotlin.**

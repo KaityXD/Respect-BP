@@ -53,8 +53,6 @@ export interface Session {
   expiresAt: number;
   lastSeenAt: number;
   ip: string;
-  /** Distinct IPs seen on this session (for abuse review). */
-  lastIps?: string[];
 }
 
 // ---------------------------------------------------------------------------

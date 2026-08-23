@@ -4,7 +4,7 @@
 import { config } from "./config.ts";
 import {
   b64, unb64, sha256, sha256B64, signEd25519, randomToken,
-  hashPassword, verifyPassword, deriveSessionModuleKey,
+  hashPassword, verifyPassword,
 } from "./crypto.ts";
 import * as db from "./db.ts";
 import { buildManifest, encryptJarForSession, reloadModules, loadModules } from "./modules.ts";
@@ -47,60 +47,6 @@ function bearer(req: Request): string | null {
   return h.slice(7);
 }
 
-/**
- * Client IP for rate limiting, in trust order:
- *  1. cf-connecting-ip (set by Cloudflare, never spoofable)
- *  2. x-forwarded-for — only when config.rateLimit.trustProxy is set
- *     (i.e. a trusted reverse proxy you control is in front)
- *  3. x-respect-real-ip — the socket address Deno.serve itself saw
- * A direct-to-server attacker can spoof anything except #1 and #3.
- */
-function clientIp(req: Request): string {
-  const cf = req.headers.get("cf-connecting-ip");
-  if (cf) return cf;
-  if (config.rateLimit.trustProxy) {
-    const xff = req.headers.get("x-forwarded-for");
-    if (xff) return xff.split(",")[0].trim();
-  }
-  return req.headers.get("x-respect-real-ip") ?? "local";
-}
-
-// ---------------------------------------------------------------------------
-// Client jar integrity (pinned release hash, written by build.sh)
-// ---------------------------------------------------------------------------
-
-let pinnedJarHashes: Set<string> | null | undefined;
-let pinnedJarHashAt = 0;
-
-/**
- * The sha256 of the official client jar(s), or null when no pin file exists
- * (dev). Read from server/modules/client-jar.sha256 (written by build.sh
- * right after obfuscation) with a 5s cache, so a redeploy takes effect
- * without a server restart in either direction. Supports multiple hashes (one per line).
- */
-async function pinnedClientHashes(): Promise<Set<string> | null> {
-  if (Date.now() - pinnedJarHashAt < 5_000) return pinnedJarHashes ?? null;
-  pinnedJarHashAt = Date.now();
-  try {
-    const txt = await Deno.readTextFile(new URL("../modules/client-jar.sha256", import.meta.url));
-    const lines = txt.split(/\r?\n/)
-      .map((l) => l.trim().toLowerCase())
-      .filter((l) => l.length === 64 && !l.startsWith("#"));
-    pinnedJarHashes = lines.length > 0 ? new Set(lines) : null;
-  } catch {
-    pinnedJarHashes = null;
-  }
-  return pinnedJarHashes;
-}
-
-async function requireOfficialJar(jarHash: string | undefined): Promise<void> {
-  const pinned = await pinnedClientHashes();
-  if (!pinned || pinned.size === 0) return; // no pin file — check off (dev)
-  if (!jarHash || !pinned.has(jarHash.toLowerCase())) {
-    throw new ApiError(403, "TAMPERED", "client jar integrity check failed");
-  }
-}
-
 // ---------------------------------------------------------------------------
 // Rate limiting (in-memory per IP)
 // ---------------------------------------------------------------------------
@@ -135,11 +81,10 @@ interface LoginBody {
   key?: string;
   hwid: string;
   clientVersion?: string;
-  jarHash?: string;
 }
 
 export async function handleLogin(req: Request): Promise<Response> {
-  const ip = clientIp(req);
+  const ip = req.headers.get("x-forwarded-for")?.split(",")[0] ?? "local";
   checkRate(ip);
 
   const body = await readJson<LoginBody>(req);
@@ -150,9 +95,6 @@ export async function handleLogin(req: Request): Promise<Response> {
     throw new ApiError(400, "BAD_REQUEST", "username, password and hwid required");
   }
   if (hwid.length < 16 || hwid.length > 256) throw new ApiError(400, "BAD_HWID", "invalid hwid");
-
-  // jar integrity first — patched jars never even reach the credential check
-  await requireOfficialJar(body.jarHash);
 
   const hwidHash = db.hashHwid(hwid);
   const account = await db.getAccount(username);
@@ -173,9 +115,7 @@ export async function handleLogin(req: Request): Promise<Response> {
   }
   if (key.expiresAt && key.expiresAt < Date.now()) {
     recordFailure(ip);
-    const expiredOn = new Date(key.expiresAt).toISOString().slice(0, 10);
-    throw new ApiError(401, "EXPIRED",
-      `license expired on ${expiredOn} — grab a new key and run /renew in the discord`);
+    throw new ApiError(401, "EXPIRED", "key expired");
   }
 
   const payload = await bindAndIssue(account, key, hwidHash, ip);
@@ -258,11 +198,6 @@ async function bindAndIssue(
     await db.putUser(lastUser);
   }
 
-  // Per-session module decryption key: the server derives it from its own
-  // master secret and ships it inside the signed payload. The client never
-  // holds any long-lived key material (no master key in the jar anymore).
-  const moduleKey = b64(await deriveSessionModuleKey(config.moduleMasterKey, token, hwidHash));
-
   const payload = {
     token,
     hwidHash,
@@ -272,7 +207,6 @@ async function bindAndIssue(
     issuedAt: now,
     heartbeatSeconds: config.auth.heartbeatSeconds,
     offlineGraceHours: config.auth.offlineGraceHours,
-    moduleKey,
     publicKey: config.ed25519.publicKey,
   };
   // Signature over a canonical string both sides rebuild byte-for-byte
@@ -281,7 +215,6 @@ async function bindAndIssue(
     payload.token, payload.hwidHash, payload.keyId, payload.plan,
     String(payload.expiresAt), String(payload.issuedAt),
     String(payload.heartbeatSeconds), String(payload.offlineGraceHours),
-    payload.moduleKey,
     payload.publicKey,
   ].join("\n");
   const signature = await signEd25519(config.ed25519.privateKey, te.encode(canonical));
@@ -308,7 +241,7 @@ const PENDING_WINDOW_MS = 10 * 60_000; // a /login permit is valid for 10 minute
  */
 export async function handleDiscordAuthorize(req: Request): Promise<Response> {
   requireAdmin(req);
-  const ip = clientIp(req);
+  const ip = req.headers.get("x-forwarded-for")?.split(",")[0] ?? "local";
   const body = await readJson<{ hwid?: string; discordUserId?: string }>(req);
   const hwid = (body.hwid ?? "").trim();
   const discordUserId = (body.discordUserId ?? "").trim();
@@ -347,7 +280,6 @@ export async function handlePending(req: Request): Promise<Response> {
   const url = new URL(req.url);
   const hwid = (url.searchParams.get("hwid") ?? "").trim();
   if (!hwid) throw new ApiError(400, "BAD_REQUEST", "hwid required");
-  await requireOfficialJar(url.searchParams.get("jar") ?? undefined);
   const hwidHash = db.hashHwid(hwid);
 
   const entry = pendingLaunches.get(hwidHash);
@@ -366,58 +298,6 @@ export function purgePendingLaunches(): void {
   for (const [hwidHash, entry] of pendingLaunches) {
     if (entry.expiresAt < now) pendingLaunches.delete(hwidHash);
   }
-}
-
-/**
- * Self-serve renewal: a user whose key expired buys a new key and runs
- * /renew in the discord. The bot calls this (admin-gated) with the discord
- * user id; the new key must be UNCLAIMED and unexpired. The account keeps
- * its username, password, discord link and HWID binding — no admin involved,
- * no re-register dance. Old sessions die so the client re-authenticates.
- */
-export async function handleDiscordRenew(req: Request): Promise<Response> {
-  requireAdmin(req);
-  const body = await readJson<{ discordUserId?: string; key?: string }>(req);
-  const discordUserId = (body.discordUserId ?? "").trim();
-  const rawKey = (body.key ?? "").trim().toUpperCase();
-  if (!discordUserId || !rawKey) {
-    throw new ApiError(400, "BAD_REQUEST", "discordUserId and key required");
-  }
-  const account = await db.findAccountByDiscordId(discordUserId);
-  if (!account) {
-    throw new ApiError(404, "ACCOUNT_NOT_LINKED", "no account linked to this discord user — run /register first");
-  }
-  const newKey = await db.getKeyByHash(db.hashToken(rawKey));
-  if (!newKey) throw new ApiError(404, "INVALID_KEY", "invalid key");
-  if (newKey.status === "REVOKED") throw new ApiError(400, "REVOKED", "key revoked");
-  if (newKey.expiresAt && newKey.expiresAt < Date.now()) {
-    throw new ApiError(400, "EXPIRED", "that key is already expired");
-  }
-  if (newKey.status !== "UNCLAIMED") throw new ApiError(409, "KEY_CLAIMED", "key already claimed");
-
-  const oldKey = await db.getKeyById(account.keyId);
-  account.keyId = newKey.id;
-  await db.putAccount(account);
-  newKey.status = "CLAIMED";
-  newKey.claimedAt = Date.now();
-  newKey.discordUserId = account.discordUserId;
-  newKey.discordTag = account.discordTag;
-  await db.putKey(newKey);
-  if (oldKey && oldKey.status !== "REVOKED") {
-    oldKey.status = "UNCLAIMED";
-    oldKey.claimedAt = null;
-    oldKey.discordUserId = null;
-    oldKey.discordTag = null;
-    await db.putKey(oldKey);
-  }
-  await db.revokeSessionsForAccount(account.username);
-  console.log(`[auth] renewed  user=${account.username} key=${newKey.masked}`);
-  return json(req, 200, {
-    ok: true,
-    username: account.username,
-    plan: newKey.plan,
-    expiresAt: newKey.expiresAt,
-  });
 }
 
 export async function handleHeartbeat(req: Request): Promise<Response> {
@@ -462,21 +342,6 @@ export async function handleHeartbeat(req: Request): Promise<Response> {
 
   session.expiresAt = now + config.auth.sessionHours * 3600_000;
   session.lastSeenAt = now;
-
-  // Track the IPs a token is used from. Token sharing across machines/VPNs
-  // shows up here as many distinct IPs — review-only, no auto-kill (legit
-  // users roam between ISPs/VPNs), but logged loudly for the admin.
-  const ip = clientIp(req);
-  const lastIps = session.lastIps ?? [session.ip];
-  if (!lastIps.includes(ip)) {
-    lastIps.push(ip);
-    if (lastIps.length > 8) lastIps.shift();
-    console.warn(
-      `[auth] session ip change  user=${session.accountId} from=${session.ip} to=${ip} ips=${lastIps.join(",")}`,
-    );
-  }
-  session.ip = ip;
-  session.lastIps = lastIps;
   await db.putSession(session);
 
   const expiresAt = session.expiresAt;
@@ -515,11 +380,8 @@ async function sessionFromToken(token: string | null): Promise<db.Session> {
 
 export async function handleManifest(req: Request): Promise<Response> {
   const session = await sessionFromToken(bearer(req));
-  const manifest = await buildManifest(
-    (data) => signEd25519(config.ed25519.privateKey, data),
-    session.accountId,
-  );
-  console.log(`[modules] manifest -> ${session.accountId}`);
+  const manifest = await buildManifest((data) => signEd25519(config.ed25519.privateKey, data));
+  console.log(`[modules] manifest -> ${session.userKey.slice(0, 12)}…`);
   return json(req, 200, manifest);
 }
 
@@ -575,7 +437,7 @@ async function upsertConfig(accountId: string, name: string, content: string): P
 
 export async function handleConfigUpload(req: Request): Promise<Response> {
   const session = await sessionFromToken(bearer(req));
-  const ip = clientIp(req);
+  const ip = req.headers.get("x-forwarded-for")?.split(",")[0] ?? "local";
   checkRate(ip);
   const body = await readJson<{ name?: string; content?: string }>(req);
   const name = sanitizeConfigName(body.name ?? "");
@@ -1018,7 +880,6 @@ th{color:#888}
 <section><h2>Users</h2><table id="users"><tr><th>hwid</th><th>key</th><th>plan</th><th>discord</th><th>last login</th><th>ip</th><th></th></tr></table></section>
 <script>
 let tok = "";
-function esc(s){return (s??"").toString().replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]))}
 function connectTok(){
   tok = (document.getElementById('tok').value || "").trim();
   if (!tok) { document.getElementById("status").textContent = "please enter token"; return; }
@@ -1040,14 +901,14 @@ function t(ms){return ms?new Date(ms).toISOString().slice(0,16).replace("T"," ")
 async function loadKeys(){document.getElementById("status").textContent="loading…";
 try{const {keys}=await api("/api/admin/keys");const el=document.getElementById("keys");
 el.innerHTML="<tr><th>key</th><th>plan</th><th>status</th><th>discord</th><th>expires</th><th></th></tr>"+keys.map(k=>
-\`<tr><td>\${esc(k.masked)}</td><td>\${esc(k.plan)}</td><td><span class="badge \${esc(k.status)}">\${esc(k.status)}</span></td><td>\${esc(k.discordTag)||"—"}</td><td>\${t(k.expiresAt)}</td>
-<td><button onclick="keyAct('\${esc(k.keyHash||"")}','revoke')">revoke</button></td></tr>\`).join("");
+\`<tr><td>\${k.masked}</td><td>\${k.plan}</td><td><span class="badge \${k.status}">\${k.status}</span></td><td>\${k.discordTag??"—"}</td><td>\${t(k.expiresAt)}</td>
+<td><button onclick="keyAct('\${k.keyHash||""}','revoke')">revoke</button></td></tr>\`).join("");
 const {users}=await api("/api/admin/users");const uel=document.getElementById("users");
 uel.innerHTML="<tr><th>hwid</th><th>key</th><th>plan</th><th>discord</th><th>last login</th><th>ip</th><th></th></tr>"+users.map(u=>
-\`<tr class="\${u.banned?"banned":""}"><td title="\${esc(u.hwidHash)}">\${esc(u.hwidHash).slice(0,14)}…</td><td>\${esc(u.keyMasked)}</td><td>\${esc(u.plan)}</td><td>\${esc(u.discordTag)||"—"}</td><td>\${t(u.lastLoginAt)}</td><td>\${esc(u.lastIp)}</td>
-<td><button onclick="userAct('\${esc(u.hwidHash)}','reset-hwid')">reset hwid</button>
-<button onclick="userAct('\${esc(u.hwidHash)}','unbind')">unbind</button>
-<button onclick="userAct('\${esc(u.hwidHash)}','\${u.banned?"unban":"ban"}')">\${u.banned?"unban":"ban"}</button></td></tr>\`).join("");
+\`<tr class="\${u.banned?"banned":""}"><td title="\${u.hwidHash}">\${u.hwidHash.slice(0,14)}…</td><td>\${u.keyMasked}</td><td>\${u.plan}</td><td>\${u.discordTag??"—"}</td><td>\${t(u.lastLoginAt)}</td><td>\${u.lastIp}</td>
+<td><button onclick="userAct('\${u.hwidHash}','reset-hwid')">reset hwid</button>
+<button onclick="userAct('\${u.hwidHash}','unbind')">unbind</button>
+<button onclick="userAct('\${u.hwidHash}','\${u.banned?"unban":"ban"}')">\${u.banned?"unban":"ban"}</button></td></tr>\`).join("");
 document.getElementById("status").textContent="ok"}catch(e){document.getElementById("status").textContent="error"}}
 async function createKeys(){const plan=document.getElementById("plan").value,durationDays=+document.getElementById("days").value,count=+document.getElementById("count").value;
 const {created}=await api("/api/admin/keys",{method:"POST",body:JSON.stringify({plan,durationDays,count})});

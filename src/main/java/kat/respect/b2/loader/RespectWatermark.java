@@ -30,16 +30,6 @@ final class RespectWatermark {
         return Arrays.copyOf(jar, beginIdx);
     }
 
-    /** Extracts the watermark trailer text (for leak tracing), or null. */
-    static String extract(byte[] jar) {
-        if (jar == null) return null;
-        int endIdx = lastIndexOf(jar, END);
-        if (endIdx < 0) return null;
-        int beginIdx = lastIndexOf(jar, BEGIN, endIdx);
-        if (beginIdx < 0) return null;
-        return new String(jar, beginIdx, endIdx + END.length - beginIdx, StandardCharsets.UTF_8);
-    }
-
     private static int lastIndexOf(byte[] haystack, byte[] needle) {
         return lastIndexOf(haystack, needle, haystack.length);
     }

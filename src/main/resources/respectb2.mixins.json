@@ -22,10 +22,8 @@
 		"IMinecraftAccessor",
 		"MultiPlayerGameModeMixin",
 		"LevelRendererMixin",
-		"GuiMixin",
 		"MinecraftMixin",
 		"IAbstractContainerScreenAccessor",
-		"IInventoryAccessor",
 		"HitboxMixin"
 	],
 	"injectors": {

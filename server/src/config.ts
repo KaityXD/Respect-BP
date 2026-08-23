@@ -39,17 +39,6 @@ export interface ServerConfig {
     /** max login attempts per IP per window */
     loginPerWindow: number;
     windowSeconds: number;
-    /** Trust x-forwarded-for for client IP (only when a proxy YOU control
-     *  sits in front and strips inbound x-forwarded-for). cf-connecting-ip
-     *  is always trusted. Default false. */
-    trustProxy: boolean;
-  };
-  /** Per-user module obfuscation (server/src/obfuscate.ts). Requires java +
-   *  the ProGuard runtime in server/tools (./gradlew exportObfuscator).
-   *  Falls back to plain jars if unavailable. */
-  obfuscation: {
-    enabled: boolean;
-    javaBin: string;
   };
   discord: {
     enabled: boolean;
@@ -105,11 +94,6 @@ function load(): ServerConfig {
     rateLimit: {
       loginPerWindow: fileCfg.rateLimit?.loginPerWindow ?? 5,
       windowSeconds: fileCfg.rateLimit?.windowSeconds ?? 300,
-      trustProxy: fileCfg.rateLimit?.trustProxy ?? false,
-    },
-    obfuscation: {
-      enabled: fileCfg.obfuscation?.enabled ?? true,
-      javaBin: env("RESPECT_JAVA_BIN") ?? fileCfg.obfuscation?.javaBin ?? "java",
     },
     discord: {
       enabled: fileCfg.discord?.enabled ?? (e.discordToken ? true : false),

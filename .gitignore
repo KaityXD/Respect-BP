@@ -26,5 +26,3 @@ modules/build/
 server/logs/
 .venv/
 __pycache__/
-*.jar
-server/tools/game/
