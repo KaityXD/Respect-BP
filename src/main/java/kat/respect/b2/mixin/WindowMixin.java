@@ -19,7 +19,7 @@ public class WindowMixin {
     )
     private void respectB2$renderNanoVG(boolean advanceGameTime, CallbackInfo ci) {
         Minecraft mc = (Minecraft) (Object) this;
-        if (mc.screen instanceof ClickGuiScreen gui) {
+        if (mc.screen instanceof ClickGuiScreen gui && gui.isNanoVGActive()) {
             gui.renderNanoVG();
         }
     }

@@ -10,7 +10,6 @@ import kat.respect.b2.event.EventHandler;
 import kat.respect.b2.event.events.MotionEvent;
 import kat.respect.b2.util.RotationHandler;
 import kat.respect.b2.util.MLRotationEngine;
-import kat.respect.b2.util.CombatFailsafe;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
@@ -127,11 +126,7 @@ public class KillAura extends Module {
         LocalPlayer player = mc.player;
         Level level = mc.level;
 
-        // Manual input first: mining (client destroy state OR crosshair on a
-        // breakable block with attack held — covers the first click and
-        // insta-mine blocks where isDestroying() never turns true) and
-        // eating/drinking both fall back to the player's own packets.
-        boolean isMining = CombatFailsafe.isMining();
+        boolean isMining = mc.gameMode != null && mc.gameMode.isDestroying();
         boolean isEatingOrDrinking = isConsumingHeroin(player);
 
         if (player == null || level == null || mc.screen != null || isMining || isEatingOrDrinking) {
@@ -181,16 +176,17 @@ public class KillAura extends Module {
 
                     float silentYaw = RotationHandler.getSilentYaw();
                     float silentPitch = RotationHandler.getSilentPitch();
+                    float yawDeviation = Math.abs(RotationHandler.getAngleDifference(silentYaw, rawRotations[0]));
+                    float pitchDeviation = Math.abs(silentPitch - rawRotations[1]);
 
                     net.minecraft.world.phys.AABB bb = currentTarget.getBoundingBox();
                     double dist = player.distanceTo(currentTarget);
                     double bbWidthHalf = (bb.maxX - bb.minX) / 2.0;
                     double bbHeightHalf = (bb.maxY - bb.minY) / 2.0;
-                    float coneAngle = (float) Math.toDegrees(Math.atan2(Math.max(bbWidthHalf, bbHeightHalf), Math.max(dist, 0.1))) + 5.0f;
+                    float yawCone = (float) Math.toDegrees(Math.atan2(bbWidthHalf, Math.max(dist, 0.1))) + 3f;
+                    float pitchCone = (float) Math.toDegrees(Math.atan2(bbHeightHalf, Math.max(dist, 0.1))) + 3f;
 
-                    double angleDeviation = CombatFailsafe.angleToEntity(silentYaw, silentPitch, currentTarget);
-
-                    if ((angleDeviation <= coneAngle || !CombatFailsafe.rotationBreakMismatch(currentTarget, 30.0))) {
+                    if (yawDeviation <= yawCone && pitchDeviation <= pitchCone) {
                         if (autoBlockMode.getValue() == AutoBlockMode.HYPIXEL_NCP || autoBlockMode.getValue() == AutoBlockMode.VANILLA) {
                             stopBlock(player);
                         }

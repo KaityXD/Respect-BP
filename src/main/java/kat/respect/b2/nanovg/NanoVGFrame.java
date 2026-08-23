@@ -1,6 +1,7 @@
 package kat.respect.b2.nanovg;
 
 import com.mojang.blaze3d.platform.Window;
+import kat.respect.b2.util.VulkanUtil;
 import net.minecraft.client.Minecraft;
 import org.lwjgl.nanovg.NanoVG;
 import org.lwjgl.opengl.GL11;
@@ -24,14 +25,23 @@ public final class NanoVGFrame {
 
     private NanoVGFrame() {}
 
-    public static void render(FrameContent content) {
+    public static boolean render(FrameContent content) {
+        if (VulkanUtil.isVulkan() || !NanoVGService.isAvailable()) {
+            return false;
+        }
+
         Minecraft mc = Minecraft.getInstance();
         Window window = mc.getWindow();
-        if (window == null) return;
+        if (window == null) return false;
 
         int fbW = window.getWidth();
         int fbH = window.getHeight();
-        if (fbW <= 0 || fbH <= 0) return;
+        if (fbW <= 0 || fbH <= 0) return false;
+
+        long vg = NanoVGService.get();
+        if (vg == -1L) return false;
+
+        try {
 
         // --- Save GL state --------------------------------------------------
         int[] prevProgram = new int[1];
@@ -82,7 +92,6 @@ public final class NanoVGFrame {
         float guiW = fbW / guiScale;
         float guiH = fbH / guiScale;
 
-        long vg = NanoVGService.get();
         NanoVG.nvgBeginFrame(vg, guiW, guiH, guiScale);
         try {
             content.render(vg, guiW, guiH);
@@ -112,5 +121,10 @@ public final class NanoVGFrame {
         if (blendWas) GL11.glEnable(GL11.GL_BLEND); else GL11.glDisable(GL11.GL_BLEND);
         if (cullWas) GL11.glEnable(GL11.GL_CULL_FACE); else GL11.glDisable(GL11.GL_CULL_FACE);
         if (stencilWas) GL11.glEnable(GL11.GL_STENCIL_TEST); else GL11.glDisable(GL11.GL_STENCIL_TEST);
+
+        return true;
+    } catch (Throwable t) {
+        return false;
+    }
     }
 }

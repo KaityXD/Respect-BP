@@ -12,7 +12,6 @@ import kat.respect.b2.module.setting.RangeSetting;
 import kat.respect.b2.util.MLRotationEngine;
 import kat.respect.b2.util.PacketUtils;
 import kat.respect.b2.util.RotationHandler;
-import kat.respect.b2.util.CombatFailsafe;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.util.Mth;
@@ -270,19 +269,20 @@ public class AutoMace extends Module {
 
                 RotationHandler.setSilent(finalRotations[0], finalRotations[1], silentSpeed);
 
-                // Verify cone deviation using true 3D angle to hitbox
+                // Verify cone deviation
                 float silentYaw = RotationHandler.getSilentYaw();
                 float silentPitch = RotationHandler.getSilentPitch();
+                float yawDeviation = Math.abs(RotationHandler.getAngleDifference(silentYaw, rawRotations[0]));
+                float pitchDeviation = Math.abs(silentPitch - rawRotations[1]);
 
                 AABB bb = target.getBoundingBox();
                 double dist = mc.player.distanceTo(target);
                 double bbWidthHalf = (bb.maxX - bb.minX) / 2.0;
                 double bbHeightHalf = (bb.maxY - bb.minY) / 2.0;
-                float coneAngle = (float) Math.toDegrees(Math.atan2(Math.max(bbWidthHalf, bbHeightHalf), Math.max(dist, 0.1))) + 5.0f;
+                float yawCone = (float) Math.toDegrees(Math.atan2(bbWidthHalf, Math.max(dist, 0.1))) + 3f;
+                float pitchCone = (float) Math.toDegrees(Math.atan2(bbHeightHalf, Math.max(dist, 0.1))) + 3f;
 
-                double angleDeviation = CombatFailsafe.angleToEntity(silentYaw, silentPitch, target);
-
-                if (angleDeviation > coneAngle && CombatFailsafe.rotationBreakMismatch(target, 30.0)) {
+                if (yawDeviation > yawCone || pitchDeviation > pitchCone) {
                     wasTargetingLastFrame = false;
                     return;
                 }
@@ -478,15 +478,6 @@ public class AutoMace extends Module {
     private void handleMaceAttack(Entity target, double fallDist) {
         if (mc.gameMode == null) return;
 
-        // Manual input first + packet hygiene: never attack on a tick where a
-        // slot change or use-item already went out (swap-back, manual hotkey,
-        // our own equip) or while the player is manually mining. Slot change +
-        // attack + use item in one tick is exactly what BadPacketsJ flags.
-        if (PacketUtils.slotChangedThisTick() || PacketUtils.useItemThisTick()
-                || CombatFailsafe.isUsingItem() || CombatFailsafe.isMining()) {
-            return;
-        }
-
         boolean targetBlocking = target instanceof LivingEntity && ((LivingEntity) target).isBlocking();
 
         if ((targetBlocking || slamState > 0) && shieldMode.getValue() == ShieldMode.STUN_SLAM) {
@@ -501,13 +492,6 @@ public class AutoMace extends Module {
                     slamTimer = System.currentTimeMillis();
 
                     if (fastStunSlam.getValue()) {
-                        if (PacketUtils.slotChangedThisTick()) {
-                            // The axe swap above already changed slots this tick —
-                            // a second switch + hit in the same tick is a
-                            // BadPacketsJ magnet. Slam on the next tick instead.
-                            slamTimer = 0L;
-                            return;
-                        }
                         // Instant swap & slam in the same tick
                         switchToAppropriateMace(fallDist);
                         executeAttack(target);
@@ -679,7 +663,9 @@ public class AutoMace extends Module {
             double distSq = mc.player.distanceToSqr(entity);
             if (distSq < bestDistSq && mc.player.hasLineOfSight(entity)) {
                 if (fov.getValue() < 360.0) {
-                    double fovAngle = CombatFailsafe.angleTo(mc.player.getYRot(), mc.player.getXRot(), entity.getBoundingBox().getCenter());
+                    float[] rotation = rotationTo(entity.getBoundingBox().getCenter());
+                    double fovAngle = Math.hypot(yawDistance(rotation[0], mc.player.getYRot()),
+                            rotation[1] - mc.player.getXRot());
                     if (fovAngle > fov.getValue() / 2.0) continue;
                 }
                 bestDistSq = distSq;
@@ -709,7 +695,7 @@ public class AutoMace extends Module {
             return;
         }
 
-        if (mc.screen != null || CombatFailsafe.isUsingItem()) {
+        if (mc.screen != null) {
             return;
         }
 
@@ -732,7 +718,6 @@ public class AutoMace extends Module {
                 && mc.level != null
                 && mc.gameMode != null
                 && mc.screen == null
-                && !CombatFailsafe.isUsingItem()
                 && !mc.player.onGround()
                 && mc.player.isFallFlying()
                 && mc.player.getItemBySlot(EquipmentSlot.CHEST).is(Items.ELYTRA);
@@ -766,22 +751,11 @@ public class AutoMace extends Module {
     private void tickDiveState() {
         long now = System.currentTimeMillis();
 
-        // Deferred action from the previous tick's slot switch (fire the
-        // rocket, equip the chestplate/elytra or attack). Defer again if an
-        // external slot change landed on this tick — a slot change must never
-        // share a tick with a use-item/attack packet (BadPacketsJ).
         if (divePending != DIVE_PENDING_NONE) {
-            if (PacketUtils.slotChangedThisTick()) return;
             flushDivePending(now);
             return;
         }
         if (now < diveNextActionTime) {
-            return;
-        }
-        // External slot change this tick (swap-back, manual hotkey): hold the
-        // state machine for a tick so no dive action collides with it.
-        if (PacketUtils.slotChangedThisTick()) {
-            diveNextActionTime = now + 50L;
             return;
         }
 
@@ -1063,7 +1037,6 @@ public class AutoMace extends Module {
                 ItemStack held = mc.player.getMainHandItem();
                 if (held.is(Items.FIREWORK_ROCKET)
                         && mc.gameMode.useItem(mc.player, InteractionHand.MAIN_HAND).consumesAction()) {
-                    PacketUtils.markUseItemSent();
                     mc.player.swing(InteractionHand.MAIN_HAND);
                     diveLastFireworkTime = now;
                     rocketJuiceUntil = now + rocketJuiceMs(held);
@@ -1071,27 +1044,17 @@ public class AutoMace extends Module {
             }
             case DIVE_PENDING_CHESTPLATE -> {
                 if (mc.gameMode.useItem(mc.player, InteractionHand.MAIN_HAND).consumesAction()) {
-                    PacketUtils.markUseItemSent();
                     mc.player.swing(InteractionHand.MAIN_HAND);
                     diveElytraSlot = diveChestSlot;
                 }
             }
             case DIVE_PENDING_ELYTRA -> {
                 if (mc.gameMode.useItem(mc.player, InteractionHand.MAIN_HAND).consumesAction()) {
-                    PacketUtils.markUseItemSent();
                     mc.player.swing(InteractionHand.MAIN_HAND);
                 }
             }
             case DIVE_PENDING_ATTACK -> {
                 if (diveTarget != null && mc.gameMode != null) {
-                    // Manual input first: mining or manual use holds the hit
-                    // back (the pending action retries next tick). A use-item
-                    // packet from this tick also holds it — an attack and a
-                    // use-item must never share a tick (BadPacketsJ).
-                    if (CombatFailsafe.isMining() || PacketUtils.useItemThisTick()
-                            || CombatFailsafe.isUsingItem()) {
-                        return;
-                    }
                     executeAttack(diveTarget);
                     diveLastAttackTime = now;
                     diveAttackFired = true;
@@ -1153,7 +1116,9 @@ public class AutoMace extends Module {
             if (distance > rocketRange) {
                 continue;
             }
-            double fovDistance = CombatFailsafe.angleTo(mc.player.getYRot(), mc.player.getXRot(), aimPoint(entity));
+            float[] rotation = rotationTo(aimPoint(entity));
+            double fovDistance = Math.hypot(yawDistance(rotation[0], mc.player.getYRot()),
+                    rotation[1] - mc.player.getXRot());
             if (rocketSnapFov.getValue() < 360.0 && fovDistance > rocketSnapFov.getValue() / 2.0) {
                 continue;
             }

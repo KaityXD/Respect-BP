@@ -3,6 +3,8 @@ package kat.respect.b2.gui;
 import kat.respect.b2.module.Category;
 import kat.respect.b2.bridge.ClickGuiSettings;
 import kat.respect.b2.nanovg.NanoVGFrame;
+import kat.respect.b2.nanovg.NanoVGService;
+import kat.respect.b2.util.VulkanUtil;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
@@ -20,6 +22,10 @@ import java.util.List;
 
 public class ClickGuiScreen extends Screen {
     private static ClickGuiScreen instance;
+
+    public boolean isNanoVGActive() {
+        return NanoVGService.isAvailable() && !VulkanUtil.isVulkan();
+    }
 
     // High performance zero-allocation reusable LWJGL native buffers
     private static final NVGColor sharedCol = NVGColor.create();

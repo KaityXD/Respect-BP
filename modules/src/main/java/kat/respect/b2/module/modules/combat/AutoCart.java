@@ -224,14 +224,9 @@ public final class AutoCart extends Module {
                 int railSlot = findItemSlot(Items.RAIL);
                 if (railSlot != -1) {
                     PacketUtils.setSelectedSlot(railSlot);
-                    if (PacketUtils.placeBlock(landingHit)) {
-                        waitTicks = placeDelay.getValue().intValue();
-                        step = Step.WAIT_CART;
-                    } else {
-                        // Rotation-place fail-safe: the sent rotation does not
-                        // match the landing spot — skip the place and restore.
-                        step = Step.RESTORE;
-                    }
+                    PacketUtils.placeBlock(landingHit);
+                    waitTicks = placeDelay.getValue().intValue();
+                    step = Step.WAIT_CART;
                 } else {
                     step = Step.RESTORE;
                 }
@@ -243,14 +238,10 @@ public final class AutoCart extends Module {
                 int cartSlot = findItemSlot(Items.TNT_MINECART);
                 if (cartSlot != -1) {
                     PacketUtils.setSelectedSlot(cartSlot);
-                    if (PacketUtils.sendUseItemOn(new BlockHitResult(
-                            Vec3.atCenterOf(landingHit.getBlockPos()), Direction.UP, landingHit.getBlockPos(), false), InteractionHand.MAIN_HAND)) {
-                        waitTicks = placeDelay.getValue().intValue();
-                        step = Step.RESTORE;
-                    } else {
-                        // Rotation-place fail-safe — skip the place and restore.
-                        step = Step.RESTORE;
-                    }
+                    PacketUtils.sendUseItemOn(new BlockHitResult(
+                            Vec3.atCenterOf(landingHit.getBlockPos()), Direction.UP, landingHit.getBlockPos(), false), InteractionHand.MAIN_HAND);
+                    waitTicks = placeDelay.getValue().intValue();
+                    step = Step.RESTORE;
                 } else {
                     step = Step.RESTORE;
                 }
