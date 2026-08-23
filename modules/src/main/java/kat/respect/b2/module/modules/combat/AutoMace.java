@@ -275,7 +275,6 @@ public class AutoMace extends Module {
                 float pitchCone = (float) Math.toDegrees(Math.atan2(bbHeightHalf, Math.max(dist, 0.1))) + 3f;
 
                 if (yawDeviation > yawCone || pitchDeviation > pitchCone) {
-                    wasTargetingLastFrame = false;
                     return;
                 }
             } else {

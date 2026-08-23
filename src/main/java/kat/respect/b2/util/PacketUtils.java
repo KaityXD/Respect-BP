@@ -223,11 +223,15 @@ public final class PacketUtils {
 
     public static int getSelectedSlot() {
         if (mc.player == null) return 0;
-        java.lang.reflect.Field f = resolveSlotField();
-        if (f == null) return 0;
         try {
-            return f.getInt(mc.player.getInventory());
-        } catch (Exception e) {
+            return mc.player.getInventory().getSelectedSlot();
+        } catch (Throwable t) {
+            java.lang.reflect.Field f = resolveSlotField();
+            if (f != null) {
+                try {
+                    return f.getInt(mc.player.getInventory());
+                } catch (Exception ignored) {}
+            }
             return 0;
         }
     }
@@ -237,11 +241,15 @@ public final class PacketUtils {
         if (slot < 0 || slot > 8) return;
         if (getSelectedSlot() == slot) return;
 
-        java.lang.reflect.Field f = resolveSlotField();
-        if (f != null) {
-            try {
-                f.setInt(mc.player.getInventory(), slot);
-            } catch (Exception e) {}
+        try {
+            mc.player.getInventory().setSelectedSlot(slot);
+        } catch (Throwable t) {
+            java.lang.reflect.Field f = resolveSlotField();
+            if (f != null) {
+                try {
+                    f.setInt(mc.player.getInventory(), slot);
+                } catch (Exception ignored) {}
+            }
         }
 
         if (mc.gameMode != null) {
@@ -260,7 +268,7 @@ public final class PacketUtils {
                             }
                         }
                     }
-                } catch (Exception ex) {}
+                } catch (Exception ignored) {}
             }
         }
 
