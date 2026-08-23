@@ -147,7 +147,7 @@ public class KillAura extends Module {
             target = findOptimalTarget(player, level);
             LivingEntity currentTarget = target;
 
-            if (currentTarget != null && isValidTarget(player, currentTarget)) {
+            if (currentTarget != null && isValidTarget(player, currentTarget, lookRange.getValue())) {
                 handleAutoBlockPre(player);
 
                 float[] rawRotations = calculateAdvancedRotations(player, currentTarget);
@@ -169,8 +169,10 @@ public class KillAura extends Module {
                 RotationHandler.setSilent(finalRotations[0], finalRotations[1], silentSpeed);
 
                 boolean attacked = false;
-                if (canAttack(player)) {
+                if (isValidTarget(player, currentTarget, range.getValue()) && canAttack(player)) {
                     if (crits.getValue() && !player.onGround() && !isLegitCritState(player)) {
+                        handleAutoBlockPost(player, false);
+                        updateF5(true);
                         return;
                     }
 
@@ -179,25 +181,22 @@ public class KillAura extends Module {
                     float yawDeviation = Math.abs(RotationHandler.getAngleDifference(silentYaw, rawRotations[0]));
                     float pitchDeviation = Math.abs(silentPitch - rawRotations[1]);
 
-                    net.minecraft.world.phys.AABB bb = currentTarget.getBoundingBox();
-                    double dist = player.distanceTo(currentTarget);
-                    double bbWidthHalf = (bb.maxX - bb.minX) / 2.0;
-                    double bbHeightHalf = (bb.maxY - bb.minY) / 2.0;
-                    float yawCone = (float) Math.toDegrees(Math.atan2(bbWidthHalf, Math.max(dist, 0.1))) + 3f;
-                    float pitchCone = (float) Math.toDegrees(Math.atan2(bbHeightHalf, Math.max(dist, 0.1))) + 3f;
+                    boolean aimed = (yawDeviation <= 55.0f && pitchDeviation <= 55.0f) || silentSpeed >= 9.9f;
 
-                    if (yawDeviation <= yawCone && pitchDeviation <= pitchCone) {
+                    if (aimed) {
                         if (autoBlockMode.getValue() == AutoBlockMode.HYPIXEL_NCP || autoBlockMode.getValue() == AutoBlockMode.VANILLA) {
                             stopBlock(player);
                         }
 
                         boolean wasSprinting = player.isSprinting();
-                        mc.crosshairPickEntity = currentTarget;
-                        mc.hitResult = new net.minecraft.world.phys.EntityHitResult(currentTarget);
-                        ((kat.respect.b2.mixin.IMinecraftAccessor) mc).invokeStartAttack();
+                        if (mc.gameMode != null) {
+                            mc.gameMode.attack(player, currentTarget);
+                            player.swing(InteractionHand.MAIN_HAND);
+                        }
                         if (keepSprint.getValue() && wasSprinting) {
                             player.setSprinting(true);
                         }
+                        recordAttackSuccess();
                         attacked = true;
                     }
                 }
@@ -260,20 +259,23 @@ public class KillAura extends Module {
             return player.getAttackStrengthScale(0.0F) >= 1.0F;
         } else {
             long now = System.currentTimeMillis();
-            if (now - lastAttackTime >= nextAttackDelayMs) {
-                double min = minCps.getValue().doubleValue();
-                double max = maxCps.getValue().doubleValue();
-                if (min > max) {
-                    double temp = min;
-                    min = max;
-                    max = temp;
-                }
-                double targetCps = min + Math.random() * (max - min);
-                nextAttackDelayMs = (long) (1000.0 / Math.max(0.1, targetCps));
-                lastAttackTime = now;
-                return true;
+            return now - lastAttackTime >= nextAttackDelayMs;
+        }
+    }
+
+    private void recordAttackSuccess() {
+        long now = System.currentTimeMillis();
+        lastAttackTime = now;
+        if (attackMode.getValue() == AttackMode.CPS) {
+            double min = minCps.getValue().doubleValue();
+            double max = maxCps.getValue().doubleValue();
+            if (min > max) {
+                double temp = min;
+                min = max;
+                max = temp;
             }
-            return false;
+            double targetCps = min + Math.random() * (max - min);
+            nextAttackDelayMs = (long) (1000.0 / Math.max(0.1, targetCps));
         }
     }
 
@@ -494,7 +496,7 @@ public class KillAura extends Module {
     }
 
     private boolean isLegitCritState(LocalPlayer player) {
-        return !player.onGround() && player.getDeltaMovement().y < 0 && player.fallDistance > 0 && !player.onClimbable() && !player.isInWater() && !player.isInLava();
+        return !player.onGround() && player.getDeltaMovement().y < 0 && !player.onClimbable() && !player.isInWater() && !player.isInLava();
     }
 
     private float[] applyGCDMouseFix(float currentYaw, float currentPitch, float targetYaw, float targetPitch) {
