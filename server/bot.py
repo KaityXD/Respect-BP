@@ -165,6 +165,27 @@ async def login(ctx: discord.ApplicationContext):
 
 
 # ---------------------------------------------------------------------------
+# /renew — self-serve license renewal
+# ---------------------------------------------------------------------------
+
+@bot.slash_command(name="renew", guild_ids=[GUILD_ID], description="Swap in a new license key when yours expires (keeps everything else)")
+async def renew(ctx: discord.ApplicationContext, key: str):
+    status, data = api("/api/auth/renew", "POST", {
+        "discordUserId": str(ctx.author.id),
+        "key": key,
+    })
+    if status == 200:
+        import datetime
+        exp = datetime.datetime.fromtimestamp(data["expiresAt"] / 1000).strftime("%Y-%m-%d") if data.get("expiresAt") else "never"
+        await ctx.respond(
+            f"✅ Renewed! Account `{data['username']}` now runs `{data['plan']}` (expires {exp}).\n"
+            f"Your username, password and machine binding are unchanged — just log in again in the client.",
+            ephemeral=True)
+    else:
+        await ctx.respond(f"❌ {data.get('message') or data.get('error') or 'renew failed'}", ephemeral=True)
+
+
+# ---------------------------------------------------------------------------
 # Admin commands
 # ---------------------------------------------------------------------------
 

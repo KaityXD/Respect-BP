@@ -43,11 +43,10 @@ read_js() {
 
 SERVER_URL="$(read_js "['publicUrl']")"
 SERVER_PUBKEY="$(read_js "['ed25519']['publicKey']")"
-MODULE_MASTER_KEY="$(read_js "['moduleMasterKey']")"
 TLS_PIN="$(read_js "['tlsPin']")"
 
-if [[ -z "$SERVER_URL" || -z "$SERVER_PUBKEY" || -z "$MODULE_MASTER_KEY" ]]; then
-    echo "error: missing publicUrl / ed25519.publicKey / moduleMasterKey in config.json" >&2
+if [[ -z "$SERVER_URL" || -z "$SERVER_PUBKEY" ]]; then
+    echo "error: missing publicUrl / ed25519.publicKey in config.json" >&2
     exit 1
 fi
 if [[ -z "$TLS_PIN" ]]; then
@@ -55,9 +54,9 @@ if [[ -z "$TLS_PIN" ]]; then
     exit 1
 fi
 
-echo "==> building + deploying modules"
+echo "==> exporting obfuscator runtime + game classpath + deploying modules"
 cd "$ROOT"
-./gradlew :modules:deployModules --console=plain
+./gradlew exportObfuscator :modules:exportGameClasspath :modules:deployModules --console=plain
 
 # the running server caches the manifest â€” refresh it so hashes match the new jars
 ADMIN_TOKEN="$(read_js "['adminToken']")"
@@ -73,7 +72,6 @@ echo "==> building client jar (server: ${SERVER_URL}, tls pin: ${TLS_PIN:0:12}â€
 ./gradlew build \
     -PrespectServerUrl="${SERVER_URL}" \
     -PrespectServerPubkey="${SERVER_PUBKEY}" \
-    -PrespectModuleMasterKey="${MODULE_MASTER_KEY}" \
     -PrespectSpkiPin="${TLS_PIN}" \
     --console=plain
 
@@ -81,10 +79,18 @@ echo "==> obfuscating client jar"
 ./gradlew obfuscate \
     -PrespectServerUrl="${SERVER_URL}" \
     -PrespectServerPubkey="${SERVER_PUBKEY}" \
-    -PrespectModuleMasterKey="${MODULE_MASTER_KEY}" \
     -PrespectSpkiPin="${TLS_PIN}" \
     --console=plain
+
+# refresh the exported game classpath so the server-side obfuscator always
+# sees the client jar that the modules were compiled against
+./gradlew :modules:exportGameClasspath --console=plain
+
 JAR="${ROOT}/build/libs/respect-b2-b2.0-obf.jar"
+
+# the server rejects logins from any jar whose sha256 isn't on this list
+sha256sum "$JAR" | awk '{print $1}' > "${ROOT}/server/modules/client-jar.sha256"
+echo "==> client jar hash pinned: $(cat "${ROOT}/server/modules/client-jar.sha256")"
 
 if [[ "$DEPLOY" == "true" ]]; then
     if [[ -d "$PRISM_MODS" ]]; then

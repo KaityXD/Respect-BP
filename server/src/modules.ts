@@ -15,6 +15,8 @@
 //   grep -a "RESPECT WATERMARK" leaked.jar
 
 import { deriveSessionModuleKey, sha256, sha256B64, aesGcmEncrypt, b64 } from "./crypto.ts";
+import { ensureUserModules, clearObfCache } from "./obfuscate.ts";
+import { config } from "./config.ts";
 
 export interface ModuleEntry {
   id: string;        // stable module id, e.g. "combat.killaura"
@@ -68,6 +70,7 @@ export async function getModuleEntry(id: string): Promise<ModuleEntry | null> {
 
 export function reloadModules(): void {
   cache = null;
+  clearObfCache().catch(() => {});
 }
 
 export interface SignedManifest {
@@ -77,10 +80,29 @@ export interface SignedManifest {
   signature: string; // Ed25519 over JSON of {version, issuedAt, modules}
 }
 
+/**
+ * Builds the manifest for one account. With obfuscation on, the jars are the
+ * account's own renamed copies — hashes and mainClass names come from the
+ * per-user set, so the manifest is per-user and must not be shared.
+ */
 export async function buildManifest(
   sign: (data: Uint8Array) => Promise<string>,
+  accountId?: string,
 ): Promise<SignedManifest> {
-  const modules = await loadModules();
+  let modules = await loadModules();
+
+  if (accountId && config.obfuscation.enabled) {
+    try {
+      const obf = await ensureUserModules(accountId, modules, dir);
+      modules = modules.map((m) => {
+        const e = obf.entries.get(m.id);
+        return e ? { ...m, mainClass: e.mainClass, hash: e.hash, size: e.size } : m;
+      });
+    } catch (e) {
+      console.warn(`[obf] per-user obfuscation unavailable for ${accountId}, shipping plain jars: ${e}`);
+    }
+  }
+
   const body = {
     version: 1,
     issuedAt: Date.now(),
@@ -131,8 +153,28 @@ export async function encryptJarForSession(
   const entry = await getModuleEntry(id);
   if (!entry) return null;
 
+  // Per-user jar bytes when obfuscation is on — the same bytes the manifest
+  // hash covers. Falls back to the plain jar if the per-user set is missing.
+  let plain: Uint8Array;
+  let servedEntry = entry;
+  if (config.obfuscation.enabled) {
+    try {
+      const obf = await ensureUserModules(accountId, await loadModules(), dir);
+      const e = obf.entries.get(id);
+      if (e) {
+        plain = await Deno.readFile(`${obf.dir}${e.jar}`);
+        servedEntry = { ...entry, hash: e.hash, size: e.size };
+      } else {
+        plain = await Deno.readFile(`${dir}${entry.jar}`);
+      }
+    } catch {
+      plain = await Deno.readFile(`${dir}${entry.jar}`);
+    }
+  } else {
+    plain = await Deno.readFile(`${dir}${entry.jar}`);
+  }
+
   const key = await deriveSessionModuleKey(masterB64, token, hwidHash);
-  const plain = await Deno.readFile(`${dir}${entry.jar}`);
   const watermarked = watermarkJar(plain, {
     account: accountId,
     hwid: hwidHash,
@@ -147,6 +189,6 @@ export async function encryptJarForSession(
     iv: b64(sealed.iv),
     ciphertext: b64(sealed.ciphertext),
     hash: b64(await sha256(watermarked)),
-    size: plain.length,
+    size: servedEntry.size,
   };
 }
