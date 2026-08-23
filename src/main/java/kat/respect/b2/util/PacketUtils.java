@@ -199,37 +199,9 @@ public final class PacketUtils {
         send(new ServerboundSetCarriedItemPacket(slot));
     }
 
-    private static java.lang.reflect.Field cachedSlotField = null;
-    private static boolean slotFieldResolved = false;
-
-    private static java.lang.reflect.Field resolveSlotField() {
-        if (slotFieldResolved) return cachedSlotField;
-        slotFieldResolved = true;
-        try {
-            java.lang.reflect.Field f = net.minecraft.world.entity.player.Inventory.class.getDeclaredField("selected");
-            f.setAccessible(true);
-            cachedSlotField = f;
-        } catch (Exception e) {
-            try {
-                java.lang.reflect.Field f = net.minecraft.world.entity.player.Inventory.class.getDeclaredField("selectedSlot");
-                f.setAccessible(true);
-                cachedSlotField = f;
-            } catch (Exception ex) {
-                cachedSlotField = null;
-            }
-        }
-        return cachedSlotField;
-    }
-
     public static int getSelectedSlot() {
         if (mc.player == null) return 0;
-        java.lang.reflect.Field f = resolveSlotField();
-        if (f == null) return 0;
-        try {
-            return f.getInt(mc.player.getInventory());
-        } catch (Exception e) {
-            return 0;
-        }
+        return ((kat.respect.b2.mixin.IInventoryAccessor) mc.player.getInventory()).getSelected();
     }
 
     public static void setSelectedSlot(int slot) {
@@ -237,31 +209,14 @@ public final class PacketUtils {
         if (slot < 0 || slot > 8) return;
         if (getSelectedSlot() == slot) return;
 
-        java.lang.reflect.Field f = resolveSlotField();
-        if (f != null) {
-            try {
-                f.setInt(mc.player.getInventory(), slot);
-            } catch (Exception e) {}
-        }
+        ((kat.respect.b2.mixin.IInventoryAccessor) mc.player.getInventory()).setSelected(slot);
 
         if (mc.gameMode != null) {
             try {
                 java.lang.reflect.Field fc = net.minecraft.client.multiplayer.MultiPlayerGameMode.class.getDeclaredField("carriedIndex");
                 fc.setAccessible(true);
                 fc.setInt(mc.gameMode, slot);
-            } catch (Exception e) {
-                try {
-                    for (java.lang.reflect.Field field : net.minecraft.client.multiplayer.MultiPlayerGameMode.class.getDeclaredFields()) {
-                        if (field.getType() == int.class) {
-                            field.setAccessible(true);
-                            int val = field.getInt(mc.gameMode);
-                            if (val >= 0 && val <= 8) {
-                                field.setInt(mc.gameMode, slot);
-                            }
-                        }
-                    }
-                } catch (Exception ex) {}
-            }
+            } catch (Exception ignored) {}
         }
 
         send(new ServerboundSetCarriedItemPacket(slot));

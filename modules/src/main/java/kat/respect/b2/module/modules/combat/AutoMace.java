@@ -279,11 +279,11 @@ public class AutoMace extends Module {
                 double dist = mc.player.distanceTo(target);
                 double bbWidthHalf = (bb.maxX - bb.minX) / 2.0;
                 double bbHeightHalf = (bb.maxY - bb.minY) / 2.0;
-                float yawCone = (float) Math.toDegrees(Math.atan2(bbWidthHalf, Math.max(dist, 0.1))) + 3f;
-                float pitchCone = (float) Math.toDegrees(Math.atan2(bbHeightHalf, Math.max(dist, 0.1))) + 3f;
+                float yawCone = (float) Math.toDegrees(Math.atan2(bbWidthHalf, Math.max(dist, 0.1))) + 6f;
+                float pitchCone = (float) Math.toDegrees(Math.atan2(bbHeightHalf, Math.max(dist, 0.1))) + 6f;
 
-                if (yawDeviation > yawCone || pitchDeviation > pitchCone) {
-                    wasTargetingLastFrame = false;
+                boolean aimed = (yawDeviation <= yawCone && pitchDeviation <= pitchCone) || silentSpeed >= 9.9f;
+                if (!aimed) {
                     return;
                 }
             } else {
@@ -412,25 +412,22 @@ public class AutoMace extends Module {
             return;
         }
 
+        if (fallStartY == -1 || currentY > fallStartY) {
+            fallStartY = currentY;
+        }
+
         if (yVel > 0.05) {
             // Player is ascending (e.g. launched by Wind Burst, Wind Charge, or jump)
-            if (fallStartY == -1 || currentY > fallStartY) {
-                fallStartY = currentY;
-            }
-            // Reset maceHit and slamState so a new mace attack can chain upon falling from the new peak height
             if (maceHit) {
                 maceHit = false;
                 slamState = 0;
                 wasTargetingLastFrame = false;
             }
-        } else if (yVel < -0.1) {
+        } else if (yVel < -0.05) {
             if (!isFalling) {
                 isFalling = true;
-                fallStartY = currentY;
                 maceHit = false;
                 slamState = 0;
-            } else if (fallStartY == -1 || currentY > fallStartY) {
-                fallStartY = currentY;
             }
         }
     }
@@ -530,8 +527,6 @@ public class AutoMace extends Module {
             if (savedSlot == -1) savedSlot = PacketUtils.getSelectedSlot();
             if (autoSwitch.getValue()) {
                 switchToAppropriateMace(fallDist);
-                // Hit next tick — never attack on the slot-change tick itself.
-                return;
             }
         }
 
@@ -556,7 +551,9 @@ public class AutoMace extends Module {
     }
 
     private boolean hasMace() {
-        return mc.player.getMainHandItem().getItem() == Items.MACE;
+        if (mc.player == null) return false;
+        ItemStack held = mc.player.getInventory().getItem(PacketUtils.getSelectedSlot());
+        return !held.isEmpty() && held.is(Items.MACE);
     }
 
     public ShieldMode getShieldMode() {

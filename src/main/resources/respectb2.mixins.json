@@ -25,6 +25,7 @@
 		"GuiMixin",
 		"MinecraftMixin",
 		"IAbstractContainerScreenAccessor",
+		"IInventoryAccessor",
 		"HitboxMixin"
 	],
 	"injectors": {

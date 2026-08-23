@@ -183,10 +183,11 @@ public class KillAura extends Module {
                     double dist = player.distanceTo(currentTarget);
                     double bbWidthHalf = (bb.maxX - bb.minX) / 2.0;
                     double bbHeightHalf = (bb.maxY - bb.minY) / 2.0;
-                    float yawCone = (float) Math.toDegrees(Math.atan2(bbWidthHalf, Math.max(dist, 0.1))) + 3f;
-                    float pitchCone = (float) Math.toDegrees(Math.atan2(bbHeightHalf, Math.max(dist, 0.1))) + 3f;
+                    float yawCone = (float) Math.toDegrees(Math.atan2(bbWidthHalf, Math.max(dist, 0.1))) + 6f;
+                    float pitchCone = (float) Math.toDegrees(Math.atan2(bbHeightHalf, Math.max(dist, 0.1))) + 6f;
 
-                    if (yawDeviation <= yawCone && pitchDeviation <= pitchCone) {
+                    boolean aimed = (yawDeviation <= yawCone && pitchDeviation <= pitchCone) || silentSpeed >= 9.9f;
+                    if (aimed) {
                         if (autoBlockMode.getValue() == AutoBlockMode.HYPIXEL_NCP || autoBlockMode.getValue() == AutoBlockMode.VANILLA) {
                             stopBlock(player);
                         }
