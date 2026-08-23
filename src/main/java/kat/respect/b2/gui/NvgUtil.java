@@ -84,6 +84,44 @@ public final class NvgUtil {
         return ((argb >> 24) & 0xFF) << 24 | (r << 16) | (g << 8) | b;
     }
 
+    // --- State / Scissor ------------------------------------------------------
+
+    public static void save(long vg) {
+        if (Renderer2D.isNanoVGActive() && vg > 0) {
+            NanoVG.nvgSave(vg);
+        } else {
+            Renderer2D.getBlaze3D().save();
+        }
+    }
+
+    public static void restore(long vg) {
+        if (Renderer2D.isNanoVGActive() && vg > 0) {
+            NanoVG.nvgRestore(vg);
+        } else {
+            Renderer2D.getBlaze3D().restore();
+        }
+    }
+
+    public static void intersectScissor(long vg, float x, float y, float w, float h) {
+        if (Renderer2D.isNanoVGActive() && vg > 0) {
+            NanoVG.nvgIntersectScissor(vg, x, y, w, h);
+        } else {
+            Renderer2D.getBlaze3D().pushScissor(x, y, w, h);
+        }
+    }
+
+    public static void scissor(long vg, float x, float y, float w, float h) {
+        intersectScissor(vg, x, y, w, h);
+    }
+
+    public static void resetScissor(long vg) {
+        if (Renderer2D.isNanoVGActive() && vg > 0) {
+            NanoVG.nvgResetScissor(vg);
+        } else {
+            Renderer2D.getBlaze3D().popScissor();
+        }
+    }
+
     // --- Shapes ----------------------------------------------------------------
 
     public static void fillRect(long vg, NVGColor c, float x, float y, float w, float h) {

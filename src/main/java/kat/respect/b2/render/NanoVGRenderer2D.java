@@ -59,6 +59,18 @@ public class NanoVGRenderer2D implements IRenderer2D {
     }
 
     @Override
+    public void save() {
+        if (vg == -1L) return;
+        NanoVG.nvgSave(vg);
+    }
+
+    @Override
+    public void restore() {
+        if (vg == -1L) return;
+        NanoVG.nvgRestore(vg);
+    }
+
+    @Override
     public void pushScissor(float x, float y, float w, float h) {
         if (vg == -1L || w <= 0 || h <= 0) return;
         NanoVG.nvgIntersectScissor(vg, x, y, w, h);

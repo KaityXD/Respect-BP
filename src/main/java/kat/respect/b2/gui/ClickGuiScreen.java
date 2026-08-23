@@ -240,6 +240,8 @@ public class ClickGuiScreen extends Screen {
             NanoVG.nvgSave(vg);
             NanoVG.nvgGlobalAlpha(vg, openProgress);
             NanoVG.nvgScale(vg, totalScale, totalScale);
+        } else {
+            Renderer2D.getBlaze3D().begin(screenW, screenH, totalScale, openProgress);
         }
 
         float w = screenW / totalScale;
@@ -278,11 +280,14 @@ public class ClickGuiScreen extends Screen {
 
         if (vg > 0) {
             NanoVG.nvgRestore(vg);
+        } else {
+            Renderer2D.getBlaze3D().end();
         }
     }
 
     private void renderCornerImages(long vg, NVGPaint paint, float w, float h) {
         if (!ClickGuiSettings.renderImages.getValue()) return;
+        if (vg <= 0) return;
 
         float alpha = ClickGuiSettings.imageOpacity.getValue().floatValue() * openProgress;
         if (alpha <= 0.001f) return;
@@ -322,10 +327,11 @@ public class ClickGuiScreen extends Screen {
      * Reloads when the toggle flips, deleting the previous texture.
      */
     private int loadSideTexture(long vg, int currentId, boolean currentWithBg, boolean withBg, boolean left) {
+        if (vg <= 0) return -1;
         if (currentId != -1 && currentWithBg == withBg) {
             return currentId;
         }
-        if (currentId != -1) {
+        if (currentId > 0) {
             NanoVG.nvgDeleteImage(vg, currentId);
         }
         String path = left

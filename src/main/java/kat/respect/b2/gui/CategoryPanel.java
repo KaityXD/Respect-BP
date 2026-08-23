@@ -171,9 +171,9 @@ public class CategoryPanel {
         float panelH = headerH + Math.min(contentH, visibleContentH);
         boolean headerHovered = isHeaderHovered((int) mouseX, (int) mouseY);
 
-        NanoVG.nvgSave(vg);
+        NvgUtil.save(vg);
         if (panelH > 0) {
-            NanoVG.nvgIntersectScissor(vg, x - 8, y - 8, width + 16, panelH + 8);
+            NvgUtil.intersectScissor(vg, x - 8, y - 8, width + 16, panelH + 8);
         }
 
         GuiTheme theme = GuiTheme.current();
@@ -218,7 +218,7 @@ public class CategoryPanel {
         if (!collapsed && panelH > headerH) {
             float maxVisibleH = Math.min(contentH, visibleContentH);
             if (maxVisibleH > 0) {
-                NanoVG.nvgIntersectScissor(vg, x, y + headerH, width, maxVisibleH);
+                NvgUtil.intersectScissor(vg, x, y + headerH, width, maxVisibleH);
             }
 
             int currentY = y + headerH + scrollOffset;
@@ -236,7 +236,7 @@ public class CategoryPanel {
             }
         }
 
-        NanoVG.nvgRestore(vg);
+        NvgUtil.restore(vg);
     }
 
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {

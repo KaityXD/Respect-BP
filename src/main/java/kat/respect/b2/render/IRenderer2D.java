@@ -9,6 +9,10 @@ public interface IRenderer2D {
 
     void end();
 
+    void save();
+
+    void restore();
+
     void pushScissor(float x, float y, float w, float h);
 
     void popScissor();

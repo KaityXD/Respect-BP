@@ -246,12 +246,12 @@ public class ConfigPanel {
             // Embedded inside the Panel-mode host — the host positions and
             // clips us, so only the rows are drawn here.
             if (!collapsed || embedded) {
-                NanoVG.nvgSave(vg);
+                NvgUtil.save(vg);
                 if (embeddedVisibleH > 0) {
-                    NanoVG.nvgIntersectScissor(vg, x, contentTop(), width, embeddedVisibleH);
+                    NvgUtil.intersectScissor(vg, x, contentTop(), width, embeddedVisibleH);
                 }
                 renderRows(vg, col, paint, mouseX, mouseY, fontColor, accentColor, hoveredDescriptionOut);
-                NanoVG.nvgRestore(vg);
+                NvgUtil.restore(vg);
             }
             return;
         }
@@ -263,9 +263,9 @@ public class ConfigPanel {
         float visibleContentH = Math.max(0f, screenH - y - headerH - 4f);
         float panelH = headerH + Math.min(contentH, visibleContentH);
 
-        NanoVG.nvgSave(vg);
+        NvgUtil.save(vg);
         if (panelH > 0) {
-            NanoVG.nvgIntersectScissor(vg, x - 8, y - 8, width + 16, panelH + 8);
+            NvgUtil.intersectScissor(vg, x - 8, y - 8, width + 16, panelH + 8);
         }
 
         GuiTheme theme = GuiTheme.current();
@@ -293,12 +293,12 @@ public class ConfigPanel {
         if (!collapsed && panelH > headerH) {
             float maxVisibleH = Math.min(contentH, visibleContentH);
             if (maxVisibleH > 0) {
-                NanoVG.nvgIntersectScissor(vg, x, contentTop(), width, maxVisibleH);
+                NvgUtil.intersectScissor(vg, x, contentTop(), width, maxVisibleH);
             }
             renderRows(vg, col, paint, mouseX, mouseY, fontColor, accentColor, hoveredDescriptionOut);
         }
 
-        NanoVG.nvgRestore(vg);
+        NvgUtil.restore(vg);
     }
 
     private void renderRows(long vg, NVGColor col, NVGPaint paint, float mouseX, float mouseY,
@@ -412,6 +412,13 @@ public class ConfigPanel {
     // ---- icons (drawn with NanoVG paths) --------------------------------------
 
     private void drawIconSave(long vg, NVGColor col, float cx, float cy, int color) {
+        if (vg <= 0) {
+            NvgUtil.setColor(col, color);
+            NvgUtil.fillRounded(vg, col, cx - 4.5f, cy - 4f, 9f, 8f, 1.2f);
+            NvgUtil.setColor(col, GuiTheme.current().panelBg);
+            NvgUtil.fillRect(vg, col, cx - 2.2f, cy - 2.6f, 4.4f, 4.4f);
+            return;
+        }
         NvgUtil.setColor(col, color);
         NanoVG.nvgBeginPath(vg);
         NanoVG.nvgRoundedRect(vg, cx - 4.5f, cy - 4f, 9f, 8f, 1.2f);
@@ -424,6 +431,11 @@ public class ConfigPanel {
     }
 
     private void drawIconLoad(long vg, NVGColor col, float cx, float cy, int color) {
+        if (vg <= 0) {
+            NvgUtil.setColor(col, color);
+            NvgUtil.drawChevronDown(vg, col, cx, cy, 3.5f);
+            return;
+        }
         NvgUtil.setColor(col, color);
         NanoVG.nvgBeginPath(vg);
         NanoVG.nvgMoveTo(vg, cx, cy - 3.6f);
@@ -440,6 +452,11 @@ public class ConfigPanel {
     }
 
     private void drawIconDelete(long vg, NVGColor col, float cx, float cy, int color) {
+        if (vg <= 0) {
+            NvgUtil.setColor(col, color);
+            NvgUtil.fillRect(vg, col, cx - 3f, cy - 3f, 6f, 6f);
+            return;
+        }
         NvgUtil.setColor(col, color);
         NanoVG.nvgBeginPath(vg);
         // lid

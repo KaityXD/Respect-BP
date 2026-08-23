@@ -78,8 +78,8 @@ public class ColorPickerComponent extends SettingComponent {
         int pickRGB = Color.HSBtoRGB(hue, sat, bright) & 0xFFFFFF;
 
         // --- 2D saturation/brightness square -------------------------------
-        NanoVG.nvgSave(vg);
-        NanoVG.nvgIntersectScissor(vg, sx, sbY, boxW, sbH);
+        NvgUtil.save(vg);
+        NvgUtil.intersectScissor(vg, sx, sbY, boxW, sbH);
 
         // Base: full saturation/brightness hue
         NvgUtil.setColor(col, 0xFF000000 | solidRGB);
@@ -99,7 +99,7 @@ public class ColorPickerComponent extends SettingComponent {
             c1.free();
             c2.free();
         }
-        NanoVG.nvgRestore(vg);
+        NvgUtil.restore(vg);
 
         // Border (sharp)
         NvgUtil.setColor(col, GuiTheme.current().pickerBorder);

@@ -255,8 +255,8 @@ public class PanelModeGui {
         float contentY = sidebarY;
 
         if (!configSelected()) {
-            NanoVG.nvgSave(vg);
-            NanoVG.nvgIntersectScissor(vg, contentX, contentY, CONTENT_W, contentH);
+            NvgUtil.save(vg);
+            NvgUtil.intersectScissor(vg, contentX, contentY, CONTENT_W, contentH);
 
             Category cat = CATEGORIES[selectedIndex];
             float curY = contentY + scrollOffset;
@@ -270,7 +270,7 @@ public class PanelModeGui {
                 curY += bh;
             }
 
-            NanoVG.nvgRestore(vg);
+            NvgUtil.restore(vg);
         } else {
             embeddedConfig.setEmbedded(true, (int) contentH);
             embeddedConfig.setX((int) contentX);
@@ -293,6 +293,11 @@ public class PanelModeGui {
 
         // Little window glyph: outlined square with a title bar line
         NvgUtil.setColor(col, iconColor);
+        if (vg <= 0) {
+            NvgUtil.strokeRect(vg, col, iconX + 4f, iconY + 3.5f, 10f, 7f, 1f);
+            NvgUtil.fillRect(vg, col, iconX + 4f, iconY + 5.5f, 10f, 1f);
+            return;
+        }
         NanoVG.nvgBeginPath(vg);
         NanoVG.nvgRect(vg, iconX + 4f, iconY + 3.5f, 10f, 7f);
         NanoVG.nvgMoveTo(vg, iconX + 4f, iconY + 5.5f);

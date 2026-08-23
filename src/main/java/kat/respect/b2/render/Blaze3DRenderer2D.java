@@ -19,6 +19,7 @@ public class Blaze3DRenderer2D implements IRenderer2D {
     private float currentAlpha = 1.0f;
 
     private final Stack<Vector4i> scissorStack = new Stack<>();
+    private final Stack<Integer> saveStack = new Stack<>();
 
     public void setGraphics(GuiGraphicsExtractor graphics) {
         this.graphics = graphics;
@@ -46,8 +47,24 @@ public class Blaze3DRenderer2D implements IRenderer2D {
         while (!scissorStack.isEmpty()) {
             popScissor();
         }
+        saveStack.clear();
         this.currentScale = 1.0f;
         this.currentAlpha = 1.0f;
+    }
+
+    @Override
+    public void save() {
+        saveStack.push(scissorStack.size());
+    }
+
+    @Override
+    public void restore() {
+        if (!saveStack.isEmpty()) {
+            int targetDepth = saveStack.pop();
+            while (scissorStack.size() > targetDepth) {
+                popScissor();
+            }
+        }
     }
 
     @Override

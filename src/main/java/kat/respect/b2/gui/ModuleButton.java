@@ -160,10 +160,10 @@ public class ModuleButton {
             int childIndent = 6;
             int childWidth = width - childIndent;
 
-            NanoVG.nvgSave(vg);
+            NvgUtil.save(vg);
             float animH = rowH + (fullHeight() - rowH) * expandAnim;
             if (animH > rowH + 0.5f) {
-                NanoVG.nvgIntersectScissor(vg, x, y + rowH, width, animH - rowH);
+                NvgUtil.intersectScissor(vg, x, y + rowH, width, animH - rowH);
             }
 
             // Accent guide line on the left of the settings block.
@@ -183,7 +183,7 @@ public class ModuleButton {
             moduleKeybindComponent.setPosition(x + childIndent, currentY, childWidth);
             moduleKeybindComponent.renderNanoVG(vg, col, paint, mouseX, mouseY, fontColor, accentColor);
 
-            NanoVG.nvgRestore(vg);
+            NvgUtil.restore(vg);
         }
     }
 
