@@ -61,6 +61,9 @@ public class ClickGuiScreen extends Screen {
     private float openProgress = 0f;
     private long lastFrameTime = 0L;
 
+    /** Seconds since the previous frame — shared by all GUI animations. */
+    public static float lastDt = 0.016f;
+
     // Reusable buffers/caches for the per-frame NanoVG pass (no per-frame allocation).
     private String cachedTooltip = null;
     private float cachedTooltipWidth = -1f;
@@ -198,6 +201,7 @@ public class ClickGuiScreen extends Screen {
         long now = System.currentTimeMillis();
         float dt = (lastFrameTime == 0L) ? 0.016f : (now - lastFrameTime) / 1000f;
         lastFrameTime = now;
+        lastDt = Math.min(0.05f, dt);
         if (openProgress < 1f) {
             openProgress += (1f - openProgress) * (1f - (float) Math.exp(-8.0 * dt));
             if (openProgress > 0.995f) openProgress = 1f;
@@ -325,12 +329,13 @@ public class ClickGuiScreen extends Screen {
     private void renderSearchBar(long vg, NVGColor col, float w) {
         float barX = w / 2f - SEARCH_BAR_W / 2f;
         float barY = 5f;
+        float r = GuiTheme.radius();
 
         GuiTheme theme = GuiTheme.current();
         NvgUtil.setColor(col, searchFocused ? theme.textboxFocusBg : theme.textboxBg);
-        NvgUtil.fillRect(vg, col, barX, barY, SEARCH_BAR_W, SEARCH_BAR_H);
+        NvgUtil.fillRounded(vg, col, barX, barY, SEARCH_BAR_W, SEARCH_BAR_H, r);
         NvgUtil.setColor(col, searchFocused ? (getAccentColor() | 0xFF000000) : theme.textboxBorder);
-        NvgUtil.strokeRect(vg, col, barX - 0.5f, barY - 0.5f, SEARCH_BAR_W + 1f, SEARCH_BAR_H + 1f, 1f);
+        NvgUtil.strokeRounded(vg, col, barX - 0.5f, barY - 0.5f, SEARCH_BAR_W + 1f, SEARCH_BAR_H + 1f, r, 1f);
 
         String shown = searchFocused ? searchQuery + "_" : searchQuery;
         float textY = barY + (SEARCH_BAR_H - 10f) / 2f - 0.5f;
@@ -340,7 +345,7 @@ public class ClickGuiScreen extends Screen {
         } else {
             NvgUtil.setColor(col, searchQuery.isEmpty() ? NvgUtil.darken(theme.dimText, 0.2f) : (getFontColor() | 0xFF000000));
         }
-        NvgUtil.drawText(vg, col, shown, barX + 4f, textY, 9.5f, NvgUtil.ALIGN_LEFT_TOP);
+        NvgUtil.drawText(vg, col, shown, barX + 7f, textY, 9.5f, NvgUtil.ALIGN_LEFT_TOP);
     }
 
     private boolean isInsideSearchBar(float mouseX, float mouseY) {
@@ -378,11 +383,12 @@ public class ClickGuiScreen extends Screen {
         if (y + boxH > h - 4) y = mY - boxH - 4;
 
         GuiTheme theme = GuiTheme.current();
+        float r = GuiTheme.radius();
         NvgUtil.setColor(col, NvgUtil.withAlpha(theme.panelBg, 0xF0));
-        NvgUtil.fillRect(vg, col, x, y, boxW, boxH);
+        NvgUtil.fillRounded(vg, col, x, y, boxW, boxH, r);
 
-        NvgUtil.setColor(col, headerColor | 0xFF000000);
-        NvgUtil.strokeRect(vg, col, x - 0.5f, y - 0.5f, boxW + 1f, boxH + 1f, 1.0f);
+        NvgUtil.setColor(col, GuiTheme.SURFACE_BORDER);
+        NvgUtil.strokeRounded(vg, col, x - 0.5f, y - 0.5f, boxW + 1f, boxH + 1f, r, 1.0f);
 
         NvgUtil.setColor(col, fontColor | 0xFF000000);
         NvgUtil.drawText(vg, col, hoveredDescription, x + pad, y + 3.5f, size, NvgUtil.ALIGN_LEFT_TOP);

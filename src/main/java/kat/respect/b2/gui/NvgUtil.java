@@ -92,6 +92,46 @@ public final class NvgUtil {
         NanoVG.nvgStroke(vg);
     }
 
+    public static void strokeRounded(long vg, NVGColor c, float x, float y, float w, float h, float r, float lineW) {
+        if (w <= 0 || h <= 0) return;
+        NanoVG.nvgBeginPath(vg);
+        NanoVG.nvgRoundedRect(vg, x, y, w, h, r);
+        NanoVG.nvgStrokeColor(vg, c);
+        NanoVG.nvgStrokeWidth(vg, lineW);
+        NanoVG.nvgStroke(vg);
+    }
+
+    public static void fillRoundedTop(long vg, NVGColor c, float x, float y, float w, float h, float r) {
+        if (w <= 0 || h <= 0) return;
+        NanoVG.nvgBeginPath(vg);
+        if (r > 0f) {
+            NanoVG.nvgRoundedRectVarying(vg, x, y, w, h, r, r, 0f, 0f);
+        } else {
+            NanoVG.nvgRect(vg, x, y, w, h);
+        }
+        NanoVG.nvgFillColor(vg, c);
+        NanoVG.nvgFill(vg);
+    }
+
+    public static void fillCircle(long vg, NVGColor c, float cx, float cy, float r) {
+        if (r <= 0) return;
+        NanoVG.nvgBeginPath(vg);
+        NanoVG.nvgCircle(vg, cx, cy, r);
+        NanoVG.nvgFillColor(vg, c);
+        NanoVG.nvgFill(vg);
+    }
+
+    /** Linear blend between two packed ARGB colors (t 0..1). */
+    public static int lerpColor(int a, int b, float t) {
+        t = Math.max(0f, Math.min(1f, t));
+        int ar = (a >> 16) & 0xFF, ag = (a >> 8) & 0xFF, ab = a & 0xFF, aa = (a >> 24) & 0xFF;
+        int br = (b >> 16) & 0xFF, bg = (b >> 8) & 0xFF, bb = b & 0xFF, ba = (b >> 24) & 0xFF;
+        return (((int) (aa + (ba - aa) * t)) << 24)
+                | (((int) (ar + (br - ar) * t)) << 16)
+                | (((int) (ag + (bg - ag) * t)) << 8)
+                | ((int) (ab + (bb - ab) * t));
+    }
+
     public static void fillGradient(long vg, NVGPaint paint, NVGColor c1, NVGColor c2,
                                     float x, float y, float w, float h, boolean vertical) {
         fillGradient(vg, paint, c1, c2, x, y, w, h, 0f, vertical);

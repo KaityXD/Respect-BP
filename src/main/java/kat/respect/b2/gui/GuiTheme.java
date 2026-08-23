@@ -3,11 +3,22 @@ package kat.respect.b2.gui;
 import kat.respect.b2.bridge.ClickGuiSettings;
 
 /**
- * Full color palettes for the ClickGuiSettings. Every theme defines the complete set
+ * Full color palettes for the ClickGUI. Every theme defines the complete set
  * of surfaces used by both Window and Panel mode, so switching themes changes
  * the whole interface, not just the header.
+ *
+ * <p>Design language: sharp, translucent glassy surfaces over the game, soft
+ * drop shadows, subtle white hairlines, and a single accent colour used
+ * sparingly (header underline, enabled modules, sliders, toggles). Purple is
+ * the flagship theme; every other palette follows the same structure.
  */
 public final class GuiTheme {
+
+    /** Base alpha baked into every panel surface (before the Transparency setting). */
+    private static final int PANEL_ALPHA = 0xE8;
+
+    /** Corner radius used by every rounded surface. */
+    public static final float RADIUS = 6f;
 
     // accent + surface colors (non-final: Custom theme updates them from settings)
     public int headerColor;
@@ -15,7 +26,7 @@ public final class GuiTheme {
     public int accentColor;
 
     // structural colors
-    public final int panelBg;      // panel/window body
+    public int panelBg;      // panel/window body (transparency-adjusted in current())
     public final int rowBg;        // idle module row
     public final int rowHover;     // hovered rows & separators
     public final int subHover;     // hovered setting sub-row
@@ -29,6 +40,8 @@ public final class GuiTheme {
     public final int pickerBg;     // color picker surface
     public final int pickerBorder;
 
+    private final int basePanelBg;
+
     private GuiTheme(int headerColor, int fontColor, int accentColor,
                      int panelBg, int rowBg, int rowHover, int subHover,
                      int sidebarBg, int dimText, int boxBg, int sliderTrack,
@@ -37,6 +50,7 @@ public final class GuiTheme {
         this.headerColor = headerColor;
         this.fontColor = fontColor;
         this.accentColor = accentColor;
+        this.basePanelBg = panelBg;
         this.panelBg = panelBg;
         this.rowBg = rowBg;
         this.rowHover = rowHover;
@@ -52,73 +66,100 @@ public final class GuiTheme {
         this.pickerBorder = pickerBorder;
     }
 
+    /** Current corner radius — 0 when the Corners setting is Sharp. */
+    public static float radius() {
+        return ClickGuiSettings.corners.isMode("Rounded") ? RADIUS : 0f;
+    }
+
+    /** The subtle 1px border drawn around panels (white, low alpha). */
+    public static final int BORDER = 0x18FFFFFF;
+
+    /** Subtle white outline for interactive surfaces (textboxes, toggles). */
+    public static final int SURFACE_BORDER = 0x30FFFFFF;
+
     // --- Palettes --------------------------------------------------------------
 
-    /** The original sharp dark-grey look. */
-    public static final GuiTheme CLASSIC = new GuiTheme(
-            0xFF14141E, 0xFFFFFFFF, 0xFFFF3B3B,
-            0xFF141414, 0xFF141414, 0xFF1E1E1E, 0xFF1B1B1B,
-            0xFF0F0F0F, 0xFF9A9A9A, 0xFF222538, 0xFF2A2A2A,
-            0xFF0E0E0E, 0xFF1A1A2A, 0xFF2A2A2A,
-            0xFF141726, 0xFF2A2E44);
-
-    /** Deep navy with a light-blue accent. */
-    public static final GuiTheme MIDNIGHT = new GuiTheme(
-            0xFF0D1526, 0xFFE9EEF7, 0xFF5B8DEF,
-            0xFF10141D, 0xFF10141D, 0xFF171E2E, 0xFF141B29,
-            0xFF0C1018, 0xFF8A93A7, 0xFF1C2740, 0xFF1E2636,
-            0xFF0B0F17, 0xFF16203A, 0xFF1E2636,
-            0xFF101726, 0xFF1E2A44);
-
-    /** Warm charcoal with a crimson accent. */
-    public static final GuiTheme CRIMSON = new GuiTheme(
-            0xFF1C0F12, 0xFFF6ECEE, 0xFFE2364C,
-            0xFF181113, 0xFF181113, 0xFF241418, 0xFF201217,
-            0xFF140D0F, 0xFFA98E92, 0xFF2E1A22, 0xFF2A171D,
-            0xFF120A0C, 0xFF291219, 0xFF2A171D,
-            0xFF1C0F15, 0xFF2E1A25);
-
-    /** Deep violet. */
+    /**
+     * The flagship theme: deep translucent violet glass with white text and a
+     * bright purple accent. This is the look the whole GUI is designed around.
+     */
     public static final GuiTheme PURPLE = new GuiTheme(
-            0xFF171026, 0xFFF0EAFB, 0xFF9D6BFF,
-            0xFF150F1E, 0xFF150F1E, 0xFF201530, 0xFF1B122A,
-            0xFF100B17, 0xFFA297BC, 0xFF2A1D4A, 0xFF241738,
-            0xFF0F0A16, 0xFF241538, 0xFF241738,
-            0xFF170F26, 0xFF2A1D45);
+            0xFF9D6BFF, 0xFFFFFFFF, 0xFFB79CFF,
+            0xE8171026, 0x00000000, 0x14FFFFFF, 0x0FFFFFFF,
+            0xC80F0B19, 0xFFA99BC4, 0x30FFFFFF, 0x22FFFFFF,
+            0x14FFFFFF, 0x1EFFFFFF, 0x30FFFFFF,
+            0x0FFFFFFF, 0x2EFFFFFF);
 
-    /** Dark teal with a cyan accent. */
+    /** Neutral dark glass with a red accent. */
+    public static final GuiTheme CLASSIC = new GuiTheme(
+            0xFFE8444F, 0xFFFFFFFF, 0xFFFF6B74,
+            0xE8121214, 0x00000000, 0x14FFFFFF, 0x0FFFFFFF,
+            0xC80C0C0E, 0xFF9A9AA6, 0x30FFFFFF, 0x22FFFFFF,
+            0x14FFFFFF, 0x1EFFFFFF, 0x30FFFFFF,
+            0x0FFFFFFF, 0x2EFFFFFF);
+
+    /** Deep navy glass with a light-blue accent. */
+    public static final GuiTheme MIDNIGHT = new GuiTheme(
+            0xFF5B8DEF, 0xFFFFFFFF, 0xFF8FB4FF,
+            0xE80D1426, 0x00000000, 0x14FFFFFF, 0x0FFFFFFF,
+            0xC80B101C, 0xFF8A93A7, 0x30FFFFFF, 0x22FFFFFF,
+            0x14FFFFFF, 0x1EFFFFFF, 0x30FFFFFF,
+            0x0FFFFFFF, 0x2EFFFFFF);
+
+    /** Warm charcoal glass with a crimson accent. */
+    public static final GuiTheme CRIMSON = new GuiTheme(
+            0xFFE2364C, 0xFFFFFFFF, 0xFFFF6B7E,
+            0xE81C0F12, 0x00000000, 0x14FFFFFF, 0x0FFFFFFF,
+            0xC8160C0E, 0xFFA98E92, 0x30FFFFFF, 0x22FFFFFF,
+            0x14FFFFFF, 0x1EFFFFFF, 0x30FFFFFF,
+            0x0FFFFFFF, 0x2EFFFFFF);
+
+    /** Dark teal glass with a cyan accent. */
     public static final GuiTheme CYAN = new GuiTheme(
-            0xFF0B161C, 0xFFE6F4F3, 0xFF2CC9B8,
-            0xFF0D1316, 0xFF0D1316, 0xFF13222A, 0xFF101D24,
-            0xFF090E11, 0xFF8CA4A7, 0xFF17333D, 0xFF142830,
-            0xFF0A0E10, 0xFF14262E, 0xFF142830,
-            0xFF0D1720, 0xFF17333D);
+            0xFF2CC9B8, 0xFFFFFFFF, 0xFF5FE0D2,
+            0xE80B161C, 0x00000000, 0x14FFFFFF, 0x0FFFFFFF,
+            0xC8091216, 0xFF8CA4A7, 0x30FFFFFF, 0x22FFFFFF,
+            0x14FFFFFF, 0x1EFFFFFF, 0x30FFFFFF,
+            0x0FFFFFFF, 0x2EFFFFFF);
 
-    /** User colors (Header/Font/Accent Colour settings) on the Classic base. */
+    /** User colors (Header/Font/Accent Colour settings) on the Purple base. */
     private static final GuiTheme CUSTOM = new GuiTheme(
-            0xFF14141E, 0xFFFFFFFF, 0xFFFF3B3B,
-            0xFF141414, 0xFF141414, 0xFF1E1E1E, 0xFF1B1B1B,
-            0xFF0F0F0F, 0xFF9A9A9A, 0xFF222538, 0xFF2A2A2A,
-            0xFF0E0E0E, 0xFF1A1A2A, 0xFF2A2A2A,
-            0xFF141726, 0xFF2A2E44);
+            0xFF9D6BFF, 0xFFFFFFFF, 0xFFB79CFF,
+            0xE8171026, 0x00000000, 0x14FFFFFF, 0x0FFFFFFF,
+            0xC80F0B19, 0xFFA99BC4, 0x30FFFFFF, 0x22FFFFFF,
+            0x14FFFFFF, 0x1EFFFFFF, 0x30FFFFFF,
+            0x0FFFFFFF, 0x2EFFFFFF);
 
     public static GuiTheme current() {
+        GuiTheme theme;
         switch (ClickGuiSettings.theme.getValue()) {
+            case "Classic":
+                theme = CLASSIC;
+                break;
             case "Midnight":
-                return MIDNIGHT;
+                theme = MIDNIGHT;
+                break;
             case "Crimson":
-                return CRIMSON;
-            case "Purple":
-                return PURPLE;
+                theme = CRIMSON;
+                break;
             case "Cyan":
-                return CYAN;
+                theme = CYAN;
+                break;
             case "Custom":
-                CUSTOM.headerColor = ClickGuiSettings.clientColour.getValue();
-                CUSTOM.fontColor = ClickGuiSettings.fontColour.getValue();
-                CUSTOM.accentColor = ClickGuiSettings.accentColour.getValue();
-                return CUSTOM;
+                theme = CUSTOM;
+                theme.headerColor = ClickGuiSettings.clientColour.getValue();
+                theme.fontColor = ClickGuiSettings.fontColour.getValue();
+                theme.accentColor = ClickGuiSettings.accentColour.getValue();
+                break;
             default:
-                return CLASSIC;
+                theme = PURPLE;
+                break;
         }
+
+        float trans = Math.max(0.2f, Math.min(1f, ClickGuiSettings.transparency.getValue().floatValue()));
+        int baseA = (theme.basePanelBg >> 24) & 0xFF;
+        int newA = Math.round(baseA * trans);
+        theme.panelBg = (newA << 24) | (theme.basePanelBg & 0x00FFFFFF);
+        return theme;
     }
 }

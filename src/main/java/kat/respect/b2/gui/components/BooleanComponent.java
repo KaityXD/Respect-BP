@@ -33,14 +33,14 @@ public class BooleanComponent extends SettingComponent {
         // Sub-row background (hover only)
         if (hovered) {
             NvgUtil.setColor(col, GuiTheme.current().subHover);
-            NvgUtil.fillRect(vg, col, x, y, width, height);
+            NvgUtil.fillRounded(vg, col, x, y, width, height, GuiTheme.radius());
         }
 
         // Name (indented) - Font color for text
         NvgUtil.setColor(col, enabled ? (accentColor | 0xFF000000) : (fontColor | 0xFF000000));
         NvgUtil.drawText(vg, col, bs.getName(), x + 10f, y + 2.0f, 9.0f, NvgUtil.ALIGN_LEFT_TOP);
 
-        // Sharp Checkbox / Toggle Box - Accent color when enabled
+        // Sharp toggle box - accent fill + white check when enabled
         float boxW = 9f;
         float boxH = 9f;
         float boxX = x + width - boxW - 10f;
@@ -50,10 +50,9 @@ public class BooleanComponent extends SettingComponent {
             NvgUtil.setColor(col, accentColor | 0xFF000000);
             NvgUtil.fillRect(vg, col, boxX, boxY, boxW, boxH);
             NvgUtil.setColor(col, 0xFFFFFFFF);
-            // Inner check square
             NvgUtil.fillRect(vg, col, boxX + 2f, boxY + 2f, 5f, 5f);
         } else {
-            NvgUtil.setColor(col, GuiTheme.current().boxBg);
+            NvgUtil.setColor(col, hovered ? 0x66FFFFFF : GuiTheme.current().boxBg);
             NvgUtil.strokeRect(vg, col, boxX, boxY, boxW, boxH, 1f);
         }
     }

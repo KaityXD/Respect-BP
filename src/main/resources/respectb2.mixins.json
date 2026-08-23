@@ -22,6 +22,7 @@
 		"IMinecraftAccessor",
 		"MultiPlayerGameModeMixin",
 		"LevelRendererMixin",
+		"GuiMixin",
 		"MinecraftMixin",
 		"IAbstractContainerScreenAccessor",
 		"HitboxMixin"

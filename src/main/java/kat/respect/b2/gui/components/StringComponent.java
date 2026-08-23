@@ -36,7 +36,7 @@ public class StringComponent extends SettingComponent {
         // Sub-row background (hover only)
         if (hovered || focused) {
             NvgUtil.setColor(col, GuiTheme.current().pickerBg);
-            NvgUtil.fillRect(vg, col, x, y, width, height);
+            NvgUtil.fillRounded(vg, col, x, y, width, height, GuiTheme.radius());
         }
 
         NvgUtil.setColor(col, fontColor | 0xFF000000);

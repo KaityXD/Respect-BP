@@ -22,8 +22,14 @@ public class ModuleButton {
     private final KeySetting moduleKeySetting;
     private final KeyComponent moduleKeybindComponent;
 
+    /** Smoothed 0..1 progress of the expanded settings (0 = collapsed, 1 = open). */
+    private float expandAnim = 0f;
+    /** Smoothed 0..1 colour blend for the enabled state. */
+    private float enableAnim = 0f;
+
     public ModuleButton(Module module) {
         this.module = module;
+        this.enableAnim = module.isEnabled() ? 1f : 0f;
 
         int rh = getRowHeight();
         for (Setting<?> setting : module.getSettings()) {
@@ -79,10 +85,8 @@ public class ModuleButton {
         return 16;
     }
 
-    public int getHeight() {
-        int rh = getRowHeight();
-        if (!expanded) return rh;
-        int h = rh;
+    private int fullHeight() {
+        int h = getRowHeight();
         for (SettingComponent sc : settingComponents) {
             if (sc.getSetting().isVisible()) {
                 h += sc.getHeight();
@@ -92,38 +96,81 @@ public class ModuleButton {
         return h;
     }
 
+    /** Animated height — layouts below this button slide smoothly while expanding. */
+    public int getHeight() {
+        int rowH = getRowHeight();
+        int full = fullHeight();
+        return Math.round(rowH + (full - rowH) * expandAnim);
+    }
+
+    private void updateAnimations() {
+        float dt = ClickGuiScreen.lastDt;
+        float rate = 1f - (float) Math.exp(-14.0 * dt);
+
+        float target = expanded ? 1f : 0f;
+        expandAnim += (target - expandAnim) * rate;
+        if (Math.abs(target - expandAnim) < 0.002f) expandAnim = target;
+
+        float eTarget = module.isEnabled() ? 1f : 0f;
+        enableAnim += (eTarget - enableAnim) * (1f - (float) Math.exp(-10.0 * dt));
+        if (Math.abs(eTarget - enableAnim) < 0.003f) enableAnim = eTarget;
+    }
+
     public boolean isHeaderHovered(int mouseX, int mouseY, int x, int y, int width) {
         return mouseX >= x && mouseX <= x + width && mouseY >= y && mouseY <= y + getRowHeight();
     }
 
     public void renderNanoVG(long vg, NVGColor col, NVGPaint paint, float mouseX, float mouseY, int x, int y, int width, int fontColor, int accentColor) {
+        updateAnimations();
+
         int rowH = getRowHeight();
         boolean hovered = isHeaderHovered((int) mouseX, (int) mouseY, x, y, width);
         boolean enabled = module.isEnabled();
 
-        // Row background
         GuiTheme theme = GuiTheme.current();
-        NvgUtil.setColor(col, hovered ? theme.rowHover : theme.rowBg);
-        NvgUtil.fillRect(vg, col, x, y, width, rowH);
+        float radius = GuiTheme.radius();
+
+        // Row hover highlight — soft white translucent layer.
+        if (hovered) {
+            NvgUtil.setColor(col, theme.rowHover);
+            NvgUtil.fillRounded(vg, col, x + 1f, y + 0.5f, width - 2f, rowH - 1f, radius);
+        }
 
         float fontSize = rowH >= 18 ? 10.5f : (rowH >= 16 ? 10.0f : 9.5f);
         float textOffsetY = (rowH - fontSize) / 2f - 0.5f;
 
-        // Module text: accentColor when enabled, fontColor/off-white when disabled
-        if (enabled) {
-            NvgUtil.setColor(col, accentColor | 0xFF000000);
-            NvgUtil.drawText(vg, col, module.getName(), x + 5f, y + textOffsetY, fontSize, NvgUtil.ALIGN_LEFT_TOP);
-        } else {
-            NvgUtil.setColor(col, hovered ? (fontColor | 0xFF000000) : theme.dimText);
-            NvgUtil.drawText(vg, col, module.getName(), x + 5f, y + textOffsetY, fontSize, NvgUtil.ALIGN_LEFT_TOP);
+        // Module text: smooth blend from dim grey into the accent colour while enabled.
+        int idleText = hovered ? (fontColor | 0xFF000000) : theme.dimText;
+        int textCol = NvgUtil.lerpColor(idleText, accentColor | 0xFF000000, enableAnim);
+        NvgUtil.setColor(col, textCol);
+        NvgUtil.drawText(vg, col, module.getName(), x + 5f, y + textOffsetY, fontSize, NvgUtil.ALIGN_LEFT_TOP);
+
+        // Chevron hint on the right when the module has settings.
+        if (!settingComponents.isEmpty()) {
+            NvgUtil.setColor(col, enabled ? (accentColor | 0xFF000000) : NvgUtil.darken(theme.dimText, 0.2f));
+            if (expanded) {
+                NvgUtil.drawChevronDown(vg, col, x + width - 9f, y + rowH / 2f, 3f);
+            } else {
+                NvgUtil.drawChevronRight(vg, col, x + width - 8f, y + rowH / 2f, 3f);
+            }
         }
 
-        // Expanded settings components rendering
-        if (expanded) {
-            int currentY = y + rowH;
+        // Expanded settings (clipped to the animated height so it slides open).
+        if (expanded || expandAnim > 0.001f) {
             int childIndent = 6;
             int childWidth = width - childIndent;
 
+            NanoVG.nvgSave(vg);
+            float animH = rowH + (fullHeight() - rowH) * expandAnim;
+            if (animH > rowH + 0.5f) {
+                NanoVG.nvgIntersectScissor(vg, x, y + rowH, width, animH - rowH);
+            }
+
+            // Accent guide line on the left of the settings block.
+            NvgUtil.setColor(col, NvgUtil.withAlpha(accentColor | 0xFF000000, 0x55));
+            NvgUtil.fillRect(vg, col, x + 1f, y + rowH + 1f, 1.5f, Math.max(0f, animH - rowH - 2f));
+
+            int currentY = y + rowH;
             for (SettingComponent sc : settingComponents) {
                 if (sc.getSetting().isVisible()) {
                     int childH = sc.getHeight();
@@ -133,9 +180,10 @@ public class ModuleButton {
                 }
             }
 
-            int keyH = moduleKeybindComponent.getHeight();
             moduleKeybindComponent.setPosition(x + childIndent, currentY, childWidth);
             moduleKeybindComponent.renderNanoVG(vg, col, paint, mouseX, mouseY, fontColor, accentColor);
+
+            NanoVG.nvgRestore(vg);
         }
     }
 

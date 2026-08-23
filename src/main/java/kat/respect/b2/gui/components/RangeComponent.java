@@ -38,7 +38,7 @@ public class RangeComponent extends SettingComponent {
 
         if (hovered || draggingMin || draggingMax) {
             NvgUtil.setColor(col, GuiTheme.current().subHover);
-            NvgUtil.fillRect(vg, col, x, y, width, height);
+            NvgUtil.fillRounded(vg, col, x, y, width, height, GuiTheme.radius());
         }
 
         // Setting Name (Font Color)

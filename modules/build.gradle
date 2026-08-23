@@ -42,6 +42,7 @@ java {
 def moduleMains = [
         // id                          main class
         'client.clickgui'           : 'kat.respect.b2.module.modules.client.ClickGUI',
+        'client.arraylists'         : 'kat.respect.b2.module.modules.client.ArrayLists',
         'client.discordpresence'    : 'kat.respect.b2.module.modules.client.DiscordPresence',
         'combat.killaura'           : 'kat.respect.b2.module.modules.combat.KillAura',
         'combat.aimassist'          : 'kat.respect.b2.module.modules.combat.AimAssist',
@@ -51,9 +52,11 @@ def moduleMains = [
         'combat.crystaloptimizer'   : 'kat.respect.b2.module.modules.combat.CrystalOptimizer',
         'combat.dtap'               : 'kat.respect.b2.module.modules.combat.Dtap',
         'combat.shieldstun'         : 'kat.respect.b2.module.modules.combat.ShieldStun',
+        'combat.stunweb'            : 'kat.respect.b2.module.modules.combat.StunWeb',
         'combat.anchor'             : 'kat.respect.b2.module.modules.combat.Anchor',
         'combat.safeanchor'         : 'kat.respect.b2.module.modules.combat.SafeAnchor',
         'combat.maceswap'           : 'kat.respect.b2.module.modules.combat.MaceSwap',
+        'combat.totemhit'           : 'kat.respect.b2.module.modules.combat.TotemHit',
         'combat.lungeassist'        : 'kat.respect.b2.module.modules.combat.LungeAssist',
         'combat.automace'           : 'kat.respect.b2.module.modules.combat.AutoMace',
         'combat.wtap'               : 'kat.respect.b2.module.modules.combat.WTap',
@@ -70,6 +73,8 @@ def moduleMains = [
         'movement.divebomb'         : 'kat.respect.b2.module.modules.movement.DiveBomb',
         'movement.keypearlmacro'    : 'kat.respect.b2.module.modules.movement.KeyPearlMacro',
         'movement.pearlcatch'       : 'kat.respect.b2.module.modules.movement.PearlCatch',
+        'movement.updraft'          : 'kat.respect.b2.module.modules.movement.Updraft',
+        'movement.grapple'          : 'kat.respect.b2.module.modules.movement.Grapple',
         'movement.jumpreset'        : 'kat.respect.b2.module.modules.movement.JumpReset',
         'misc.teams'                : 'kat.respect.b2.module.modules.misc.Teams',
         'misc.friends'              : 'kat.respect.b2.module.modules.misc.Friends',
@@ -106,8 +111,15 @@ task packageModules(dependsOn: classes) {
                 def simple = f.name - '.class'
                 def fq = pkg + '.' + simple
                 // subpackage helper (e.g. crystaloptimizer), the main itself,
-                // or a same-package non-main helper class
-                if (rel.contains('/') || simple == mainSimple || !mains.contains(fq)) {
+                // or a same-package non-main helper class. Inner classes of
+                // OTHER module mains (AimAssist$AimPoint, KillAura$AimMode, …)
+                // must stay out — they belong to that module's own jar and
+                // would otherwise be renamed independently per jar, breaking
+                // cross-jar references and bloating every jar.
+                def isOtherMainInner = mains.any { m ->
+                    m != main && fq.startsWith(m + '$')
+                }
+                if (!isOtherMainInner && (rel.contains('/') || simple == mainSimple || !mains.contains(fq))) {
                     files << f
                 }
             }
@@ -147,5 +159,29 @@ task deployModules(dependsOn: packageModules) {
             into serverDir
         }
         println "deployed modules to ${serverDir}"
+    }
+}
+
+// Copies the game runtime classpath + the plain client jar into
+// server/tools/game/ so the server-side ProGuard run can use them as
+// -libraryjars. Without the library hierarchy ProGuard merges unknown
+// external types (EndCrystal/Slime/...) to java/lang/Object in stackmaps,
+// which the JVM verifier rejects at module load time (Bad return type).
+task exportGameClasspath {
+    group = 'respect'
+    description = 'Copies the Minecraft classpath + client jar into server/tools/game/'
+    doLast {
+        def outDir = rootProject.file('server/tools/game')
+        outDir.mkdirs()
+        configurations.runtimeClasspath.files.each { f ->
+            if (f.isFile()) {
+                copy { from f into outDir }
+            }
+        }
+        def clientJar = rootProject.file('build/libs/respect-b2-b2.0.jar')
+        if (clientJar.exists()) {
+            copy { from clientJar into outDir }
+        }
+        println "exported game classpath to ${outDir}"
     }
 }

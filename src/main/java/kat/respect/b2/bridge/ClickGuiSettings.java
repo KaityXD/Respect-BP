@@ -11,9 +11,13 @@ public final class ClickGuiSettings {
     public static final kat.respect.b2.module.setting.ModeSetting mode =
             new kat.respect.b2.module.setting.ModeSetting("Mode", "Controls the GUI layout style", "Windows", "Windows", "Panel");
     public static final kat.respect.b2.module.setting.ModeSetting theme =
-            new kat.respect.b2.module.setting.ModeSetting("Theme", "Classic", "Classic", "Midnight", "Crimson", "Purple", "Cyan", "Custom");
+            new kat.respect.b2.module.setting.ModeSetting("Theme", "Purple", "Purple", "Classic", "Midnight", "Crimson", "Cyan", "Custom");
     public static final kat.respect.b2.module.setting.ModeSetting background =
             new kat.respect.b2.module.setting.ModeSetting("Background", "Dim", "Dim", "Blur", "None");
+    public static final kat.respect.b2.module.setting.ModeSetting corners =
+            new kat.respect.b2.module.setting.ModeSetting("Corners", "Sharp", "Sharp", "Rounded");
+    public static final kat.respect.b2.module.setting.NumberSetting transparency =
+            new kat.respect.b2.module.setting.NumberSetting("Transparency", "How see-through the panels are", 0.4, 1.0, 1.0, 0.05);
     public static final kat.respect.b2.module.setting.ModeSetting headerHeight =
             new kat.respect.b2.module.setting.ModeSetting("Header Height", "Slim (15px)", "Slim (15px)", "Standard (18px)", "Tall (22px)");
     public static final kat.respect.b2.module.setting.ModeSetting moduleHeight =
@@ -63,7 +67,7 @@ public final class ClickGuiSettings {
     }
 
     public static void addTo(kat.respect.b2.module.Module module) {
-        module.addPublicSettings(mode, theme, background, headerHeight, moduleHeight, showCounters,
+        module.addPublicSettings(mode, theme, background, corners, transparency, headerHeight, moduleHeight, showCounters,
                 scrollSpeed, descriptions, pauseGame, renderImages, imageBackground, imageOpacity,
                 clientColour, fontColour, accentColour, drawn, scale, resetPositions);
     }

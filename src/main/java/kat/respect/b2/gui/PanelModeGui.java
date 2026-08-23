@@ -39,8 +39,6 @@ public class PanelModeGui {
     };
     private static final int CONFIG_INDEX = CATEGORIES.length;
 
-    private static final NVGColor col2 = NVGColor.create();
-
     private final Map<Category, List<ModuleButton>> moduleButtons = new EnumMap<>(Category.class);
     private final Map<Category, List<ModuleButton>> allModuleButtons = new EnumMap<>(Category.class);
     private final Map<Category, String> counterTags = new EnumMap<>(Category.class);
@@ -177,21 +175,21 @@ public class PanelModeGui {
         float contentH = panelH - HEADER_H;
         boolean headerHovered = isHeaderHovered((int) mouseX, (int) mouseY);
 
-        NvgUtil.drawShadow(vg, col, x, y, panelW, panelH, 0f, 0xFF000000);
+        NvgUtil.drawShadow(vg, col, x, y, panelW, panelH, GuiTheme.radius(), 0xFF000000);
 
-        // Body + border
+        // Body + hairline border
         GuiTheme theme = GuiTheme.current();
+        float radius = GuiTheme.radius();
         NvgUtil.setColor(col, theme.panelBg);
-        NvgUtil.fillRect(vg, col, x, y, panelW, panelH);
-        NvgUtil.setColor(col, headerColor | 0xFF000000);
-        NvgUtil.strokeRect(vg, col, x - 0.5f, y - 0.5f, panelW + 1f, panelH + 1f, 1f);
+        NvgUtil.fillRounded(vg, col, x, y, panelW, panelH, radius);
+        NvgUtil.setColor(col, GuiTheme.BORDER);
+        NvgUtil.strokeRounded(vg, col, x - 0.5f, y - 0.5f, panelW + 1f, panelH + 1f, radius, 1f);
 
-        // Header gradient + accent underline
-        NvgUtil.setColor(col, headerHovered ? NvgUtil.brighten(headerColor | 0xFF000000, 0.1f) : NvgUtil.darken(headerColor | 0xFF000000, 0.4f));
-        NvgUtil.setColor(col2, headerHovered ? NvgUtil.brighten(headerColor | 0xFF000000, 0.3f) : NvgUtil.brighten(headerColor | 0xFF000000, 0.05f));
-        NvgUtil.fillGradient(vg, paint, col, col2, x, y, panelW, HEADER_H, false);
+        // Header: translucent accent tint + accent underline
+        NvgUtil.setColor(col, NvgUtil.withAlpha(headerColor, headerHovered ? 0x74 : 0x50));
+        NvgUtil.fillRoundedTop(vg, col, x, y, panelW, HEADER_H, radius);
         NvgUtil.setColor(col, accentColor | 0xFF000000);
-        NvgUtil.fillRect(vg, col, x, y + HEADER_H - 1f, panelW, 1f);
+        NvgUtil.fillRect(vg, col, x + 1f, y + HEADER_H - 1.5f, panelW - 2f, 1.5f);
 
         // Title + enabled counter
         NvgUtil.setColor(col, fontColor | 0xFF000000);
@@ -222,13 +220,13 @@ public class PanelModeGui {
             boolean hovered = mouseX >= x && mouseX <= x + SIDEBAR_W && mouseY >= ey && mouseY <= ey + ENTRY_H;
 
             if (selected) {
-                NvgUtil.setColor(col, accentColor, 0.22f);
-                NvgUtil.fillRect(vg, col, x, ey, SIDEBAR_W, ENTRY_H);
+                NvgUtil.setColor(col, NvgUtil.withAlpha(accentColor, 0x22));
+                NvgUtil.fillRounded(vg, col, x, ey, SIDEBAR_W, ENTRY_H, radius);
                 NvgUtil.setColor(col, accentColor | 0xFF000000);
                 NvgUtil.fillRect(vg, col, x, ey, 2f, ENTRY_H);
             } else if (hovered) {
                 NvgUtil.setColor(col, theme.rowHover);
-                NvgUtil.fillRect(vg, col, x, ey, SIDEBAR_W, ENTRY_H);
+                NvgUtil.fillRounded(vg, col, x, ey, SIDEBAR_W, ENTRY_H, radius);
             }
 
             String label = i < CATEGORIES.length ? CATEGORIES[i].getDisplayName() : "Config";
@@ -289,7 +287,7 @@ public class PanelModeGui {
 
         if (hovered) {
             NvgUtil.setColor(col, GuiTheme.current().rowHover);
-            NvgUtil.fillRect(vg, col, iconX, iconY, 18f, 14f);
+            NvgUtil.fillRounded(vg, col, iconX, iconY, 18f, 14f, GuiTheme.radius());
             hoveredDescriptionOut[0] = "Switch to Window mode";
         }
 

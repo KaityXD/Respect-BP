@@ -23,6 +23,9 @@ public final class SessionStore {
         public long heartbeatSeconds;
         public long offlineGraceHours;
         public String serverPubkeyB64;
+        /** Per-session module decryption key (base64url), issued in the signed
+         *  login payload. The client holds no long-lived master key. */
+        public String moduleKeyB64;
     }
 
     public static byte[] localKey(String hwid) {
@@ -80,6 +83,7 @@ public final class SessionStore {
         putLong(sb, "heartbeatSeconds", s.heartbeatSeconds);
         putLong(sb, "offlineGraceHours", s.offlineGraceHours);
         put(sb, "serverPubkeyB64", s.serverPubkeyB64, false);
+        put(sb, "moduleKeyB64", s.moduleKeyB64, false);
         sb.append("}");
         return sb.toString();
     }
@@ -112,7 +116,8 @@ public final class SessionStore {
         s.offlineGraceHours = JsonMini.longVal(json, "offlineGraceHours");
         if (s.offlineGraceHours == 0) s.offlineGraceHours = 48;
         s.serverPubkeyB64 = JsonMini.strVal(json, "serverPubkeyB64");
-        if (s.token == null || s.hwidHash == null) return null;
+        s.moduleKeyB64 = JsonMini.strVal(json, "moduleKeyB64");
+        if (s.token == null || s.hwidHash == null || s.moduleKeyB64 == null) return null;
         return s;
     }
 

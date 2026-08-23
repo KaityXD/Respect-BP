@@ -28,6 +28,7 @@ public final class AuthClient {
         try {
             String body = "{\"username\":\"" + jsonEscape(username) + "\",\"password\":\""
                     + jsonEscape(password) + "\",\"hwid\":\"" + jsonEscape(hwid)
+                    + "\",\"jarHash\":\"" + SelfIntegrity.jarHash()
                     + "\",\"clientVersion\":\"b2.0\"}";
 
             HttpResponse<String> resp = PinnedHttpClient.post("/api/auth/login", body, null);
@@ -52,7 +53,8 @@ public final class AuthClient {
     public static LoginResult pending(String hwid) {
         try {
             HttpResponse<String> resp = PinnedHttpClient.get(
-                    "/api/auth/pending?hwid=" + java.net.URLEncoder.encode(hwid, StandardCharsets.UTF_8), null);
+                    "/api/auth/pending?hwid=" + java.net.URLEncoder.encode(hwid, StandardCharsets.UTF_8)
+                            + "&jar=" + SelfIntegrity.jarHash(), null);
             if (resp.statusCode() == 200) return parseSession(resp.body());
             if (resp.statusCode() == 404) return new LoginResult(null, PENDING_WAIT);
             return new LoginResult(null, "authorization check failed (" + resp.statusCode() + ")");
@@ -130,7 +132,8 @@ public final class AuthClient {
         s.heartbeatSeconds = JsonMini.longVal(raw, "heartbeatSeconds");
         s.offlineGraceHours = JsonMini.longVal(raw, "offlineGraceHours");
         s.serverPubkeyB64 = pubkeyB64;
-        if (s.token == null || s.hwidHash == null) {
+        s.moduleKeyB64 = JsonMini.strVal(raw, "moduleKey");
+        if (s.token == null || s.hwidHash == null || s.moduleKeyB64 == null) {
             return new LoginResult(null, "malformed server response");
         }
         return new LoginResult(s, null);
@@ -147,6 +150,7 @@ public final class AuthClient {
                 String.valueOf(JsonMini.longVal(raw, "issuedAt")),
                 String.valueOf(JsonMini.longVal(raw, "heartbeatSeconds")),
                 String.valueOf(JsonMini.longVal(raw, "offlineGraceHours")),
+                JsonMini.strVal(raw, "moduleKey"),
                 publicKey);
     }
 
@@ -157,7 +161,7 @@ public final class AuthClient {
             case "REVOKED":
                 return "this license has been revoked";
             case "EXPIRED":
-                return "this license has expired — renew it";
+                return "this license has expired — grab a new key and run /renew in the discord (no admin needed)";
             case "UNCLAIMED":
                 return "key not claimed — run /register <key> in the discord first";
             case "HWID_MISMATCH":
@@ -166,6 +170,8 @@ public final class AuthClient {
                 return "this machine is already bound to a different account";
             case "BANNED":
                 return "you are banned: " + msg;
+            case "TAMPERED":
+                return "this jar is not the official build — download it again from the discord";
             case "RATE_LIMITED":
                 return "too many attempts — wait a few minutes";
             default:

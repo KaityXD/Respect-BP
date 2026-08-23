@@ -3,11 +3,9 @@ package kat.respect.b2.auth;
 import java.io.BufferedReader;
 import java.io.Console;
 import java.io.InputStreamReader;
-import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
-import java.security.PublicKey;
-import java.util.Base64;
 
 /**
  * Runs inside the terminal window the client spawns. Kryton-style flow:
@@ -25,6 +23,7 @@ public final class AuthTerminal {
     private static final String GREEN = "\u001b[32m";
     private static final String YELLOW = "\u001b[33m";
     private static final String CYAN = "\u001b[36m";
+    private static final String DIM = "\u001b[2m";
     private static final String BOLD = "\u001b[1m";
     private static final String RESET = "\u001b[0m";
 
@@ -49,13 +48,14 @@ public final class AuthTerminal {
         System.out.println(YELLOW + "  [+] machine id: " + RESET + hwid);
         System.out.println();
 
-        if (AuthConfig.isDebuggerAttached() && !AuthConfig.isDevMode()) {
-            System.out.println(RED + "  [!] debugger detected — authentication disabled" + RESET);
-            return;
-        }
+        String savedUser = loadSavedUsername(sessionFile);
 
         while (true) {
-            System.out.print(BOLD + "  [?] username: " + RESET);
+            if (savedUser == null) {
+                System.out.print(BOLD + "  [?] username: " + RESET);
+            } else {
+                System.out.print(BOLD + "  [?] username (" + CYAN + savedUser + RESET + BOLD + "): " + RESET);
+            }
             String username = readLine(in);
             if (username == null) {
                 System.out.println();
@@ -63,7 +63,8 @@ public final class AuthTerminal {
                 return;
             }
             username = username.trim().toLowerCase();
-            if (username.isEmpty()) continue;
+            if (username.isEmpty()) username = savedUser;
+            if (username == null || username.isEmpty()) continue;
             if (username.equals("exit") || username.equals("quit")) {
                 System.out.println("  bye");
                 return;
@@ -79,20 +80,19 @@ public final class AuthTerminal {
             if (password.isEmpty()) continue;
 
             System.out.println(CYAN + "  [..] authenticating…" + RESET);
+            long started = System.currentTimeMillis();
             LoginResult result = login(username, password, hwid);
             if (result.session != null) {
                 SessionStore.save(sessionFile, result.session);
+                saveUsername(sessionFile, username);
                 System.out.println();
-                System.out.println(GREEN + BOLD + "  [✓] welcome back" + RESET
+                System.out.println(GREEN + BOLD + "  [✓] welcome back, " + username + RESET
                         + " — plan: " + result.session.plan
                         + ", session until " + new java.util.Date(result.session.expiresAt));
+                System.out.println(DIM + "  took " + (System.currentTimeMillis() - started) + "ms" + RESET);
                 System.out.println();
-                System.out.println("  you can close this window. the client will unlock automatically.");
-                System.out.print("  press enter to exit… ");
-                try {
-                    in.readLine();
-                } catch (Exception ignored) {
-                }
+                System.out.println("  the client is unlocking now — this window closes itself.");
+                sleepSeconds(2);
                 return;
             }
 
@@ -100,6 +100,43 @@ public final class AuthTerminal {
             System.out.println(RED + "  [✗] " + result.error + RESET);
             System.out.println("  re-enter your credentials, or type \"exit\"");
             System.out.println();
+        }
+    }
+
+    private static void sleepSeconds(int seconds) {
+        for (int i = seconds; i > 0; i--) {
+            try {
+                Thread.sleep(1000);
+            } catch (InterruptedException e) {
+                return;
+            }
+        }
+    }
+
+    // ---- remembered username (plain, low sensitivity, convenience only) ----
+
+    private static Path userFile(Path sessionFile) {
+        Path dir = sessionFile.getParent() != null ? sessionFile.getParent() : Path.of(".");
+        return dir.resolve("last-user.txt");
+    }
+
+    private static String loadSavedUsername(Path sessionFile) {
+        try {
+            Path f = userFile(sessionFile);
+            if (!Files.exists(f)) return null;
+            String s = Files.readString(f).trim().toLowerCase();
+            return s.isEmpty() ? null : s;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static void saveUsername(Path sessionFile, String username) {
+        try {
+            Path f = userFile(sessionFile);
+            if (f.getParent() != null) Files.createDirectories(f.getParent());
+            Files.writeString(f, username, StandardCharsets.UTF_8);
+        } catch (Exception ignored) {
         }
     }
 
@@ -116,10 +153,6 @@ public final class AuthTerminal {
     private static LoginResult login(String username, String password, String hwid) {
         AuthClient.LoginResult r = AuthClient.login(username, password, hwid);
         return new LoginResult(r.session, r.error);
-    }
-
-    private static String friendly(String code, String msg) {
-        return AuthClient.friendly(code, msg);
     }
 
     private static String readLine(BufferedReader in) {

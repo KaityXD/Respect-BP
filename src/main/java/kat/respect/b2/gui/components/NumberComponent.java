@@ -32,7 +32,7 @@ public class NumberComponent extends SettingComponent {
 
         if (hovered || dragging) {
             NvgUtil.setColor(col, GuiTheme.current().subHover);
-            NvgUtil.fillRect(vg, col, x, y, width, height);
+            NvgUtil.fillRounded(vg, col, x, y, width, height, GuiTheme.radius());
         }
 
         String valStr = (ns.getIncrement() % 1.0 == 0)
@@ -62,8 +62,8 @@ public class NumberComponent extends SettingComponent {
         NvgUtil.fillRect(vg, col, trackX, trackY, fillW, trackH);
 
         // Thumb handle
-        float handleW = 3f;
-        float handleH = 5f;
+        float handleW = 4f;
+        float handleH = 4f;
         float handleX = trackX + fillW - handleW / 2f;
         float handleY = trackY + trackH / 2f - handleH / 2f;
         NvgUtil.setColor(col, fontColor | 0xFF000000);

@@ -36,7 +36,7 @@ public class KeyComponent extends SettingComponent {
 
         if (hovered || listening) {
             NvgUtil.setColor(col, GuiTheme.current().subHover);
-            NvgUtil.fillRect(vg, col, x, y, width, height);
+            NvgUtil.fillRounded(vg, col, x, y, width, height, GuiTheme.radius());
         }
 
         NvgUtil.setColor(col, fontColor | 0xFF000000);

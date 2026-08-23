@@ -265,24 +265,30 @@ public class ConfigPanel {
 
         NanoVG.nvgSave(vg);
         if (panelH > 0) {
-            NanoVG.nvgIntersectScissor(vg, x, y, width, panelH);
+            NanoVG.nvgIntersectScissor(vg, x - 8, y - 8, width + 16, panelH + 8);
         }
 
-        // Panel body + border (same look as CategoryPanel)
-        NvgUtil.setColor(col, GuiTheme.current().panelBg);
-        NvgUtil.fillRect(vg, col, x, y, width, panelH);
+        GuiTheme theme = GuiTheme.current();
+        float radius = GuiTheme.radius();
 
-        NvgUtil.setColor(col, headerColor | 0xFF000000);
-        NvgUtil.strokeRect(vg, col, x - 0.5f, y - 0.5f, width + 1f, panelH + 1f, 1f);
+        // Panel body + hairline border (same look as CategoryPanel)
+        NvgUtil.drawShadow(vg, col, x, y, width, panelH, radius, 0xFF000000);
+        NvgUtil.setColor(col, theme.panelBg);
+        NvgUtil.fillRounded(vg, col, x, y, width, panelH, radius);
+        NvgUtil.setColor(col, GuiTheme.BORDER);
+        NvgUtil.strokeRounded(vg, col, x - 0.5f, y - 0.5f, width + 1f, panelH + 1f, radius, 1f);
 
-        NvgUtil.setColor(col, headerHovered ? NvgUtil.brighten(headerColor | 0xFF000000, 0.15f) : (headerColor | 0xFF000000));
-        NvgUtil.fillRect(vg, col, x, y, width, headerH);
+        // Header tint + accent underline
+        NvgUtil.setColor(col, NvgUtil.withAlpha(headerColor, headerHovered ? 0x74 : 0x50));
+        NvgUtil.fillRoundedTop(vg, col, x, y, width, headerH, radius);
+        NvgUtil.setColor(col, accentColor | 0xFF000000);
+        NvgUtil.fillRect(vg, col, x + 1f, y + headerH - 1.5f, width - 2f, 1.5f);
 
         float fontSize = headerH >= 22 ? 11.0f : (headerH >= 18 ? 10.2f : 9.5f);
         float textOffsetY = (headerH - fontSize) / 2f - 0.5f;
 
         NvgUtil.setColor(col, fontColor | 0xFF000000);
-        NvgUtil.drawText(vg, col, titleText, x + 5f, y + textOffsetY, fontSize, NvgUtil.ALIGN_LEFT_TOP);
+        NvgUtil.drawText(vg, col, titleText, x + 7f, y + textOffsetY, fontSize, NvgUtil.ALIGN_LEFT_TOP);
 
         if (!collapsed && panelH > headerH) {
             float maxVisibleH = Math.min(contentH, visibleContentH);
@@ -312,14 +318,15 @@ public class ConfigPanel {
     private void renderNewConfigRow(long vg, NVGColor col, NVGPaint paint, float mouseX, float mouseY,
                                     int fontColor, int accentColor, String[] hoveredDescriptionOut) {
         float ry = newRowY();
+        float radius = GuiTheme.radius();
         boolean hovered = mouseX >= textboxX() && mouseX <= newSaveBtnX() + ICON_BTN && mouseY >= ry && mouseY <= ry + ROW_HEIGHT;
 
         // Textbox background
         GuiTheme theme = GuiTheme.current();
         NvgUtil.setColor(col, textboxFocused ? theme.textboxFocusBg : theme.textboxBg);
-        NvgUtil.fillRect(vg, col, textboxX(), ry, textboxW(), ROW_HEIGHT);
+        NvgUtil.fillRounded(vg, col, textboxX(), ry, textboxW(), ROW_HEIGHT, radius);
         NvgUtil.setColor(col, textboxFocused ? (accentColor | 0xFF000000) : theme.textboxBorder);
-        NvgUtil.strokeRect(vg, col, textboxX() - 0.5f, ry - 0.5f, textboxW() + 1f, ROW_HEIGHT + 1f, 1f);
+        NvgUtil.strokeRounded(vg, col, textboxX() - 0.5f, ry - 0.5f, textboxW() + 1f, ROW_HEIGHT + 1f, radius, 1f);
 
         // Textbox text (with cursor when focused)
         float textY = ry + (ROW_HEIGHT - 10f) / 2f - 0.5f;
@@ -333,7 +340,7 @@ public class ConfigPanel {
         boolean saveHovered = isIconHovered(mouseX, mouseY, newSaveBtnX(), ry);
         if (saveHovered) {
             NvgUtil.setColor(col, theme.rowHover);
-            NvgUtil.fillRect(vg, col, newSaveBtnX(), ry, ICON_BTN, ROW_HEIGHT);
+            NvgUtil.fillRounded(vg, col, newSaveBtnX(), ry, ICON_BTN, ROW_HEIGHT, radius);
         }
         drawIconSave(vg, col, newSaveBtnX() + ICON_BTN / 2f, ry + ROW_HEIGHT / 2f,
                 saveHovered ? (accentColor | 0xFF000000) : theme.dimText);
@@ -346,11 +353,12 @@ public class ConfigPanel {
     private void renderConfigRow(long vg, NVGColor col, NVGPaint paint, float mouseX, float mouseY,
                                  String name, int index, int fontColor, int accentColor, String[] hoveredDescriptionOut) {
         float ry = rowY(index);
+        float radius = GuiTheme.radius();
         boolean rowHovered = mouseX >= x && mouseX <= x + width && mouseY >= ry && mouseY <= ry + ROW_HEIGHT;
 
         GuiTheme theme = GuiTheme.current();
         NvgUtil.setColor(col, rowHovered ? theme.rowHover : theme.rowBg);
-        NvgUtil.fillRect(vg, col, x, ry, width, ROW_HEIGHT);
+        NvgUtil.fillRounded(vg, col, x, ry, width, ROW_HEIGHT, radius);
 
         float textY = ry + (ROW_HEIGHT - 10f) / 2f - 0.5f;
 
@@ -371,7 +379,7 @@ public class ConfigPanel {
 
         if (saveHovered || loadHovered || deleteHovered) {
             NvgUtil.setColor(col, theme.rowHover);
-            NvgUtil.fillRect(vg, col, iconsStartX(), ry, ICON_BTN * 3, ROW_HEIGHT);
+            NvgUtil.fillRounded(vg, col, iconsStartX(), ry, ICON_BTN * 3, ROW_HEIGHT, radius);
         }
 
         int dim = theme.dimText;

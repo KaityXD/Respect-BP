@@ -173,20 +173,25 @@ public class CategoryPanel {
 
         NanoVG.nvgSave(vg);
         if (panelH > 0) {
-            NanoVG.nvgIntersectScissor(vg, x, y, width, panelH);
+            NanoVG.nvgIntersectScissor(vg, x - 8, y - 8, width + 16, panelH + 8);
         }
 
-        // Panel Body
-        NvgUtil.setColor(col, GuiTheme.current().panelBg);
-        NvgUtil.fillRect(vg, col, x, y, width, panelH);
+        GuiTheme theme = GuiTheme.current();
+        float radius = GuiTheme.radius();
 
-        // Panel Outer Border (headerColor outline)
-        NvgUtil.setColor(col, headerColor | 0xFF000000);
-        NvgUtil.strokeRect(vg, col, x - 0.5f, y - 0.5f, width + 1f, panelH + 1f, 1f);
+        // Soft drop shadow, then the translucent body with a hairline border.
+        NvgUtil.drawShadow(vg, col, x, y, width, panelH, radius, 0xFF000000);
+        NvgUtil.setColor(col, theme.panelBg);
+        NvgUtil.fillRounded(vg, col, x, y, width, panelH, radius);
+        NvgUtil.setColor(col, GuiTheme.BORDER);
+        NvgUtil.strokeRounded(vg, col, x - 0.5f, y - 0.5f, width + 1f, panelH + 1f, radius, 1f);
 
-        // Header Background (headerColor)
-        NvgUtil.setColor(col, headerHovered ? NvgUtil.brighten(headerColor | 0xFF000000, 0.15f) : (headerColor | 0xFF000000));
-        NvgUtil.fillRect(vg, col, x, y, width, headerH);
+        // Header: translucent accent tint + accent underline.
+        int headerTint = NvgUtil.withAlpha(headerColor, headerHovered ? 0x74 : 0x50);
+        NvgUtil.setColor(col, headerTint);
+        NvgUtil.fillRoundedTop(vg, col, x, y, width, headerH, radius);
+        NvgUtil.setColor(col, accentColor | 0xFF000000);
+        NvgUtil.fillRect(vg, col, x + 1f, y + headerH - 1.5f, width - 2f, 1.5f);
 
         // Dynamic font size & Y offset based on header height
         float fontSize = headerH >= 22 ? 11.0f : (headerH >= 18 ? 10.2f : 9.5f);
@@ -194,12 +199,19 @@ public class CategoryPanel {
 
         // Header Title (Left-aligned, Font Color)
         NvgUtil.setColor(col, fontColor | 0xFF000000);
-        NvgUtil.drawText(vg, col, titleText, x + 5f, y + textOffsetY, fontSize, NvgUtil.ALIGN_LEFT_TOP);
+        NvgUtil.drawText(vg, col, titleText, x + 7f, y + textOffsetY, fontSize, NvgUtil.ALIGN_LEFT_TOP);
 
         // Toggleable Module Counter Tag [Count] (Right-aligned, cached string)
         if (ClickGuiSettings.showCounters.getValue()) {
-            NvgUtil.setColor(col, fontColor | 0xFF000000);
-            NvgUtil.drawText(vg, col, cachedCounterTag, x + width - 5f, y + textOffsetY, fontSize - 0.5f, NvgUtil.ALIGN_RIGHT_TOP);
+            NvgUtil.setColor(col, theme.dimText);
+            NvgUtil.drawText(vg, col, cachedCounterTag, x + width - 7f, y + textOffsetY, fontSize - 0.5f, NvgUtil.ALIGN_RIGHT_TOP);
+        } else {
+            NvgUtil.setColor(col, theme.dimText);
+            if (collapsed) {
+                NvgUtil.drawChevronRight(vg, col, x + width - 8f, y + headerH / 2f, 3.5f);
+            } else {
+                NvgUtil.drawChevronDown(vg, col, x + width - 8f, y + headerH / 2f, 3.5f);
+            }
         }
 
         // Module buttons rendering

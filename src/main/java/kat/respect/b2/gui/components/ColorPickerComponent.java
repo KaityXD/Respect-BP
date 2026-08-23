@@ -52,7 +52,7 @@ public class ColorPickerComponent extends SettingComponent {
         // Background (hover only)
         if (hovered) {
             NvgUtil.setColor(col, GuiTheme.current().pickerBg);
-            NvgUtil.fillRect(vg, col, x, y, width, getHeight());
+            NvgUtil.fillRounded(vg, col, x, y, width, getHeight(), GuiTheme.radius());
         }
 
         // Label

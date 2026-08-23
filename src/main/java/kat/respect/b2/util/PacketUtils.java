@@ -151,6 +151,9 @@ public final class PacketUtils {
     public static boolean placeBlock(BlockHitResult hit, InteractionHand hand) {
         if (mc.gameMode == null || mc.player == null || hit == null) return false;
         BlockHitResult placementHit = findNeighborPlacement(hit);
+        if (CombatFailsafe.rotationPlaceMismatch(placementHit)) {
+            return false;
+        }
         if (mc.gameMode.useItemOn(mc.player, hand, placementHit).consumesAction()) {
             mc.player.swing(hand);
             return true;
@@ -160,13 +163,17 @@ public final class PacketUtils {
 
     public static void attackEntity(Entity entity) {
         if (mc.gameMode == null || mc.player == null || entity == null) return;
+        if (CombatFailsafe.rotationBreakMismatch(entity)) return;
         mc.gameMode.attack(mc.player, entity);
         mc.player.swing(InteractionHand.MAIN_HAND);
     }
 
-    public static void sendUseItemOn(BlockHitResult hitResult, InteractionHand hand) {
-        if (hitResult == null) return;
+    public static boolean sendUseItemOn(BlockHitResult hitResult, InteractionHand hand) {
+        if (hitResult == null) return false;
+        if (CombatFailsafe.rotationPlaceMismatch(hitResult)) return false;
+        markUseItemSent();
         send(new ServerboundUseItemOnPacket(hand, hitResult, 0));
+        return true;
     }
 
     public static void sendStartDigging(BlockPos pos, Direction face) {
@@ -202,6 +209,29 @@ public final class PacketUtils {
     private static java.lang.reflect.Field cachedSlotField = null;
     private static boolean slotFieldResolved = false;
 
+    private static volatile int lastSlotChangeTick = -1;
+    private static volatile int lastUseItemTick = -1;
+
+    /**
+     * True when a hotbar slot change happened during the current client tick.
+     * Tick-based (not wall-clock): the client renders many frames per tick, so a
+     * millisecond window would keep the flag set across several ticks and stall
+     * "switch now, act next tick" flows like AutoMace's.
+     */
+    public static boolean slotChangedThisTick() {
+        return mc.player != null && mc.player.tickCount == lastSlotChangeTick;
+    }
+
+    /** Records that a use-item packet went out this client tick. */
+    public static void markUseItemSent() {
+        if (mc.player != null) lastUseItemTick = mc.player.tickCount;
+    }
+
+    /** True when a use-item packet went out during the current client tick. */
+    public static boolean useItemThisTick() {
+        return mc.player != null && mc.player.tickCount == lastUseItemTick;
+    }
+
     private static java.lang.reflect.Field resolveSlotField() {
         if (slotFieldResolved) return cachedSlotField;
         slotFieldResolved = true;
@@ -236,7 +266,7 @@ public final class PacketUtils {
         if (mc.player == null) return;
         if (slot < 0 || slot > 8) return;
         if (getSelectedSlot() == slot) return;
-
+        lastSlotChangeTick = mc.player.tickCount;
         java.lang.reflect.Field f = resolveSlotField();
         if (f != null) {
             try {
@@ -269,7 +299,21 @@ public final class PacketUtils {
 
     public static void sendUseItem(InteractionHand hand) {
         if (mc.player == null) return;
+        markUseItemSent();
         send(new ServerboundUseItemPacket(hand, 0, mc.player.getYRot(), mc.player.getXRot()));
+    }
+
+    /**
+     * useItem with an explicit rotation — required when a silent rotation is in
+     * effect: the packet's yaw/pitch must match what the server already saw in
+     * the move packets, otherwise GrimAC BadPacketsJ flags the mismatch. This is
+     * also the correct packet for bucket pickup; useItemOn against a fluid
+     * source gets flagged as a liquid/air block place.
+     */
+    public static void sendUseItem(InteractionHand hand, float yaw, float pitch) {
+        if (mc.player == null) return;
+        markUseItemSent();
+        send(new ServerboundUseItemPacket(hand, 0, yaw, pitch));
     }
 
     public static void sendUseItem() {
