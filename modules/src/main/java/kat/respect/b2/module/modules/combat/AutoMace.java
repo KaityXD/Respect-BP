@@ -113,12 +113,6 @@ public class AutoMace extends Module {
     private static final float DIVE_RECOVERY_PITCH = -80.0F;
     private static final long DIVE_GLIDE_START_TIMEOUT = 800L;
 
-    private static final int DIVE_PENDING_NONE = 0;
-    private static final int DIVE_PENDING_FIREWORK = 1;
-    private static final int DIVE_PENDING_CHESTPLATE = 2;
-    private static final int DIVE_PENDING_ELYTRA = 3;
-    private static final int DIVE_PENDING_ATTACK = 4;
-
     private int diveState = DIVE_IDLE;
     private int diveOriginalSlot = -1;
     private int diveChestSlot = -1;
@@ -134,8 +128,6 @@ public class AutoMace extends Module {
     private double diveFallStartY = Double.NaN;
     private long rocketJuiceUntil;
     private long recoverStartMs;
-    private int divePending = DIVE_PENDING_NONE;
-    private boolean diveAttackFired = false;
 
     public AutoMace() {
         super("AutoMace", "Automatically attacks with mace when falling (Starware Master)", Category.COMBAT);
@@ -279,7 +271,7 @@ public class AutoMace extends Module {
                 double dist = mc.player.distanceTo(target);
                 double bbWidthHalf = (bb.maxX - bb.minX) / 2.0;
                 double bbHeightHalf = (bb.maxY - bb.minY) / 2.0;
-                float yawCone = (float) Math.toDegrees(Math.atan2(bbWidthHalf, Math.max(dist, 0.1))) + 6f;
+                float yawCone = (float) Math.toDegrees(Math.atan2(bbWidthHalf, Math.max(dist, 0.1))) + 3f;
                 boolean aimed = (yawDeviation <= 55.0f && pitchDeviation <= 55.0f) || silentSpeed >= 9.9f || mode.getValue() == Mode.SILENT;
                 if (!aimed) {
                     return;
@@ -541,9 +533,7 @@ public class AutoMace extends Module {
     }
 
     private boolean hasMace() {
-        if (mc.player == null) return false;
-        ItemStack held = mc.player.getInventory().getItem(PacketUtils.getSelectedSlot());
-        return !held.isEmpty() && held.is(Items.MACE);
+        return mc.player.getMainHandItem().getItem() == Items.MACE;
     }
 
     public ShieldMode getShieldMode() {
@@ -650,10 +640,10 @@ public class AutoMace extends Module {
             double distSq = mc.player.distanceToSqr(entity);
             if (distSq < bestDistSq && mc.player.hasLineOfSight(entity)) {
                 if (fov.getValue() < 360.0) {
-                    float[] rotation = rotationTo(entity.getBoundingBox().getCenter());
-                    double fovAngle = Math.hypot(yawDistance(rotation[0], mc.player.getYRot()),
-                            rotation[1] - mc.player.getXRot());
-                    if (fovAngle > fov.getValue() / 2.0) continue;
+                    float[] rot = calculateAdvancedRotations(mc.player, entity);
+                    float yawDiff = Math.abs(RotationHandler.getAngleDifference(rot[0], mc.player.getYRot()));
+                    float pitchDiff = Math.abs(rot[1] - mc.player.getXRot());
+                    if (Math.hypot(yawDiff, pitchDiff) > fov.getValue() / 2.0) continue;
                 }
                 bestDistSq = distSq;
                 best = entity;
@@ -682,7 +672,7 @@ public class AutoMace extends Module {
             return;
         }
 
-        if (mc.screen != null) {
+        if (mc.screen != null || mc.player.isUsingItem()) {
             return;
         }
 
@@ -705,6 +695,7 @@ public class AutoMace extends Module {
                 && mc.level != null
                 && mc.gameMode != null
                 && mc.screen == null
+                && !mc.player.isUsingItem()
                 && !mc.player.onGround()
                 && mc.player.isFallFlying()
                 && mc.player.getItemBySlot(EquipmentSlot.CHEST).is(Items.ELYTRA);
@@ -737,11 +728,6 @@ public class AutoMace extends Module {
 
     private void tickDiveState() {
         long now = System.currentTimeMillis();
-
-        if (divePending != DIVE_PENDING_NONE) {
-            flushDivePending(now);
-            return;
-        }
         if (now < diveNextActionTime) {
             return;
         }
@@ -820,27 +806,21 @@ public class AutoMace extends Module {
                 resetDive(true);
                 return;
             }
-            if (diveAttackFired) {
-                diveAttackFired = false;
-                // Wind Burst bounced us back up and the rocket still has juice left —
-                // chain another dive hit instead of re-equipping immediately.
-                if (rocketJuice.getValue()
-                        && now < rocketJuiceUntil
-                        && !mc.player.onGround()
-                        && mc.player.getItemBySlot(EquipmentSlot.CHEST).is(Items.ELYTRA)) {
-                    diveState = DIVE_CHASE;
-                    return;
-                }
-                diveState = DIVE_REEQUIP;
-                diveNextActionTime = now + rocketReequipDelay.getValue().longValue();
-                return;
-            }
-            if (now - diveLastAttackTime < rocketAttackDelay.getValue().longValue()) {
-                return;
-            }
-            if (!switchDiveMace()) {
+            if (!switchDiveMace() || !diveAttack(diveTarget)) {
                 resetDive(true);
+                return;
             }
+            // Wind Burst bounced us back up and the rocket still has juice left —
+            // chain another dive hit instead of re-equipping immediately.
+            if (rocketJuice.getValue()
+                    && now < rocketJuiceUntil
+                    && !mc.player.onGround()
+                    && mc.player.getItemBySlot(EquipmentSlot.CHEST).is(Items.ELYTRA)) {
+                diveState = DIVE_CHASE;
+                return;
+            }
+            diveState = DIVE_REEQUIP;
+            diveNextActionTime = now + rocketReequipDelay.getValue().longValue();
             return;
         }
 
@@ -954,10 +934,15 @@ public class AutoMace extends Module {
         if (fireworkSlot == -1) {
             return false;
         }
+        ItemStack stack = mc.player.getInventory().getItem(fireworkSlot);
         selectDiveSlot(fireworkSlot);
-        // Fire on the next tick — never a slot change + use item in one tick.
-        divePending = DIVE_PENDING_FIREWORK;
-        return true;
+        boolean accepted = mc.gameMode.useItem(mc.player, InteractionHand.MAIN_HAND).consumesAction();
+        if (accepted) {
+            mc.player.swing(InteractionHand.MAIN_HAND);
+            diveLastFireworkTime = now;
+            rocketJuiceUntil = now + rocketJuiceMs(stack);
+        }
+        return accepted;
     }
 
     private long rocketJuiceMs(ItemStack rocket) {
@@ -981,9 +966,12 @@ public class AutoMace extends Module {
             return false;
         }
         selectDiveSlot(diveChestSlot);
-        // Equip on the next tick — never a slot change + use item in one tick.
-        divePending = DIVE_PENDING_CHESTPLATE;
-        return true;
+        boolean accepted = mc.gameMode.useItem(mc.player, InteractionHand.MAIN_HAND).consumesAction();
+        if (accepted) {
+            mc.player.swing(InteractionHand.MAIN_HAND);
+            diveElytraSlot = diveChestSlot;
+        }
+        return accepted;
     }
 
     private boolean switchDiveMace() {
@@ -992,8 +980,16 @@ public class AutoMace extends Module {
             return false;
         }
         selectDiveSlot(slot);
-        // Attack on the next tick — never a slot change + attack in one tick.
-        divePending = DIVE_PENDING_ATTACK;
+        return mc.player.getMainHandItem().is(Items.MACE);
+    }
+
+    private boolean diveAttack(Entity entity) {
+        long now = System.currentTimeMillis();
+        if (now - diveLastAttackTime < rocketAttackDelay.getValue().longValue()) {
+            return false;
+        }
+        executeAttack(entity);
+        diveLastAttackTime = now;
         return true;
     }
 
@@ -1008,47 +1004,11 @@ public class AutoMace extends Module {
             return false;
         }
         selectDiveSlot(diveElytraSlot);
-        // Equip on the next tick — never a slot change + use item in one tick.
-        divePending = DIVE_PENDING_ELYTRA;
-        return true;
-    }
-
-    /**
-     * Runs the action deferred by the previous tick's slot switch, exactly one
-     * tick after the switch. A slot change, a use-item and an attack packet
-     * must never share a tick — combining them is what BadPacketsJ flags.
-     */
-    private void flushDivePending(long now) {
-        switch (divePending) {
-            case DIVE_PENDING_FIREWORK -> {
-                ItemStack held = mc.player.getMainHandItem();
-                if (held.is(Items.FIREWORK_ROCKET)
-                        && mc.gameMode.useItem(mc.player, InteractionHand.MAIN_HAND).consumesAction()) {
-                    mc.player.swing(InteractionHand.MAIN_HAND);
-                    diveLastFireworkTime = now;
-                    rocketJuiceUntil = now + rocketJuiceMs(held);
-                }
-            }
-            case DIVE_PENDING_CHESTPLATE -> {
-                if (mc.gameMode.useItem(mc.player, InteractionHand.MAIN_HAND).consumesAction()) {
-                    mc.player.swing(InteractionHand.MAIN_HAND);
-                    diveElytraSlot = diveChestSlot;
-                }
-            }
-            case DIVE_PENDING_ELYTRA -> {
-                if (mc.gameMode.useItem(mc.player, InteractionHand.MAIN_HAND).consumesAction()) {
-                    mc.player.swing(InteractionHand.MAIN_HAND);
-                }
-            }
-            case DIVE_PENDING_ATTACK -> {
-                if (diveTarget != null && mc.gameMode != null) {
-                    executeAttack(diveTarget);
-                    diveLastAttackTime = now;
-                    diveAttackFired = true;
-                }
-            }
+        boolean accepted = mc.gameMode.useItem(mc.player, InteractionHand.MAIN_HAND).consumesAction();
+        if (accepted) {
+            mc.player.swing(InteractionHand.MAIN_HAND);
         }
-        divePending = DIVE_PENDING_NONE;
+        return accepted;
     }
 
     private boolean startGlide(long now) {
@@ -1351,7 +1311,5 @@ public class AutoMace extends Module {
         diveFallStartY = Double.NaN;
         rocketJuiceUntil = 0L;
         recoverStartMs = 0L;
-        divePending = DIVE_PENDING_NONE;
-        diveAttackFired = false;
     }
 }

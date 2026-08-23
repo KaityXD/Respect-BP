@@ -19,8 +19,6 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.Vec3;
 import org.lwjgl.glfw.GLFW;
 
 /**
@@ -47,8 +45,6 @@ public final class AimAssist extends Module {
 
     public enum Mode { KAITY, STICKY }
 
-    public enum AimPoint { NEAREST_VECTOR, HEAD, CENTER, CLOSEST, FEET }
-
     // Shared / General Settings
     private final EnumSetting<Mode> mode = new EnumSetting<>("Mode", "Aim assist algorithm mode", Mode.KAITY);
     private final EnumSetting<PriorityMode> priority = new EnumSetting<>("Priority", "Target selection priority", PriorityMode.DISTANCE);
@@ -59,7 +55,6 @@ public final class AimAssist extends Module {
     private final BooleanSetting blockCheck = new BooleanSetting("Block Check", "Pause assistance when breaking blocks", true);
     private final BooleanSetting targetsMobs = new BooleanSetting("Mobs", "Target mobs in addition to players", false);
     private final BooleanSetting sameTarget = new BooleanSetting("Same Target", "Aim the shared target locked by other combat modules", false);
-    private final EnumSetting<AimPoint> aimPoint = new EnumSetting<>("Aim Point", "Where on the target's hitbox to aim: nearest vector to the crosshair, head, center, closest point, or feet", AimPoint.NEAREST_VECTOR);
 
     // Kaity Mode Settings
     private final NumberSetting horizontalSpeed = new NumberSetting("Horizontal Speed", "Horizontal aim assist movement speed", 3.0, 0.1, 15.0, 0.1);
@@ -120,7 +115,7 @@ public final class AimAssist extends Module {
         stickyPitchLock.setVisibility(() -> mode.getValue() == Mode.STICKY);
 
         addSettings(
-                mode, priority, range, fov, clickOnly, weaponOnly, blockCheck, targetsMobs, sameTarget, aimPoint,
+                mode, priority, range, fov, clickOnly, weaponOnly, blockCheck, targetsMobs, sameTarget,
                 horizontalSpeed, verticalSpeed, fovCurve, antiPullMode, antiPullFactor, requireMouseMovement,
                 stopOnHorz, stopOnVert, aimYaw, aimPitch, humanizeJitter, jitterIntensity,
                 stickyHorizStrength, stickyVertStrength, stickinessFactor, trackingResponsiveness,
@@ -466,83 +461,14 @@ public final class AimAssist extends Module {
     }
 
     private float[] calculateAdvancedRotations(LocalPlayer player, LivingEntity entity) {
-        Vec3 point = aimPointPosition(player, entity);
-
-        double dX = point.x - player.getX();
-        double dZ = point.z - player.getZ();
-        double dY = point.y - (player.getY() + player.getEyeHeight());
+        double dX = entity.getX() - player.getX();
+        double dZ = entity.getZ() - player.getZ();
+        double targetY = entity.getY() + (entity.getEyeHeight() / 2.0D);
+        double dY = targetY - (player.getY() + player.getEyeHeight());
 
         float yaw = (float) Math.toDegrees(Math.atan2(dZ, dX)) - 90.0F;
         float pitch = (float) -Math.toDegrees(Math.atan2(dY, Math.hypot(dX, dZ)));
 
         return new float[]{yaw, pitch};
-    }
-
-    /** Resolve the target point on the opponent's hitbox for the selected Aim Point mode. */
-    private Vec3 aimPointPosition(LocalPlayer player, LivingEntity entity) {
-        AABB bb = entity.getBoundingBox();
-
-        switch (aimPoint.getValue()) {
-            case HEAD:
-                return new Vec3(entity.getX(), entity.getY() + entity.getEyeHeight(), entity.getZ());
-
-            case CENTER:
-                return new Vec3(
-                        (bb.minX + bb.maxX) / 2.0,
-                        entity.getY() + entity.getBbHeight() / 2.0,
-                        (bb.minZ + bb.maxZ) / 2.0);
-
-            case CLOSEST:
-                return new Vec3(
-                        Math.max(bb.minX, Math.min(player.getX(), bb.maxX)),
-                        Math.max(bb.minY, Math.min(player.getY() + player.getEyeHeight(), bb.maxY)),
-                        Math.max(bb.minZ, Math.min(player.getZ(), bb.maxZ)));
-
-            case FEET:
-                return new Vec3(entity.getX(), entity.getY() + 0.1, entity.getZ());
-
-            case NEAREST_VECTOR:
-            default:
-                return nearestVectorPoint(player, entity);
-        }
-    }
-
-    /**
-     * Point on the opponent's hitbox nearest to the current look ray — samples
-     * the crosshair ray and clamps each sample to the bounding box, keeping the
-     * assist homing onto whatever part of the hitbox is under the crosshair.
-     */
-    private Vec3 nearestVectorPoint(LocalPlayer player, LivingEntity entity) {
-        AABB bb = entity.getBoundingBox();
-        Vec3 eyes = player.getEyePosition();
-
-        double yawRad = Math.toRadians(player.getYRot());
-        double pitchRad = Math.toRadians(player.getXRot());
-        double cosPitch = Math.cos(pitchRad);
-        Vec3 lookVec = new Vec3(-Math.sin(yawRad) * cosPitch, -Math.sin(pitchRad), Math.cos(yawRad) * cosPitch);
-
-        double maxT = Math.max(range.getValue(), 4.0);
-        double step = maxT / 15.0;
-        double bestDistSq = Double.MAX_VALUE;
-        Vec3 bestPoint = null;
-
-        for (int i = 0; i <= 15; i++) {
-            Vec3 rayPoint = eyes.add(lookVec.scale(i * step));
-            Vec3 boxPoint = new Vec3(
-                    Math.max(bb.minX, Math.min(rayPoint.x, bb.maxX)),
-                    Math.max(bb.minY, Math.min(rayPoint.y, bb.maxY)),
-                    Math.max(bb.minZ, Math.min(rayPoint.z, bb.maxZ)));
-
-            double dSq = rayPoint.distanceToSqr(boxPoint);
-            if (dSq < bestDistSq) {
-                bestDistSq = dSq;
-                bestPoint = boxPoint;
-            }
-        }
-
-        if (bestPoint == null) {
-            return new Vec3(entity.getX(), entity.getY() + entity.getEyeHeight() / 2.0, entity.getZ());
-        }
-        return bestPoint;
     }
 }

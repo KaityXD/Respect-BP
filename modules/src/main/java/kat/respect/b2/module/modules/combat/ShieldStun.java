@@ -68,8 +68,6 @@ public class ShieldStun extends Module {
     private int originalSlot = -1;
     private int axeSlot = -1;
     private boolean hasPlayerUnblocked = false;
-    /** True while the swap back to the original slot is owed; only restored when set. */
-    private boolean pendingSwapBack = false;
 
     public ShieldStun() {
         super("ShieldStun", "Breaks enemy shields with an axe and stuns them", Category.COMBAT);
@@ -94,27 +92,10 @@ public class ShieldStun extends Module {
         resetState();
     }
 
-    /** True while the shield-break sequence (swap, attack, swap back, stun attack) is running. */
-    public boolean isBusy() {
-        return state != State.IDLE;
-    }
-
-    /** Slot the player held before this module swapped to the axe, or -1 when not mid-break. */
-    public int getOriginalSlot() {
-        return originalSlot;
-    }
-
-    /** StunWeb actually engaged on this shield break — it will swap back itself. */
-    private boolean isStunWebEngaged() {
-        StunWeb stunWeb = ModuleManager.INSTANCE.getModule(StunWeb.class);
-        return stunWeb != null && stunWeb.isEngaged();
-    }
-
     private void resetState() {
-        if (pendingSwapBack && originalSlot != -1 && mc.player != null) {
+        if (originalSlot != -1 && mc.player != null && (state == State.SWAPPING_TO_AXE || state == State.ATTACKING || state == State.AWAITING_SWAP_BACK)) {
             PacketUtils.setSelectedSlot(originalSlot);
         }
-        pendingSwapBack = false;
         state = State.IDLE;
         targetEntity = null;
         originalSlot = -1;
@@ -211,9 +192,8 @@ public class ShieldStun extends Module {
         }
 
         if (runSequence) {
-            if (returnBack.getValue() && !isStunWebEngaged()) {
+            if (returnBack.getValue()) {
                 state = State.AWAITING_SWAP_BACK;
-                pendingSwapBack = true;
                 stateTimer = System.currentTimeMillis();
             } else if (stun.getValue()) {
                 state = State.STUN_ATTACK;
@@ -255,9 +235,8 @@ public class ShieldStun extends Module {
                             mc.player.swing(InteractionHand.MAIN_HAND);
                             lastAttackTime = System.currentTimeMillis();
                         }
-                        if (returnBack.getValue() && !isStunWebEngaged()) {
+                        if (returnBack.getValue()) {
                             state = State.AWAITING_SWAP_BACK;
-                            pendingSwapBack = true;
                             stateTimer = System.currentTimeMillis();
                         } else if (stun.getValue()) {
                             state = State.STUN_ATTACK;
@@ -335,9 +314,6 @@ public class ShieldStun extends Module {
 
             boolean holdingAxe = mc.player.getMainHandItem().is(ItemTags.AXES);
             if (holdingAxe) {
-                // StunWeb handles the follow-up hit and keeps the axe — don't
-                // spam extra attacks while its web placement sequence runs.
-                if (isStunWebEngaged()) return;
                 if (System.currentTimeMillis() - lastAttackTime >= attackDelay.getValue().longValue()) {
                     if (mc.gameMode != null && target.isAlive()) {
                         mc.gameMode.attack(mc.player, target);
@@ -395,6 +371,14 @@ public class ShieldStun extends Module {
         if (stack.is(Items.GOLDEN_AXE)) return 20;
         if (stack.is(Items.WOODEN_AXE)) return 10;
         return 5;
+    }
+
+    public int getOriginalSlot() {
+        return originalSlot;
+    }
+
+    public boolean isBusy() {
+        return state != State.IDLE;
     }
 }
 
