@@ -47,6 +47,8 @@ export interface ServerConfig {
     adminRoleId: string;
     /** Discord user ids allowed to use admin commands (alternative to role) */
     adminUserIds: string[];
+    buildChannelId?: string;
+    buildWebhookUrl?: string;
   };
 }
 
@@ -70,6 +72,8 @@ function load(): ServerConfig {
     discordToken: env("RESPECT_DISCORD_TOKEN"),
     guildId: env("RESPECT_DISCORD_GUILD"),
     adminRoleId: env("RESPECT_DISCORD_ADMIN_ROLE"),
+    buildChannelId: env("RESPECT_DISCORD_BUILD_CHANNEL"),
+    buildWebhookUrl: env("RESPECT_DISCORD_BUILD_WEBHOOK"),
   };
 
   const cfg: ServerConfig = {
@@ -101,6 +105,8 @@ function load(): ServerConfig {
       guildId: e.guildId ?? fileCfg.discord?.guildId ?? "",
       adminRoleId: e.adminRoleId ?? fileCfg.discord?.adminRoleId ?? "",
       adminUserIds: fileCfg.discord?.adminUserIds ?? [],
+      buildChannelId: e.buildChannelId ?? fileCfg.discord?.buildChannelId ?? "",
+      buildWebhookUrl: e.buildWebhookUrl ?? fileCfg.discord?.buildWebhookUrl ?? "",
     },
   };
   return cfg;

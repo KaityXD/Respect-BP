@@ -44,6 +44,10 @@
 -keep class kat.respect.b2.rotation.** { *; }
 -keep class kat.respect.b2.util.** { *; }
 
+# --- Auth & Loader subsystems (AuthTerminal standalone CLI & runtime loader) -
+-keep class kat.respect.b2.auth.** { *; }
+-keep class kat.respect.b2.loader.** { *; }
+
 # noise from nested-jar libs that aren't on the library classpath
 -dontwarn kotlin.**
 

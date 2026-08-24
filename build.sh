@@ -2,9 +2,11 @@
 # ==============================================================================
 # Respect b2 — one-shot production build
 # ==============================================================================
-#   ./build.sh               build modules + client jar (prod flags from config.json)
+#   ./build.sh               build modules + client jar & upload to Discord
 #   ./build.sh --deploy      also copy the jar into the Prism Launcher instance
 #   ./build.sh --dev         build with dev defaults (no prod secrets needed)
+#   ./build.sh --no-send     skip uploading the build to Discord
+#   ./build.sh --notes "..." attach changelog / notes to the Discord message
 # ==============================================================================
 
 set -euo pipefail
@@ -16,11 +18,17 @@ PRISM_MODS="${HOME}/.var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher/
 
 MODE="prod"
 DEPLOY="false"
-for arg in "$@"; do
-    case "$arg" in
-        --deploy) DEPLOY="true" ;;
-        --dev) MODE="dev" ;;
-        *) echo "unknown argument: $arg" >&2; exit 1 ;;
+SEND_DISCORD="true"
+RELEASE_NOTES=""
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --deploy) DEPLOY="true"; shift ;;
+        --dev) MODE="dev"; shift ;;
+        --no-send|--no-webhook) SEND_DISCORD="false"; shift ;;
+        --send|--webhook) SEND_DISCORD="true"; shift ;;
+        --notes|--changelog) RELEASE_NOTES="$2"; shift 2 ;;
+        *) echo "unknown argument: $1" >&2; exit 1 ;;
     esac
 done
 
@@ -29,6 +37,10 @@ if [[ "$MODE" == "dev" ]]; then
     cd "$ROOT"
     ./gradlew build --console=plain
     echo "==> done: ${JAR}"
+    if [[ "$SEND_DISCORD" == "true" && -f "${ROOT}/server/scripts/send_build.py" ]]; then
+        echo "==> sending dev build to Discord"
+        python3 "${ROOT}/server/scripts/send_build.py" --jar "$JAR" --mode "dev" ${RELEASE_NOTES:+--notes "$RELEASE_NOTES"} || true
+    fi
     exit 0
 fi
 
@@ -96,4 +108,10 @@ if [[ "$DEPLOY" == "true" ]]; then
 fi
 
 md5sum "$JAR"
+
+if [[ "$SEND_DISCORD" == "true" && -f "${ROOT}/server/scripts/send_build.py" ]]; then
+    echo "==> uploading latest build to Discord"
+    python3 "${ROOT}/server/scripts/send_build.py" --jar "$JAR" --mode "prod" ${RELEASE_NOTES:+--notes "$RELEASE_NOTES"} || true
+fi
+
 echo "==> done"

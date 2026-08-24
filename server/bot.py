@@ -12,8 +12,12 @@ Commands:
   /userinfo user:…           (admin)
 """
 
+import hashlib
 import json
+import os
+from pathlib import Path
 import re
+import subprocess
 import urllib.request
 
 import discord
@@ -28,6 +32,8 @@ ADMIN_TOKEN = CFG["adminToken"]
 GUILD_ID = int(DISCORD["guildId"])
 ADMIN_ROLE_ID = int(DISCORD["adminRoleId"]) if DISCORD.get("adminRoleId") else None
 ADMIN_USER_IDS = [int(u) for u in DISCORD.get("adminUserIds", [])]
+BUILD_CHANNEL_ID = int(DISCORD["buildChannelId"]) if DISCORD.get("buildChannelId") else 1541377973955858472
+BUILD_WEBHOOK_URL = DISCORD.get("buildWebhookUrl", "")
 
 bot = discord.Bot()
 
@@ -408,9 +414,134 @@ async def review(
     await ctx.send_modal(ReviewModal(stars=rating))
 
 
+# ---------------------------------------------------------------------------
+# Build Commands (/latest, /postbuild)
+# ---------------------------------------------------------------------------
+
+def find_latest_jar() -> Path | None:
+    candidates_dirs = [
+        Path(__file__).resolve().parent.parent / "build" / "libs",
+        Path(__file__).resolve().parent / "build" / "libs",
+        Path("build/libs"),
+        Path("../build/libs"),
+    ]
+    for d in candidates_dirs:
+        if d.exists():
+            obf = d / "respect-b2-b2.0-obf.jar"
+            if obf.exists():
+                return obf
+            normal = d / "respect-b2-b2.0.jar"
+            if normal.exists():
+                return normal
+            jars = [j for j in d.glob("*.jar") if not j.name.endswith("-sources.jar") and not j.name.endswith("-dev.jar")]
+            if jars:
+                jars.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+                return jars[0]
+    return None
+
+
+def get_git_info() -> dict:
+    root = Path(__file__).resolve().parent.parent
+    info = {"hash": "latest", "branch": "main", "message": "Latest build", "author": "Respect Dev"}
+    try:
+        info["hash"] = subprocess.check_output(["git", "rev-parse", "--short", "HEAD"], cwd=root, stderr=subprocess.DEVNULL).decode().strip()
+        info["branch"] = subprocess.check_output(["git", "branch", "--show-current"], cwd=root, stderr=subprocess.DEVNULL).decode().strip() or "main"
+        info["message"] = subprocess.check_output(["git", "log", "-1", "--pretty=%s"], cwd=root, stderr=subprocess.DEVNULL).decode().strip()
+        info["author"] = subprocess.check_output(["git", "log", "-1", "--pretty=%an"], cwd=root, stderr=subprocess.DEVNULL).decode().strip()
+    except Exception:
+        pass
+    return info
+
+
+def create_build_embed(jar_path: Path, notes: str = None) -> discord.Embed:
+    jar_bytes = jar_path.read_bytes()
+    size_mb = len(jar_bytes) / (1024 * 1024)
+    md5_hash = hashlib.md5(jar_bytes).hexdigest()
+    sha256_hash = hashlib.sha256(jar_bytes).hexdigest()
+    git = get_git_info()
+    is_obf = "obf" in jar_path.name
+
+    desc = []
+    if notes:
+        desc.append(f"**Notes / Changes:**\n{notes}\n")
+    desc.append(f"**Latest Commit:** `{git['message']}`\n**Author:** {git['author']}")
+
+    embed = discord.Embed(
+        title=f"🚀 Respect Client — Build `{git['hash']}`",
+        description="\n".join(desc),
+        color=0x2ecc71 if is_obf else 0x3498db,
+        timestamp=discord.utils.utcnow()
+    )
+    embed.add_field(name="📦 Artifact", value=f"`{jar_path.name}`", inline=True)
+    embed.add_field(name="⚖️ Size", value=f"`{size_mb:.2f} MB`", inline=True)
+    embed.add_field(name="🌿 Branch", value=f"`{git['branch']}`", inline=True)
+    embed.add_field(name="⚡ Build Mode", value="`Production (Obfuscated)`" if is_obf else "`Development`", inline=True)
+    embed.add_field(name="🔒 MD5 Checksum", value=f"`{md5_hash}`", inline=False)
+    embed.add_field(name="🛡️ SHA-256", value=f"`{sha256_hash}`", inline=False)
+    embed.set_footer(text="Respect v2 • Fabric 1.21.4 (MC 26.1.2)")
+    return embed
+
+
+@bot.slash_command(
+    name="latest",
+    guild_ids=[GUILD_ID],
+    description="Get the latest Respect client build"
+)
+async def latest_build(ctx: discord.ApplicationContext):
+    await ctx.defer(ephemeral=False)
+    jar_path = find_latest_jar()
+    if not jar_path or not jar_path.exists():
+        return await ctx.respond("❌ No client build found on server. Build the client first using `./build.sh`.", ephemeral=True)
+
+    embed = create_build_embed(jar_path)
+    file = discord.File(str(jar_path), filename=jar_path.name)
+    await ctx.respond(
+        content=f"✨ **Respect Client** build is ready to download:",
+        embed=embed,
+        file=file
+    )
+
+
+@bot.slash_command(
+    name="postbuild",
+    guild_ids=[GUILD_ID],
+    description="(Admin) Post the latest client build to the release channel"
+)
+async def post_build(
+    ctx: discord.ApplicationContext,
+    notes: discord.Option(str, "Optional release notes or changelog", required=False, default=None)
+):
+    if not admin_only(ctx):
+        return await ctx.respond("❌ Admin only.", ephemeral=True)
+
+    await ctx.defer(ephemeral=True)
+    jar_path = find_latest_jar()
+    if not jar_path or not jar_path.exists():
+        return await ctx.respond("❌ No client build found. Build the client first using `./build.sh`.", ephemeral=True)
+
+    channel = bot.get_channel(BUILD_CHANNEL_ID)
+    if not channel:
+        try:
+            channel = await bot.fetch_channel(BUILD_CHANNEL_ID)
+        except Exception as e:
+            return await ctx.respond(f"❌ Could not find target channel ({BUILD_CHANNEL_ID}): {e}", ephemeral=True)
+
+    embed = create_build_embed(jar_path, notes=notes)
+    file = discord.File(str(jar_path), filename=jar_path.name)
+    git = get_git_info()
+
+    msg = await channel.send(
+        content=f"✨ **New Client Build Available!** (`{git['hash']}` on `{git['branch']}`)",
+        embed=embed,
+        file=file
+    )
+    await ctx.respond(f"✅ Published build `{jar_path.name}` to {channel.mention} ([Jump to message]({msg.jump_url}))", ephemeral=True)
+
+
 if __name__ == "__main__":
     if not DISCORD.get("enabled") or not DISCORD.get("botToken"):
         print("[bot] disabled — set discord.enabled and discord.botToken in config.json")
         raise SystemExit(0)
     bot.run(DISCORD["botToken"])
+
 
