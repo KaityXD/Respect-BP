@@ -20,6 +20,7 @@
 		"PlayerEntityRendererMixin",
 		"LivingEntityRendererMixin",
 		"IMinecraftAccessor",
+		"IMultiPlayerGameModeAccessor",
 		"MultiPlayerGameModeMixin",
 		"LevelRendererMixin",
 		"MinecraftMixin",

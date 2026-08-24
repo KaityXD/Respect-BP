@@ -195,8 +195,7 @@ public final class PacketUtils {
     }
 
     public static void sendHotbarSlot(int slot) {
-        if (slot < 0 || slot > 8) return;
-        send(new ServerboundSetCarriedItemPacket(slot));
+        setSelectedSlot(slot);
     }
 
     private static java.lang.reflect.Field cachedSlotField = null;
@@ -239,19 +238,29 @@ public final class PacketUtils {
     public static void setSelectedSlot(int slot) {
         if (mc.player == null) return;
         if (slot < 0 || slot > 8) return;
-        if (getSelectedSlot() == slot) return;
 
-        try {
-            ((kat.respect.b2.mixin.IInventoryAccessor) mc.player.getInventory()).setSelected(slot);
-        } catch (Throwable t) {
-            java.lang.reflect.Field f = resolveSlotField();
-            if (f != null) {
-                try {
-                    f.setInt(mc.player.getInventory(), slot);
-                } catch (Exception ignored) {}
+        if (getSelectedSlot() != slot) {
+            try {
+                ((kat.respect.b2.mixin.IInventoryAccessor) mc.player.getInventory()).setSelected(slot);
+            } catch (Throwable t) {
+                java.lang.reflect.Field f = resolveSlotField();
+                if (f != null) {
+                    try {
+                        f.setInt(mc.player.getInventory(), slot);
+                    } catch (Exception ignored) {}
+                }
             }
         }
 
+        // MC 26.x sends HeldItemChange only from MultiPlayerGameMode.ensureHasSentCarriedItem()
+        // (compares Inventory.selected with carriedIndex). Let vanilla send the packet so a
+        // manual send here can never produce a duplicate slot id (Grim BadPacketsA) at tick end.
+        if (mc.gameMode != null) {
+            try {
+                ((kat.respect.b2.mixin.IMultiPlayerGameModeAccessor) mc.gameMode).invokeEnsureHasSentCarriedItem();
+                return;
+            } catch (Throwable ignored) {}
+        }
         send(new ServerboundSetCarriedItemPacket(slot));
     }
 

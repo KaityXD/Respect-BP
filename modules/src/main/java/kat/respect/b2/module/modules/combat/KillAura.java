@@ -10,6 +10,7 @@ import kat.respect.b2.event.EventHandler;
 import kat.respect.b2.event.events.MotionEvent;
 import kat.respect.b2.util.RotationHandler;
 import kat.respect.b2.util.MLRotationEngine;
+import kat.respect.b2.util.PacketUtils;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
@@ -23,7 +24,6 @@ import net.minecraft.world.item.ItemUseAnimation;
 import net.minecraft.world.level.Level;
 import net.minecraft.network.protocol.game.ServerboundUseItemPacket;
 import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket;
-import net.minecraft.network.protocol.game.ServerboundSetCarriedItemPacket;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 
@@ -377,15 +377,13 @@ public class KillAura extends Module {
     }
 
     private void spoofSlot(LocalPlayer player) {
-        if (player.connection == null) return;
         int slot = player.getInventory().getSelectedSlot();
         int nextSlot = (slot + 1) % 9;
-        player.connection.send(new ServerboundSetCarriedItemPacket(nextSlot));
-        player.connection.send(new ServerboundSetCarriedItemPacket(slot));
+        PacketUtils.setSelectedSlot(nextSlot);
+        PacketUtils.setSelectedSlot(slot);
     }
 
     private void swapBlock(LocalPlayer player) {
-        if (player.connection == null) return;
         int slot = player.getInventory().getSelectedSlot();
         int altSlot = -1;
         for (int i = 0; i < 9; i++) {
@@ -395,9 +393,9 @@ public class KillAura extends Module {
             }
         }
         if (altSlot != -1) {
-            player.connection.send(new ServerboundSetCarriedItemPacket(altSlot));
+            PacketUtils.setSelectedSlot(altSlot);
             startBlock(player);
-            player.connection.send(new ServerboundSetCarriedItemPacket(slot));
+            PacketUtils.setSelectedSlot(slot);
         }
     }
 
