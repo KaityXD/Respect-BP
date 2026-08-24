@@ -43,19 +43,20 @@ async function route(req: Request): Promise<Response> {
     if (method === "POST" && path === "/api/admin/authorize") return await api.handleDiscordAuthorize(req);
     if (method === "GET" && path === "/api/admin/panel") return await api.adminPanel(req);
     if (method === "POST" && path === "/api/admin/reload-modules") return await api.adminReloadModules(req);
+    if (method === "GET" && path === "/api/admin/stats") return await api.adminGetStats(req);
     if (method === "GET" && path === "/api/admin/keys") return await api.adminListKeys(req);
     if (method === "POST" && path === "/api/admin/keys") return await api.adminCreateKeys(req);
     if (method === "POST" && path === "/api/admin/keys/lookup") return await api.adminLookupKey(req);
     if (method === "POST" && path === "/api/admin/accounts") return await api.adminCreateAccount(req);
-    const accAct = path.match(/^\/api\/admin\/accounts\/([a-z0-9_]+)\/(reset-hwid|ban|unban|rekey)$/);
+    const accAct = path.match(/^\/api\/admin\/accounts\/([a-z0-9_]+)\/(reset-hwid|ban|unban|rekey|delete)$/);
     if (method === "POST" && accAct) return await api.adminAccountAction(req, accAct[1], accAct[2]);
     if (method === "GET" && path.startsWith("/api/admin/accounts/")) {
       return await api.adminGetAccount(req, decodeURIComponent(path.slice("/api/admin/accounts/".length)));
     }
-    const keyAct = path.match(/^\/api\/admin\/keys\/([A-Za-z0-9]+)\/(revoke|restore|extend)$/);
+    const keyAct = path.match(/^\/api\/admin\/keys\/([A-Za-z0-9]+)\/(revoke|restore|extend|delete)$/);
     if (method === "POST" && keyAct) return await api.adminKeyAction(req, keyAct[1], keyAct[2]);
     if (method === "GET" && path === "/api/admin/users") return await api.adminListUsers(req);
-    const userAct = path.match(/^\/api\/admin\/users\/([A-Za-z0-9]+)\/(reset-hwid|ban|unban|unbind)$/);
+    const userAct = path.match(/^\/api\/admin\/users\/([A-Za-z0-9]+)\/(reset-hwid|ban|unban|unbind|delete)$/);
     if (method === "POST" && userAct) return await api.adminUserAction(req, userAct[1], userAct[2]);
 
     return new Response(JSON.stringify({ error: "NOT_FOUND" }), { status: 404 });

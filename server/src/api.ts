@@ -602,6 +602,17 @@ export async function adminKeyAction(req: Request, keyHash: string, action: stri
         }
       }
     }
+  } else if (action === "delete") {
+    for (const acc of await db.listAccounts()) {
+      if (acc.keyId === key.id) {
+        await db.revokeSessionsForAccount(acc.username);
+        const u = await db.findUserByAccount(acc.username);
+        if (u) {
+          await db.deleteUser(u.hwidHash);
+        }
+      }
+    }
+    await db.deleteKey(keyHash);
   } else if (action === "restore") {
     key.status = key.discordUserId ? "CLAIMED" : "UNCLAIMED";
     await db.putKey(key);
@@ -613,6 +624,28 @@ export async function adminKeyAction(req: Request, keyHash: string, action: stri
     throw new ApiError(400, "BAD_ACTION", "unknown action");
   }
   return json(req, 200, { ok: true });
+}
+
+export async function adminGetStats(req: Request): Promise<Response> {
+  requireAdmin(req);
+  const keys = await db.listKeys();
+  const accounts = await db.listAccounts();
+  const users = await db.listUsers();
+  const unclaimedKeys = keys.filter((k) => k.status === "UNCLAIMED").length;
+  const claimedKeys = keys.filter((k) => k.status === "CLAIMED" || k.status === "BOUND").length;
+  const revokedKeys = keys.filter((k) => k.status === "REVOKED").length;
+  const bannedAccounts = accounts.filter((a) => a.banned).length;
+  const activeUsers = accounts.filter((a) => !a.banned).length;
+  return json(req, 200, {
+    totalKeys: keys.length,
+    unclaimedKeys,
+    claimedKeys,
+    revokedKeys,
+    totalAccounts: accounts.length,
+    activeUsers,
+    bannedAccounts,
+    totalMachines: users.length,
+  });
 }
 
 export async function adminListUsers(_req: Request): Promise<Response> {
@@ -775,6 +808,24 @@ export async function adminAccountAction(req: Request, username: string, action:
     }
     await db.revokeSessionsForAccount(acc.username);
     console.log(`[admin] account rekeyed: ${acc.username} -> ${newKey.masked}`);
+  } else if (action === "delete") {
+    await db.revokeSessionsForAccount(acc.username);
+    if (u) {
+      await db.deleteUser(u.hwidHash);
+    }
+    const key = await db.getKeyById(acc.keyId);
+    if (key && key.status !== "REVOKED") {
+      key.status = "UNCLAIMED";
+      key.claimedAt = null;
+      key.discordUserId = null;
+      key.discordTag = null;
+      await db.putKey(key);
+    }
+    for (const cfg of await db.listConfigs(acc.username)) {
+      await db.deleteConfig(acc.username, cfg.name);
+    }
+    await db.deleteAccount(acc.username);
+    console.log(`[admin] account deleted: ${acc.username}`);
   } else {
     throw new ApiError(400, "BAD_ACTION", "unknown action");
   }

@@ -1,23 +1,36 @@
 #!/usr/bin/env python3
-"""Respect discord bot (py-cord). Talks to the Deno auth server over localhost admin API.
+"""Respect Discord Bot (py-cord).
+Talks to the Deno auth server over localhost admin API.
 
 Commands:
-  /register key:…           claim a key, pick username + password in a modal
-  /login                    authorize this machine (hwid) to launch — no terminal needed
-  /genkey plan:… days:… [count]   (admin)
-  /keys                      (admin)
-  /reset-hwid user:…         (admin)
-  /ban user:… [reason]       (admin)
-  /unban user:…              (admin)
-  /userinfo user:…           (admin)
+  /manage                   Open the Interactive Master Admin Control Panel (admin)
+  /keys [status] [plan]     Browse and search license keys with pagination (admin)
+  /users [status]           Browse registered users and hardware with pagination (admin)
+  /genkey plan:… days:…     Create new license keys (admin)
+  /revoke key:…             Revoke a key immediately and kill active sessions (admin)
+  /delete-key key:…         Permanently delete a key from database (admin)
+  /ban user:… [reason]      Ban an account and kill active sessions (admin)
+  /unban user:…             Unban an account (admin)
+  /delete-user user:…       Delete an account and unbind hardware (admin)
+  /reset-hwid user:…        Allow an account to rebind to a new machine (admin)
+  /rekey user:… key:…       Swap the license key on an existing account (admin)
+  /userinfo user:…          View full account details with quick-action buttons (admin)
+  /postbuild [notes]        Publish the latest client build to release channel (admin)
+  /latest                   Get the latest client build (members & admins)
+  /register key:…           Claim key and create account in modal (members)
+  /login                    Authorize launcher via HWID (members)
+  /review rating:…          Submit client review (members)
+  /config …                 Shared configs manager
 """
 
+import datetime
 import hashlib
 import json
 import os
 from pathlib import Path
 import re
 import subprocess
+import urllib.error
 import urllib.request
 
 import discord
@@ -27,7 +40,7 @@ with open("config.json") as f:
     CFG = json.load(f)
 
 DISCORD = CFG["discord"]
-API = CFG.get("botApiUrl", "http://127.0.0.1:8443")
+API = CFG.get("botApiUrl", "http://127.0.0.1:18443")
 ADMIN_TOKEN = CFG["adminToken"]
 GUILD_ID = int(DISCORD["guildId"])
 ADMIN_ROLE_ID = int(DISCORD["adminRoleId"]) if DISCORD.get("adminRoleId") else None
@@ -64,8 +77,13 @@ def fmt_expiry(ms):
     """Millisecond timestamp -> 'YYYY-MM-DD', or 'never' when absent."""
     if not ms:
         return "never"
-    import datetime
-    return datetime.datetime.fromtimestamp(ms / 1000).strftime("%Y-%m-%d")
+    return datetime.datetime.fromtimestamp(ms / 1000, datetime.timezone.utc).strftime("%Y-%m-%d")
+
+
+def fmt_datetime(ms):
+    if not ms:
+        return "never"
+    return datetime.datetime.fromtimestamp(ms / 1000, datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
 
 
 def is_admin(user: discord.User, member: discord.Member | None):
@@ -86,6 +104,839 @@ async def on_ready():
     print(f"[bot] logged in as {bot.user}")
     await bot.sync_commands(guild_ids=[GUILD_ID])
     print("[bot] slash commands registered")
+
+
+# ---------------------------------------------------------------------------
+# Pagination Engine
+# ---------------------------------------------------------------------------
+
+class PaginatorView(ui.View):
+    def __init__(self, pages: list[discord.Embed], author_id: int, timeout: float = 180.0):
+        super().__init__(timeout=timeout)
+        self.pages = pages
+        self.author_id = author_id
+        self.current_page = 0
+        self.update_buttons()
+
+    def update_buttons(self):
+        total = len(self.pages)
+        self.first_btn.disabled = self.current_page == 0 or total <= 1
+        self.prev_btn.disabled = self.current_page == 0 or total <= 1
+        self.page_indicator.label = f"Page {self.current_page + 1} / {max(1, total)}"
+        self.next_btn.disabled = self.current_page >= total - 1 or total <= 1
+        self.last_btn.disabled = self.current_page >= total - 1 or total <= 1
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.user.id != self.author_id:
+            await interaction.response.send_message("❌ This menu belongs to someone else.", ephemeral=True)
+            return False
+        return True
+
+    @ui.button(emoji="⏮️", style=discord.ButtonStyle.secondary, row=0)
+    async def first_btn(self, button: ui.Button, interaction: discord.Interaction):
+        self.current_page = 0
+        self.update_buttons()
+        await interaction.response.edit_message(embed=self.pages[self.current_page], view=self)
+
+    @ui.button(emoji="◀️", style=discord.ButtonStyle.primary, row=0)
+    async def prev_btn(self, button: ui.Button, interaction: discord.Interaction):
+        if self.current_page > 0:
+            self.current_page -= 1
+        self.update_buttons()
+        await interaction.response.edit_message(embed=self.pages[self.current_page], view=self)
+
+    @ui.button(label="Page 1 / 1", style=discord.ButtonStyle.secondary, disabled=True, row=0)
+    async def page_indicator(self, button: ui.Button, interaction: discord.Interaction):
+        pass
+
+    @ui.button(emoji="▶️", style=discord.ButtonStyle.primary, row=0)
+    async def next_btn(self, button: ui.Button, interaction: discord.Interaction):
+        if self.current_page < len(self.pages) - 1:
+            self.current_page += 1
+        self.update_buttons()
+        await interaction.response.edit_message(embed=self.pages[self.current_page], view=self)
+
+    @ui.button(emoji="⏭️", style=discord.ButtonStyle.secondary, row=0)
+    async def last_btn(self, button: ui.Button, interaction: discord.Interaction):
+        self.current_page = len(self.pages) - 1
+        self.update_buttons()
+        await interaction.response.edit_message(embed=self.pages[self.current_page], view=self)
+
+    @ui.button(label="Close", emoji="🗑️", style=discord.ButtonStyle.danger, row=1)
+    async def close_btn(self, button: ui.Button, interaction: discord.Interaction):
+        await interaction.response.defer()
+        await interaction.delete_original_response()
+
+
+def build_key_pages(keys_data: list[dict], title: str = "License Keys Browser") -> list[discord.Embed]:
+    if not keys_data:
+        embed = discord.Embed(
+            title=title,
+            description="*No license keys found matching this query.*",
+            color=0x34495E,
+            timestamp=discord.utils.utcnow()
+        )
+        return [embed]
+
+    ITEMS_PER_PAGE = 8
+    pages = []
+    total_pages = (len(keys_data) + ITEMS_PER_PAGE - 1) // ITEMS_PER_PAGE
+
+    for i in range(0, len(keys_data), ITEMS_PER_PAGE):
+        chunk = keys_data[i:i + ITEMS_PER_PAGE]
+        embed = discord.Embed(
+            title=f"🔑 {title}",
+            description=f"Showing **{len(keys_data)}** total key(s) in database.\n",
+            color=0x5865F2,
+            timestamp=discord.utils.utcnow()
+        )
+        for k in chunk:
+            st = k.get("status", "UNCLAIMED")
+            status_badge = {
+                "UNCLAIMED": "🔵 `UNCLAIMED`",
+                "CLAIMED": "🟢 `CLAIMED`",
+                "BOUND": "🟢 `BOUND`",
+                "REVOKED": "🔴 `REVOKED`"
+            }.get(st, f"`{st}`")
+
+            masked = k.get("masked", "RESPECT-????")
+            plan = k.get("plan", "Standard")
+            exp = fmt_expiry(k.get("expiresAt"))
+            tag = k.get("discordTag") or "*Unclaimed*"
+            key_hash = k.get("keyHash", "")[:12]
+
+            field_val = (
+                f"**Status**: {status_badge} • **Plan**: `{plan}`\n"
+                f"**Owner**: {tag} • **Expires**: `{exp}`\n"
+                f"**Hash**: `{key_hash}…`"
+            )
+            embed.add_field(name=f"🔑 {masked}", value=field_val, inline=False)
+
+        embed.set_footer(text=f"Page {len(pages) + 1} of {total_pages} • Respect Licensing")
+        pages.append(embed)
+
+    return pages
+
+
+def build_user_pages(users_data: list[dict], title: str = "Registered Users Browser") -> list[discord.Embed]:
+    if not users_data:
+        embed = discord.Embed(
+            title=title,
+            description="*No users found matching this query.*",
+            color=0x34495E,
+            timestamp=discord.utils.utcnow()
+        )
+        return [embed]
+
+    ITEMS_PER_PAGE = 6
+    pages = []
+    total_pages = (len(users_data) + ITEMS_PER_PAGE - 1) // ITEMS_PER_PAGE
+
+    for i in range(0, len(users_data), ITEMS_PER_PAGE):
+        chunk = users_data[i:i + ITEMS_PER_PAGE]
+        embed = discord.Embed(
+            title=f"👥 {title}",
+            description=f"Showing **{len(users_data)}** registered client account(s).\n",
+            color=0x2ECC71,
+            timestamp=discord.utils.utcnow()
+        )
+        for u in chunk:
+            username = u.get("username", "unknown")
+            banned = u.get("banned", False)
+            ban_reason = u.get("banReason")
+            status_badge = f"⛔ `BANNED` ({ban_reason})" if banned else "🟢 `ACTIVE`"
+            key_masked = u.get("keyMasked", "None")
+            plan = u.get("plan", "None")
+            tag = u.get("discordTag") or "*None*"
+            last_ip = u.get("lastIp", "N/A")
+            last_login = fmt_datetime(u.get("lastLoginAt"))
+            logins = u.get("loginCount", 0)
+            hwid_hash = u.get("hwidHash", "")
+            hwid_short = f"`{hwid_hash[:12]}…`" if hwid_hash else "*Unbound*"
+            hwid_reset = " ⚠️ *(HWID Reset Pending)*" if u.get("hwidReset") else ""
+
+            field_val = (
+                f"**Status**: {status_badge}{hwid_reset}\n"
+                f"**License**: `{key_masked}` (`{plan}`) • **Discord**: {tag}\n"
+                f"**Hardware**: {hwid_short} • **Logins**: `{logins}`\n"
+                f"**Last Login**: `{last_login}` (`{last_ip}`)"
+            )
+            embed.add_field(name=f"👤 `{username}`", value=field_val, inline=False)
+
+        embed.set_footer(text=f"Page {len(pages) + 1} of {total_pages} • Respect Licensing")
+        pages.append(embed)
+
+    return pages
+
+
+# ---------------------------------------------------------------------------
+# Modals for Actions
+# ---------------------------------------------------------------------------
+
+class GenKeyModal(ui.Modal):
+    def __init__(self):
+        super().__init__(title="Respect — Generate License Keys")
+        self.add_item(ui.InputText(label="Plan Name", placeholder="Standard / Premium / Lifetime", value="Standard"))
+        self.add_item(ui.InputText(label="Duration (Days)", placeholder="30", value="30"))
+        self.add_item(ui.InputText(label="Count", placeholder="1 to 25", value="1"))
+
+    async def callback(self, interaction: discord.Interaction):
+        plan = self.children[0].value.strip() or "Standard"
+        try:
+            days = int(self.children[1].value.strip())
+            count = max(1, min(25, int(self.children[2].value.strip())))
+        except ValueError:
+            return await interaction.response.send_message("❌ Days and count must be valid numbers.", ephemeral=True)
+
+        status, data = api("/api/admin/keys", "POST", {"plan": plan, "durationDays": days, "count": count})
+        if status != 201:
+            return await interaction.response.send_message(f"❌ Failed: {data.get('message') or 'API error'}", ephemeral=True)
+
+        created = data.get("created", [])
+        key_lines = [f"`{c['key']}` — **{c['plan']}** ({c['durationDays']}d)" for c in created]
+
+        embed = discord.Embed(
+            title="✅ License Keys Generated",
+            description=f"Generated **{len(created)}** key(s) under plan `{plan}` ({days} days):\n\n" + "\n".join(key_lines),
+            color=0x2ECC71,
+            timestamp=discord.utils.utcnow()
+        )
+        embed.set_footer(text="Distribute these keys to users to claim via /register")
+        await interaction.response.send_message(embed=embed, ephemeral=True)
+
+
+class RevokeKeyModal(ui.Modal):
+    def __init__(self, default_key: str = ""):
+        super().__init__(title="Respect — Revoke License Key")
+        self.add_item(ui.InputText(
+            label="Key, Key Hash, or Full Key Code",
+            placeholder="RESPECT-XXXX-XXXX-XXXX or SHA256 Hash",
+            value=default_key,
+            min_length=8,
+            max_length=128
+        ))
+
+    async def callback(self, interaction: discord.Interaction):
+        raw = self.children[0].value.strip()
+        # Compute sha256 hex if standard raw key
+        if raw.upper().startswith("RESPECT-"):
+            key_hash = hashlib.sha256(raw.upper().encode()).hexdigest()
+        else:
+            key_hash = raw
+
+        status, data = api(f"/api/admin/keys/{key_hash}/revoke", "POST", {})
+        if status == 200:
+            embed = discord.Embed(
+                title="🚫 Key Revoked",
+                description=f"Successfully revoked key with hash `{key_hash[:16]}…`.\n\nAll linked sessions and machine bindings were terminated.",
+                color=0xE74C3C,
+                timestamp=discord.utils.utcnow()
+            )
+            await interaction.response.send_message(embed=embed, ephemeral=True)
+        else:
+            await interaction.response.send_message(f"❌ {data.get('message') or 'Key not found or could not be revoked'}", ephemeral=True)
+
+
+class DeleteKeyModal(ui.Modal):
+    def __init__(self, default_key: str = ""):
+        super().__init__(title="Respect — Delete License Key Permanently")
+        self.add_item(ui.InputText(
+            label="Key, Key Hash, or Full Key Code",
+            placeholder="RESPECT-XXXX-XXXX-XXXX or SHA256 Hash",
+            value=default_key,
+            min_length=8,
+            max_length=128
+        ))
+
+    async def callback(self, interaction: discord.Interaction):
+        raw = self.children[0].value.strip()
+        if raw.upper().startswith("RESPECT-"):
+            key_hash = hashlib.sha256(raw.upper().encode()).hexdigest()
+        else:
+            key_hash = raw
+
+        status, data = api(f"/api/admin/keys/{key_hash}/delete", "POST", {})
+        if status == 200:
+            embed = discord.Embed(
+                title="🗑️ Key Permanently Deleted",
+                description=f"Key `{key_hash[:16]}…` has been completely removed from the database.",
+                color=0xE74C3C,
+                timestamp=discord.utils.utcnow()
+            )
+            await interaction.response.send_message(embed=embed, ephemeral=True)
+        else:
+            await interaction.response.send_message(f"❌ {data.get('message') or 'Key not found'}", ephemeral=True)
+
+
+class BanUserModal(ui.Modal):
+    def __init__(self, default_user: str = ""):
+        super().__init__(title="Respect — Ban User Account")
+        self.add_item(ui.InputText(label="Username", placeholder="Account username", value=default_user))
+        self.add_item(ui.InputText(
+            label="Ban Reason",
+            placeholder="Chargeback, Leaking, Sharing, etc.",
+            style=discord.InputTextStyle.long,
+            required=False,
+            max_length=256
+        ))
+
+    async def callback(self, interaction: discord.Interaction):
+        user = self.children[0].value.strip().lower()
+        reason = self.children[1].value.strip() or "Violation of terms"
+        status, data = api(f"/api/admin/accounts/{user}/ban", "POST", {"reason": reason})
+        if status == 200:
+            embed = discord.Embed(
+                title="⛔ User Banned",
+                description=f"Account **`{user}`** has been banned.\n**Reason:** `{reason}`\n\nActive sessions have been killed.",
+                color=0xE74C3C,
+                timestamp=discord.utils.utcnow()
+            )
+            await interaction.response.send_message(embed=embed, ephemeral=True)
+        else:
+            await interaction.response.send_message(f"❌ {data.get('message') or 'Account not found'}", ephemeral=True)
+
+
+class UnbanUserModal(ui.Modal):
+    def __init__(self, default_user: str = ""):
+        super().__init__(title="Respect — Unban User Account")
+        self.add_item(ui.InputText(label="Username", placeholder="Account username", value=default_user))
+
+    async def callback(self, interaction: discord.Interaction):
+        user = self.children[0].value.strip().lower()
+        status, data = api(f"/api/admin/accounts/{user}/unban", "POST", {})
+        if status == 200:
+            embed = discord.Embed(
+                title="🟢 User Unbanned",
+                description=f"Account **`{user}`** has been unbanned and restored.",
+                color=0x2ECC71,
+                timestamp=discord.utils.utcnow()
+            )
+            await interaction.response.send_message(embed=embed, ephemeral=True)
+        else:
+            await interaction.response.send_message(f"❌ {data.get('message') or 'Account not found'}", ephemeral=True)
+
+
+class ResetHwidModal(ui.Modal):
+    def __init__(self, default_user: str = ""):
+        super().__init__(title="Respect — Reset User HWID Binding")
+        self.add_item(ui.InputText(label="Username", placeholder="Account username", value=default_user))
+
+    async def callback(self, interaction: discord.Interaction):
+        user = self.children[0].value.strip().lower()
+        status, data = api(f"/api/admin/accounts/{user}/reset-hwid", "POST", {})
+        if status == 200:
+            embed = discord.Embed(
+                title="🔄 HWID Reset",
+                description=f"HWID lock reset for **`{user}`**.\nThe next login from any machine will rebind their hardware.",
+                color=0x3498DB,
+                timestamp=discord.utils.utcnow()
+            )
+            await interaction.response.send_message(embed=embed, ephemeral=True)
+        else:
+            await interaction.response.send_message(f"❌ {data.get('message') or 'Account not found'}", ephemeral=True)
+
+
+class DeleteUserModal(ui.Modal):
+    def __init__(self, default_user: str = ""):
+        super().__init__(title="Respect — Delete Account Permanently")
+        self.add_item(ui.InputText(label="Username", placeholder="Account username to delete", value=default_user))
+        self.add_item(ui.InputText(label="Type 'DELETE' to confirm", placeholder="DELETE", min_length=6, max_length=6))
+
+    async def callback(self, interaction: discord.Interaction):
+        user = self.children[0].value.strip().lower()
+        confirm = self.children[1].value.strip()
+        if confirm != "DELETE":
+            return await interaction.response.send_message("❌ Deletion aborted: you must type `DELETE` to confirm.", ephemeral=True)
+
+        status, data = api(f"/api/admin/accounts/{user}/delete", "POST", {})
+        if status == 200:
+            embed = discord.Embed(
+                title="🗑️ Account Deleted",
+                description=f"Account **`{user}`** has been permanently deleted.\nHardware unlinked, sessions killed, and license key returned to unclaimed pool.",
+                color=0xE74C3C,
+                timestamp=discord.utils.utcnow()
+            )
+            await interaction.response.send_message(embed=embed, ephemeral=True)
+        else:
+            await interaction.response.send_message(f"❌ {data.get('message') or 'Account not found'}", ephemeral=True)
+
+
+class LookupUserModal(ui.Modal):
+    def __init__(self):
+        super().__init__(title="Respect — Lookup Account")
+        self.add_item(ui.InputText(label="Username", placeholder="Account username to lookup"))
+
+    async def callback(self, interaction: discord.Interaction):
+        user = self.children[0].value.strip().lower()
+        status, a = api(f"/api/admin/accounts/{user}")
+        if status != 200:
+            return await interaction.response.send_message(f"❌ Account `{user}` not found.", ephemeral=True)
+
+        embed = build_user_card_embed(a)
+        view = UserCardView(username=a["username"], is_banned=a.get("banned", False), author_id=interaction.user.id)
+        await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
+
+
+# ---------------------------------------------------------------------------
+# User Card & Interactive Quick Actions
+# ---------------------------------------------------------------------------
+
+def build_user_card_embed(a: dict) -> discord.Embed:
+    u = a.get("user")
+    banned = a.get("banned", False)
+    ban_reason = a.get("banReason")
+
+    embed = discord.Embed(
+        title=f"👤 Account Profile: {a['username']}",
+        color=0xE74C3C if banned else 0x2ECC71,
+        timestamp=discord.utils.utcnow()
+    )
+    status_str = f"⛔ **BANNED** (`{ban_reason or 'No reason specified'}`)" if banned else "🟢 **ACTIVE**"
+    embed.add_field(name="Account Status", value=status_str, inline=True)
+    embed.add_field(name="Discord Tag", value=a.get("discordTag") or "*Not Linked*", inline=True)
+    embed.add_field(name="Created", value=fmt_datetime(a.get("createdAt")), inline=True)
+
+    embed.add_field(name="License Key", value=f"`{a.get('keyMasked') or 'None'}`", inline=True)
+    embed.add_field(name="Plan Tier", value=f"`{a.get('plan') or 'None'}`", inline=True)
+    embed.add_field(name="Key Expires", value=fmt_expiry(a.get("expiresAt")), inline=True)
+
+    if u:
+        hwid_reset_str = "⚠️ **PENDING RESET**" if u.get("hwidReset") else "🔒 **BOUND**"
+        embed.add_field(name="HWID Lock Status", value=hwid_reset_str, inline=True)
+        embed.add_field(name="Login Count", value=str(u.get("loginCount", 0)), inline=True)
+        embed.add_field(name="Last Known IP", value=f"`{u.get('lastIp', 'N/A')}`", inline=True)
+        embed.add_field(name="Bound HWID Hash", value=f"`{u.get('hwidHash', 'N/A')}`", inline=False)
+        embed.add_field(name="Last Login Timestamp", value=fmt_datetime(u.get("lastLoginAt")), inline=False)
+    else:
+        embed.add_field(name="Machine Hardware", value="*No machine bound yet (first login pending)*", inline=False)
+
+    embed.set_footer(text="Respect Client • Account Administration")
+    return embed
+
+
+class UserCardView(ui.View):
+    def __init__(self, username: str, is_banned: bool, author_id: int):
+        super().__init__(timeout=120.0)
+        self.username = username
+        self.is_banned = is_banned
+        self.author_id = author_id
+
+        # Adjust ban button label
+        self.ban_btn.label = "Unban User" if is_banned else "Ban User"
+        self.ban_btn.style = discord.ButtonStyle.success if is_banned else discord.ButtonStyle.danger
+        self.ban_btn.emoji = "🔓" if is_banned else "🔨"
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.user.id != self.author_id:
+            await interaction.response.send_message("❌ This menu belongs to someone else.", ephemeral=True)
+            return False
+        return True
+
+    @ui.button(label="Reset HWID", emoji="🔄", style=discord.ButtonStyle.primary, row=0)
+    async def reset_hwid_btn(self, button: ui.Button, interaction: discord.Interaction):
+        status, data = api(f"/api/admin/accounts/{self.username}/reset-hwid", "POST", {})
+        if status == 200:
+            await interaction.response.send_message(f"✅ HWID lock reset for `{self.username}`.", ephemeral=True)
+        else:
+            await interaction.response.send_message(f"❌ {data.get('message') or 'Action failed'}", ephemeral=True)
+
+    @ui.button(label="Ban User", emoji="🔨", style=discord.ButtonStyle.danger, row=0)
+    async def ban_btn(self, button: ui.Button, interaction: discord.Interaction):
+        if self.is_banned:
+            status, data = api(f"/api/admin/accounts/{self.username}/unban", "POST", {})
+            if status == 200:
+                await interaction.response.send_message(f"✅ Unbanned `{self.username}`.", ephemeral=True)
+            else:
+                await interaction.response.send_message(f"❌ {data.get('message') or 'Action failed'}", ephemeral=True)
+        else:
+            await interaction.response.send_modal(BanUserModal(default_user=self.username))
+
+    @ui.button(label="Rekey", emoji="🔑", style=discord.ButtonStyle.secondary, row=0)
+    async def rekey_btn(self, button: ui.Button, interaction: discord.Interaction):
+        class RekeyInputModal(ui.Modal):
+            def __init__(self, username: str):
+                super().__init__(title=f"Rekey {username}")
+                self.username = username
+                self.add_item(ui.InputText(label="New License Key", placeholder="RESPECT-XXXX-XXXX-XXXX"))
+
+            async def callback(self, modal_interaction: discord.Interaction):
+                new_key = self.children[0].value.strip()
+                s, d = api(f"/api/admin/accounts/{self.username}/rekey", "POST", {"key": new_key})
+                if s == 200:
+                    await modal_interaction.response.send_message(f"✅ Rekeyed `{self.username}` to new key.", ephemeral=True)
+                else:
+                    await modal_interaction.response.send_message(f"❌ {d.get('message') or 'Rekey failed'}", ephemeral=True)
+
+        await interaction.response.send_modal(RekeyInputModal(self.username))
+
+    @ui.button(label="Delete Account", emoji="❌", style=discord.ButtonStyle.danger, row=0)
+    async def delete_btn(self, button: ui.Button, interaction: discord.Interaction):
+        await interaction.response.send_modal(DeleteUserModal(default_user=self.username))
+
+
+# ---------------------------------------------------------------------------
+# Master Manager Dashboard Menu (/manage, /admin, /panel)
+# ---------------------------------------------------------------------------
+
+class ManagerDashboardView(ui.View):
+    def __init__(self, author_id: int):
+        super().__init__(timeout=300.0)
+        self.author_id = author_id
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.user.id != self.author_id:
+            await interaction.response.send_message("❌ This dashboard is controlled by the user who invoked it.", ephemeral=True)
+            return False
+        return True
+
+    @ui.button(label="Generate Keys", emoji="🔑", style=discord.ButtonStyle.primary, row=0)
+    async def genkey_btn(self, button: ui.Button, interaction: discord.Interaction):
+        await interaction.response.send_modal(GenKeyModal())
+
+    @ui.button(label="Revoke Key", emoji="🚫", style=discord.ButtonStyle.danger, row=0)
+    async def revoke_btn(self, button: ui.Button, interaction: discord.Interaction):
+        await interaction.response.send_modal(RevokeKeyModal())
+
+    @ui.button(label="Delete Key", emoji="🗑️", style=discord.ButtonStyle.danger, row=0)
+    async def delete_key_btn(self, button: ui.Button, interaction: discord.Interaction):
+        await interaction.response.send_modal(DeleteKeyModal())
+
+    @ui.button(label="Lookup User", emoji="👤", style=discord.ButtonStyle.secondary, row=0)
+    async def lookup_user_btn(self, button: ui.Button, interaction: discord.Interaction):
+        await interaction.response.send_modal(LookupUserModal())
+
+    @ui.button(label="Ban User", emoji="🔨", style=discord.ButtonStyle.danger, row=1)
+    async def ban_user_btn(self, button: ui.Button, interaction: discord.Interaction):
+        await interaction.response.send_modal(BanUserModal())
+
+    @ui.button(label="Unban User", emoji="🔓", style=discord.ButtonStyle.success, row=1)
+    async def unban_user_btn(self, button: ui.Button, interaction: discord.Interaction):
+        await interaction.response.send_modal(UnbanUserModal())
+
+    @ui.button(label="Reset HWID", emoji="🔄", style=discord.ButtonStyle.primary, row=1)
+    async def reset_hwid_btn(self, button: ui.Button, interaction: discord.Interaction):
+        await interaction.response.send_modal(ResetHwidModal())
+
+    @ui.button(label="Delete Account", emoji="❌", style=discord.ButtonStyle.danger, row=1)
+    async def delete_acc_btn(self, button: ui.Button, interaction: discord.Interaction):
+        await interaction.response.send_modal(DeleteUserModal())
+
+    @ui.button(label="Browse Keys", emoji="📜", style=discord.ButtonStyle.secondary, row=2)
+    async def list_keys_btn(self, button: ui.Button, interaction: discord.Interaction):
+        status, data = api("/api/admin/keys")
+        if status != 200:
+            return await interaction.response.send_message("❌ Could not fetch keys.", ephemeral=True)
+        pages = build_key_pages(data.get("keys", []))
+        paginator = PaginatorView(pages, author_id=interaction.user.id)
+        await interaction.response.send_message(embed=pages[0], view=paginator, ephemeral=True)
+
+    @ui.button(label="Browse Users", emoji="👥", style=discord.ButtonStyle.secondary, row=2)
+    async def list_users_btn(self, button: ui.Button, interaction: discord.Interaction):
+        status, data = api("/api/admin/users")
+        if status != 200:
+            return await interaction.response.send_message("❌ Could not fetch users.", ephemeral=True)
+        pages = build_user_pages(data.get("users", []))
+        paginator = PaginatorView(pages, author_id=interaction.user.id)
+        await interaction.response.send_message(embed=pages[0], view=paginator, ephemeral=True)
+
+    @ui.button(label="Post Build", emoji="🚀", style=discord.ButtonStyle.primary, row=2)
+    async def post_build_btn(self, button: ui.Button, interaction: discord.Interaction):
+        jar_path = find_latest_jar()
+        if not jar_path or not jar_path.exists():
+            return await interaction.response.send_message("❌ No client build found on server. Run `./build.sh` first.", ephemeral=True)
+
+        class NotesModal(ui.Modal):
+            def __init__(self):
+                super().__init__(title="Publish Build to Channel")
+                self.add_item(ui.InputText(
+                    label="Release Notes / Changelog (Optional)",
+                    placeholder="Describe what is new in this build...",
+                    style=discord.InputTextStyle.long,
+                    required=False
+                ))
+
+            async def callback(self, modal_interaction: discord.Interaction):
+                notes = self.children[0].value.strip() or None
+                channel = bot.get_channel(BUILD_CHANNEL_ID)
+                if not channel:
+                    try:
+                        channel = await bot.fetch_channel(BUILD_CHANNEL_ID)
+                    except Exception as e:
+                        return await modal_interaction.response.send_message(f"❌ Channel {BUILD_CHANNEL_ID} error: {e}", ephemeral=True)
+
+                embed = create_build_embed(jar_path, notes=notes)
+                file = discord.File(str(jar_path), filename=jar_path.name)
+                git = get_git_info()
+                msg = await channel.send(
+                    content=f"✨ **New Client Build Available!** (`{git['hash']}` on `{git['branch']}`)",
+                    embed=embed,
+                    file=file
+                )
+                await modal_interaction.response.send_message(
+                    f"✅ Published `{jar_path.name}` to {channel.mention} ([Jump]({msg.jump_url}))",
+                    ephemeral=True
+                )
+
+        await interaction.response.send_modal(NotesModal())
+
+    @ui.button(label="Refresh Stats", emoji="🔄", style=discord.ButtonStyle.secondary, row=2)
+    async def refresh_btn(self, button: ui.Button, interaction: discord.Interaction):
+        embed = build_dashboard_embed()
+        await interaction.response.edit_message(embed=embed, view=self)
+
+
+def build_dashboard_embed() -> discord.Embed:
+    status, stats = api("/api/admin/stats")
+    if status != 200:
+        stats = {}
+
+    total_accs = stats.get("totalAccounts", 0)
+    active_users = stats.get("activeUsers", 0)
+    banned_accs = stats.get("bannedAccounts", 0)
+
+    total_keys = stats.get("totalKeys", 0)
+    unclaimed = stats.get("unclaimedKeys", 0)
+    claimed = stats.get("claimedKeys", 0)
+    revoked = stats.get("revokedKeys", 0)
+    total_machines = stats.get("totalMachines", 0)
+
+    embed = discord.Embed(
+        title="👑 Respect Client — Master Control Panel",
+        description="Select an administrative action from the menu below to manage license keys, accounts, machines, or publish builds.",
+        color=0x5865F2,
+        timestamp=discord.utils.utcnow()
+    )
+
+    embed.add_field(
+        name="👥 Account Statistics",
+        value=f"• **Total Accounts:** `{total_accs}`\n• **Active Users:** `{active_users}`\n• **Banned Users:** `{banned_accs}`",
+        inline=True
+    )
+    embed.add_field(
+        name="🔑 License Key Inventory",
+        value=f"• **Total Keys:** `{total_keys}`\n• **Unclaimed:** `{unclaimed}`\n• **Claimed / Active:** `{claimed}`\n• **Revoked:** `{revoked}`",
+        inline=True
+    )
+    embed.add_field(
+        name="🖥️ Hardware & Server",
+        value=f"• **Bound Machines:** `{total_machines}` HWIDs\n• **API Gateway:** `🟢 Online (Port 18443)`\n• **Guild ID:** `{GUILD_ID}`",
+        inline=True
+    )
+
+    embed.set_footer(text="Respect Administration Console • Real-time Auth KV")
+    return embed
+
+
+@bot.slash_command(
+    name="manage",
+    guild_ids=[GUILD_ID],
+    description="(Admin) Open the interactive Master Management Dashboard"
+)
+async def manage_command(ctx: discord.ApplicationContext):
+    if not admin_only(ctx):
+        return await ctx.respond("❌ Admin only.", ephemeral=True)
+    embed = build_dashboard_embed()
+    view = ManagerDashboardView(author_id=ctx.author.id)
+    await ctx.respond(embed=embed, view=view, ephemeral=True)
+
+
+@bot.slash_command(
+    name="admin",
+    guild_ids=[GUILD_ID],
+    description="(Admin) Alias for /manage control dashboard"
+)
+async def admin_dashboard_command(ctx: discord.ApplicationContext):
+    await manage_command(ctx)
+
+
+# ---------------------------------------------------------------------------
+# Individual Slash Commands
+# ---------------------------------------------------------------------------
+
+@bot.slash_command(name="genkey", guild_ids=[GUILD_ID], description="(Admin) Create license keys")
+async def genkey(
+    ctx: discord.ApplicationContext,
+    plan: discord.Option(str, "Plan name (e.g. Standard, Premium, Lifetime)", default="Standard"),
+    days: discord.Option(int, "Duration in days", default=30),
+    count: discord.Option(int, "Number of keys to generate (1-25)", default=1)
+):
+    if not admin_only(ctx):
+        return await ctx.respond("❌ Admin only.", ephemeral=True)
+    status, data = api("/api/admin/keys", "POST", {"plan": plan, "durationDays": days, "count": count})
+    if status != 201:
+        return await ctx.respond(f"❌ Failed: {data.get('message') or 'API error'}", ephemeral=True)
+    lines = [f"`{c['key']}` — **{c['plan']}** ({c['durationDays']}d)" for c in data.get("created", [])]
+    embed = discord.Embed(
+        title="✅ License Keys Generated",
+        description="\n".join(lines),
+        color=0x2ECC71,
+        timestamp=discord.utils.utcnow()
+    )
+    await ctx.respond(embed=embed, ephemeral=True)
+
+
+@bot.slash_command(name="revoke", guild_ids=[GUILD_ID], description="(Admin) Revoke a license key immediately")
+async def revoke(ctx: discord.ApplicationContext, key: discord.Option(str, "License key (RESPECT-XXXX...) or key hash")):
+    if not admin_only(ctx):
+        return await ctx.respond("❌ Admin only.", ephemeral=True)
+    raw = key.strip()
+    key_hash = hashlib.sha256(raw.upper().encode()).hexdigest() if raw.upper().startswith("RESPECT-") else raw
+    status, data = api(f"/api/admin/keys/{key_hash}/revoke", "POST", {})
+    if status == 200:
+        await ctx.respond(f"✅ Key `{key_hash[:16]}…` revoked. Active sessions and hardware bindings killed.", ephemeral=True)
+    else:
+        await ctx.respond(f"❌ {data.get('message') or 'Key not found'}", ephemeral=True)
+
+
+@bot.slash_command(name="delete-key", guild_ids=[GUILD_ID], description="(Admin) Permanently delete a license key from DB")
+async def delete_key(ctx: discord.ApplicationContext, key: discord.Option(str, "License key or key hash")):
+    if not admin_only(ctx):
+        return await ctx.respond("❌ Admin only.", ephemeral=True)
+    raw = key.strip()
+    key_hash = hashlib.sha256(raw.upper().encode()).hexdigest() if raw.upper().startswith("RESPECT-") else raw
+    status, data = api(f"/api/admin/keys/{key_hash}/delete", "POST", {})
+    if status == 200:
+        await ctx.respond(f"✅ Key `{key_hash[:16]}…` permanently deleted from database.", ephemeral=True)
+    else:
+        await ctx.respond(f"❌ {data.get('message') or 'Key not found'}", ephemeral=True)
+
+
+@bot.slash_command(name="keys", guild_ids=[GUILD_ID], description="(Admin) Browse license keys with pagination")
+async def keys(
+    ctx: discord.ApplicationContext,
+    status_filter: discord.Option(
+        str,
+        "Filter by key status",
+        choices=[
+            discord.OptionChoice(name="All Keys", value="ALL"),
+            discord.OptionChoice(name="Unclaimed Only", value="UNCLAIMED"),
+            discord.OptionChoice(name="Claimed / Bound Only", value="CLAIMED"),
+            discord.OptionChoice(name="Revoked Only", value="REVOKED"),
+        ],
+        required=False,
+        default="ALL"
+    )
+):
+    if not admin_only(ctx):
+        return await ctx.respond("❌ Admin only.", ephemeral=True)
+    status, data = api("/api/admin/keys")
+    if status != 200:
+        return await ctx.respond("❌ Failed to fetch keys from auth server.", ephemeral=True)
+
+    all_keys = data.get("keys", [])
+    if status_filter != "ALL":
+        if status_filter == "CLAIMED":
+            all_keys = [k for k in all_keys if k.get("status") in ("CLAIMED", "BOUND")]
+        else:
+            all_keys = [k for k in all_keys if k.get("status") == status_filter]
+
+    pages = build_key_pages(all_keys, title=f"License Keys ({status_filter})")
+    paginator = PaginatorView(pages, author_id=ctx.author.id)
+    await ctx.respond(embed=pages[0], view=paginator, ephemeral=True)
+
+
+@bot.slash_command(name="users", guild_ids=[GUILD_ID], description="(Admin) Browse registered users with pagination")
+async def users(
+    ctx: discord.ApplicationContext,
+    status_filter: discord.Option(
+        str,
+        "Filter users",
+        choices=[
+            discord.OptionChoice(name="All Users", value="ALL"),
+            discord.OptionChoice(name="Active Users Only", value="ACTIVE"),
+            discord.OptionChoice(name="Banned Users Only", value="BANNED"),
+        ],
+        required=False,
+        default="ALL"
+    )
+):
+    if not admin_only(ctx):
+        return await ctx.respond("❌ Admin only.", ephemeral=True)
+    status, data = api("/api/admin/users")
+    if status != 200:
+        return await ctx.respond("❌ Failed to fetch users from auth server.", ephemeral=True)
+
+    all_users = data.get("users", [])
+    if status_filter == "ACTIVE":
+        all_users = [u for u in all_users if not u.get("banned", False)]
+    elif status_filter == "BANNED":
+        all_users = [u for u in all_users if u.get("banned", False)]
+
+    pages = build_user_pages(all_users, title=f"Registered Users ({status_filter})")
+    paginator = PaginatorView(pages, author_id=ctx.author.id)
+    await ctx.respond(embed=pages[0], view=paginator, ephemeral=True)
+
+
+@bot.slash_command(name="reset-hwid", guild_ids=[GUILD_ID], description="(Admin) Allow an account to rebind to a new machine")
+async def reset_hwid(ctx: discord.ApplicationContext, user: discord.Option(str, "Account username")):
+    if not admin_only(ctx):
+        return await ctx.respond("❌ Admin only.", ephemeral=True)
+    status, data = api(f"/api/admin/accounts/{user.lower()}/reset-hwid", "POST", {})
+    if status == 200:
+        await ctx.respond(f"✅ HWID reset for `{user.lower()}`. Next login from any machine rebinds the account.", ephemeral=True)
+    else:
+        await ctx.respond(f"❌ {data.get('message') or 'Account not found'}", ephemeral=True)
+
+
+@bot.slash_command(name="rekey", guild_ids=[GUILD_ID], description="(Admin) Swap the license key on an existing account")
+async def rekey(ctx: discord.ApplicationContext, user: discord.Option(str, "Account username"), key: discord.Option(str, "New license key")):
+    if not admin_only(ctx):
+        return await ctx.respond("❌ Admin only.", ephemeral=True)
+    status, data = api(f"/api/admin/accounts/{user.lower()}/rekey", "POST", {"key": key})
+    if status == 200:
+        await ctx.respond(f"✅ New key applied to `{user.lower()}`. Old sessions terminated.", ephemeral=True)
+    else:
+        await ctx.respond(f"❌ {data.get('message') or 'Rekey failed'}", ephemeral=True)
+
+
+@bot.slash_command(name="ban", guild_ids=[GUILD_ID], description="(Admin) Ban an account")
+async def ban(
+    ctx: discord.ApplicationContext,
+    user: discord.Option(str, "Account username"),
+    reason: discord.Option(str, "Ban reason", required=False, default=None)
+):
+    if not admin_only(ctx):
+        return await ctx.respond("❌ Admin only.", ephemeral=True)
+    status, data = api(f"/api/admin/accounts/{user.lower()}/ban", "POST", {"reason": reason})
+    if status == 200:
+        await ctx.respond(f"✅ Banned `{user.lower()}`. Reason: `{reason or 'None'}`.", ephemeral=True)
+    else:
+        await ctx.respond(f"❌ {data.get('message') or 'Account not found'}", ephemeral=True)
+
+
+@bot.slash_command(name="unban", guild_ids=[GUILD_ID], description="(Admin) Unban an account")
+async def unban(ctx: discord.ApplicationContext, user: discord.Option(str, "Account username")):
+    if not admin_only(ctx):
+        return await ctx.respond("❌ Admin only.", ephemeral=True)
+    status, data = api(f"/api/admin/accounts/{user.lower()}/unban", "POST", {})
+    if status == 200:
+        await ctx.respond(f"✅ Unbanned `{user.lower()}`.", ephemeral=True)
+    else:
+        await ctx.respond(f"❌ {data.get('message') or 'Account not found'}", ephemeral=True)
+
+
+@bot.slash_command(name="delete-user", guild_ids=[GUILD_ID], description="(Admin) Permanently delete an account and free its key")
+async def delete_user(ctx: discord.ApplicationContext, user: discord.Option(str, "Account username")):
+    if not admin_only(ctx):
+        return await ctx.respond("❌ Admin only.", ephemeral=True)
+    status, data = api(f"/api/admin/accounts/{user.lower()}/delete", "POST", {})
+    if status == 200:
+        await ctx.respond(f"✅ Account `{user.lower()}` has been deleted and its key returned to unclaimed pool.", ephemeral=True)
+    else:
+        await ctx.respond(f"❌ {data.get('message') or 'Account not found'}", ephemeral=True)
+
+
+@bot.slash_command(name="userinfo", guild_ids=[GUILD_ID], description="(Admin) Full account status with action buttons")
+async def userinfo(ctx: discord.ApplicationContext, user: discord.Option(str, "Account username")):
+    if not admin_only(ctx):
+        return await ctx.respond("❌ Admin only.", ephemeral=True)
+    status, a = api(f"/api/admin/accounts/{user.lower()}")
+    if status != 200:
+        return await ctx.respond(f"❌ Account `{user.lower()}` not found.", ephemeral=True)
+
+    embed = build_user_card_embed(a)
+    view = UserCardView(username=a["username"], is_banned=a.get("banned", False), author_id=ctx.author.id)
+    await ctx.respond(embed=embed, view=view, ephemeral=True)
 
 
 # ---------------------------------------------------------------------------
@@ -171,115 +1022,7 @@ async def login(ctx: discord.ApplicationContext):
 
 
 # ---------------------------------------------------------------------------
-# Admin commands
-# ---------------------------------------------------------------------------
-
-@bot.slash_command(name="genkey", guild_ids=[GUILD_ID], description="Create license keys (admin)")
-async def genkey(ctx: discord.ApplicationContext, plan: str, days: int, count: int = 1):
-    if not admin_only(ctx):
-        return await ctx.respond("❌ Admin only.", ephemeral=True)
-    status, data = api("/api/admin/keys", "POST", {"plan": plan, "durationDays": days, "count": count})
-    if status != 201:
-        return await ctx.respond("❌ Failed.", ephemeral=True)
-    lines = [f"`{c['key']}`  ({c['plan']}, {c['durationDays']}d)" for c in data["created"]]
-    await ctx.respond(f"✅ Created {len(lines)} key(s):\n" + "\n".join(lines), ephemeral=True)
-
-
-@bot.slash_command(name="keys", guild_ids=[GUILD_ID], description="List all keys (admin)")
-async def keys(ctx: discord.ApplicationContext):
-    if not admin_only(ctx):
-        return await ctx.respond("❌ Admin only.", ephemeral=True)
-    status, data = api("/api/admin/keys")
-    if status != 200:
-        return await ctx.respond("❌ Failed.", ephemeral=True)
-    recent = data["keys"][:25]
-    lines = [
-        f"`{k['masked']}` {k['status']} {k['discordTag'] or ''} {k['plan']} "
-        f"{'exp ' + fmt_expiry(k['expiresAt']) if k['expiresAt'] else 'never'}"
-        for k in recent
-    ]
-    await ctx.respond(f"Keys ({len(data['keys'])}):\n" + ("\n".join(lines) or "none"), ephemeral=True)
-
-
-@bot.slash_command(name="reset-hwid", guild_ids=[GUILD_ID], description="Allow an account to rebind to a new machine (admin)")
-async def reset_hwid(ctx: discord.ApplicationContext, user: str):
-    if not admin_only(ctx):
-        return await ctx.respond("❌ Admin only.", ephemeral=True)
-    status, data = api(f"/api/admin/accounts/{user.lower()}/reset-hwid", "POST", {})
-    if status == 200:
-        await ctx.respond(f"✅ HWID reset for `{user.lower()}`. Next login from any machine rebinds the account.", ephemeral=True)
-    else:
-        await ctx.respond(f"❌ {data.get('message') or 'account not found'}", ephemeral=True)
-
-
-@bot.slash_command(name="rekey", guild_ids=[GUILD_ID], description="Swap the license key on an existing account (admin)")
-async def rekey(ctx: discord.ApplicationContext, user: str, key: str):
-    if not admin_only(ctx):
-        return await ctx.respond("❌ Admin only.", ephemeral=True)
-    status, data = api(f"/api/admin/accounts/{user.lower()}/rekey", "POST", {"key": key})
-    if status == 200:
-        await ctx.respond(
-            f"✅ New key applied to `{user.lower()}`. They need to log in again — "
-            f"old sessions were killed.", ephemeral=True)
-    else:
-        await ctx.respond(f"❌ {data.get('message') or 'rekey failed'}", ephemeral=True)
-
-
-@bot.slash_command(name="ban", guild_ids=[GUILD_ID], description="Ban an account (admin)")
-async def ban(ctx: discord.ApplicationContext, user: str, reason: str = None):
-    if not admin_only(ctx):
-        return await ctx.respond("❌ Admin only.", ephemeral=True)
-    status, data = api(f"/api/admin/accounts/{user.lower()}/ban", "POST", {"reason": reason})
-    if status == 200:
-        await ctx.respond(f"✅ Banned `{user.lower()}`. Their session dies on the next heartbeat.", ephemeral=True)
-    else:
-        await ctx.respond(f"❌ {data.get('message') or 'account not found'}", ephemeral=True)
-
-
-@bot.slash_command(name="unban", guild_ids=[GUILD_ID], description="Unban an account (admin)")
-async def unban(ctx: discord.ApplicationContext, user: str):
-    if not admin_only(ctx):
-        return await ctx.respond("❌ Admin only.", ephemeral=True)
-    status, data = api(f"/api/admin/accounts/{user.lower()}/unban", "POST", {})
-    if status == 200:
-        await ctx.respond(f"✅ Unbanned `{user.lower()}`.", ephemeral=True)
-    else:
-        await ctx.respond(f"❌ {data.get('message') or 'account not found'}", ephemeral=True)
-
-
-@bot.slash_command(name="userinfo", guild_ids=[GUILD_ID], description="Full account status (admin)")
-async def userinfo(ctx: discord.ApplicationContext, user: str):
-    if not admin_only(ctx):
-        return await ctx.respond("❌ Admin only.", ephemeral=True)
-    status, a = api(f"/api/admin/accounts/{user.lower()}")
-    if status != 200:
-        return await ctx.respond("❌ Account not found.", ephemeral=True)
-    u = a.get("user")
-    ban_suffix = f" ({a['banReason']})" if a["banReason"] else ""
-    lines = [
-        f"Account: `{a['username']}`{' — BANNED' if a['banned'] else ''}{ban_suffix}",
-        f"Key: `{a['keyMasked'] or '?'}`",
-        f"Plan: {a['plan'] or '?'} — key status {a['keyStatus'] or '?'}",
-        f"Expires: {fmt_expiry(a['expiresAt'])}",
-        f"Discord: {a['discordTag'] or '—'}",
-    ]
-    if u:
-        import datetime
-        last = datetime.datetime.utcfromtimestamp(u["lastLoginAt"] / 1000).strftime("%Y-%m-%d %H:%M")
-        lines.append(
-            f"Machine: hwid `{u['hwidHash']}`\nLast login: {last} from {u['lastIp']}\n"
-            f"Logins: {u['loginCount']}\nHWID reset pending: {'yes' if u['hwidReset'] else 'no'}")
-    else:
-        lines.append("Machine: not bound yet")
-    await ctx.respond("\n".join(lines), ephemeral=True)
-
-
-# ---------------------------------------------------------------------------
 # Config sharing — account-scoped, shareable by code
-#   /config list           your configs + share codes
-#   /config upload         store a config under your account
-#   /config get <code>     fetch any shared config by code
-#   /config delete <name>  remove one of your configs
 # ---------------------------------------------------------------------------
 
 config_group = bot.create_group("config", "Respect config sharing", guild_ids=[GUILD_ID])
@@ -298,11 +1041,11 @@ async def config_list(ctx: discord.ApplicationContext):
             "No shared configs yet. Upload one in-game with `.config share <name>`, "
             "or here with `/config upload`.",
             ephemeral=True)
-    lines = [f"`{c['name']}` — code `{c['shareCode']}`" for c in cfgs]
-    await ctx.respond("Your configs:\n" + "\n".join(lines), ephemeral=True)
+    lines = [f"• `{c['name']}` — code `{c['shareCode']}`" for c in cfgs]
+    await ctx.respond("Your shared configs:\n" + "\n".join(lines), ephemeral=True)
 
 
-@config_group.command(name="upload", description="Upload a config to your account (shareable)")
+@config_group.command(name="upload", description="Store a config under your account and get a share code")
 async def config_upload(ctx: discord.ApplicationContext,
                         name: str,
                         content: str = None,
@@ -543,5 +1286,3 @@ if __name__ == "__main__":
         print("[bot] disabled — set discord.enabled and discord.botToken in config.json")
         raise SystemExit(0)
     bot.run(DISCORD["botToken"])
-
-

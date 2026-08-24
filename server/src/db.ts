@@ -86,6 +86,10 @@ export async function listKeys(): Promise<LicenseKey[]> {
   return out;
 }
 
+export async function deleteKey(keyHash: string): Promise<void> {
+  await kv.delete([...KKEY, keyHash]);
+}
+
 // ---------------------------------------------------------------------------
 // Accounts (username + scrypt password)
 // ---------------------------------------------------------------------------
@@ -99,6 +103,10 @@ export async function putAccount(a: Account): Promise<void> {
 export async function getAccount(username: string): Promise<Account | null> {
   const r = await kv.get<Account>([...AKEY, username.toLowerCase()]);
   return r.value ?? null;
+}
+
+export async function deleteAccount(username: string): Promise<void> {
+  await kv.delete([...AKEY, username.toLowerCase()]);
 }
 
 export async function listAccounts(): Promise<Account[]> {
