@@ -24,5 +24,10 @@ server/modules/*.jar
 server/modules/manifest.json
 modules/build/
 server/logs/
+server/tools/
 .venv/
 __pycache__/
+
+# Local tool caches / downloaded game jars
+*.jar
+!gradle/wrapper/gradle-wrapper.jar
