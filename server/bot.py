@@ -16,7 +16,6 @@ Commands:
   /rekey user:… key:…       Swap the license key on an existing account (admin)
   /userinfo user:…          View full account details with quick-action buttons (admin)
   /postbuild [notes]        Publish the latest client build to release channel (admin)
-  /latest                   Get the latest client build (members & admins)
   /register key:…           Claim key and create account in modal (members)
   /login                    Authorize launcher via HWID (members)
   /review rating:…          Submit client review (members)
@@ -1223,26 +1222,6 @@ def create_build_embed(jar_path: Path, notes: str = None) -> discord.Embed:
     embed.add_field(name="🛡️ SHA-256", value=f"`{sha256_hash}`", inline=False)
     embed.set_footer(text="Respect v2 • Fabric 1.21.4 (MC 26.1.2)")
     return embed
-
-
-@bot.slash_command(
-    name="latest",
-    guild_ids=[GUILD_ID],
-    description="Get the latest Respect client build"
-)
-async def latest_build(ctx: discord.ApplicationContext):
-    await ctx.defer(ephemeral=False)
-    jar_path = find_latest_jar()
-    if not jar_path or not jar_path.exists():
-        return await ctx.respond("❌ No client build found on server. Build the client first using `./build.sh`.", ephemeral=True)
-
-    embed = create_build_embed(jar_path)
-    file = discord.File(str(jar_path), filename=jar_path.name)
-    await ctx.respond(
-        content=f"✨ **Respect Client** build is ready to download:",
-        embed=embed,
-        file=file
-    )
 
 
 @bot.slash_command(
