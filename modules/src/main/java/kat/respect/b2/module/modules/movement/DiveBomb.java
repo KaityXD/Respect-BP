@@ -18,9 +18,12 @@ import kat.respect.b2.util.RotationUtil;
 import kat.respect.b2.util.TimerUtil;
 import net.minecraft.client.player.ClientInput;
 import net.minecraft.client.player.KeyboardInput;
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.player.Input;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.Vec3;
 import org.lwjgl.glfw.GLFW;
@@ -34,7 +37,8 @@ public final class DiveBomb extends Module {
     private final BooleanSetting autoJump = new BooleanSetting("Auto Jump", true);
     private final BooleanSetting silentAim = new BooleanSetting("Silent Aim", true);
     private final BooleanSetting switchback = new BooleanSetting("Switchback", true);
-    private final NumberSetting tickDelay = new NumberSetting("Tick Delay", 2.0, 0.0, 6.0, 1.0);
+    private final NumberSetting swapDelay = new NumberSetting("Swap Delay", 1.0, 0.0, 3.0, 1.0);
+    private final NumberSetting tickDelay = new NumberSetting("Tick Delay", 2.0, 1.0, 6.0, 1.0);
     private final KeySetting activateKey = new KeySetting("Dive Bomb", GLFW.GLFW_KEY_UNKNOWN);
     private final KeySetting instantActivateKey = new KeySetting("Instant Dive Bomb", GLFW.GLFW_KEY_UNKNOWN);
 
@@ -45,24 +49,25 @@ public final class DiveBomb extends Module {
     private boolean instantKeyWasDown = false;
     private final TimerUtil timer = new TimerUtil();
     private boolean wasTracking = false;
-    // True once onMotion has aimed for the current sequence; gates the throw so the
-    // silent rotation reaches the server before the pearl leaves the hand (and so a
-    // stale silentPitch from a previous sequence can't pass the pitch gate early).
     private boolean aimApplied = false;
 
-    private int stage = 0; // 0 = Charge, 1 = Wait, 2 = Pearl, 3 = 1-tick gap
+    // Stages:
+    // 0 = Idle / Not started
+    // 1 = Swapped to Pearl, waiting swapDelay before throw
+    // 2 = Pearl Thrown, waiting tickDelay before Wind Charge swap
+    // 3 = Swapped to Wind Charge, waiting swapDelay before throw
+    // 4 = Wind Charge Thrown, waiting 1 tick before finishing & restoring slot
+    private int stage = 0;
     private InstantRun instantRun = null;
 
-    // Input is swapped for a MacroInput while enabled so movement can be cancelled mid-dive.
     private ClientInput originalInput = null;
     private MacroInput macroInput = null;
 
-    // Swap tracking (SwapStateManager replacement): the slot held before the sequence.
     private int swapRootSlot = -1;
 
     public DiveBomb() {
         super("DiveBomb", "Tp to the sky with a wind charge and enderpearl", Category.MOVEMENT);
-        addSettings(autoJump, silentAim, switchback, tickDelay, activateKey, instantActivateKey);
+        addSettings(autoJump, silentAim, switchback, swapDelay, tickDelay, activateKey, instantActivateKey);
     }
 
     @Override
@@ -80,7 +85,10 @@ public final class DiveBomb extends Module {
         keyWasDown = false;
         instantKeyWasDown = false;
         instantRun = null;
-        swapRootSlot = -1;
+        if (swapRootSlot != -1) {
+            PacketUtils.setSelectedSlot(swapRootSlot);
+            swapRootSlot = -1;
+        }
         timer.reset();
         stage = 0;
         aimApplied = false;
@@ -98,7 +106,6 @@ public final class DiveBomb extends Module {
         mc.player.input = macroInput;
     }
 
-    /** Replaces LocalPlayer.input while enabled. tick() feeds the forced dive input instead of the keyboard. */
     private final class MacroInput extends KeyboardInput {
         MacroInput() {
             super(mc.options);
@@ -110,7 +117,6 @@ public final class DiveBomb extends Module {
                 super.tick();
                 return;
             }
-            // to make thrown items less affected by movement
             boolean jump = autoJump.getValue() && instantRun == null && mc.player != null && mc.player.onGround();
             keyPresses = jump ? JUMP_INPUT : Input.EMPTY;
             moveVector = Vec2.ZERO;
@@ -123,6 +129,7 @@ public final class DiveBomb extends Module {
     }
 
     private boolean isCoolingDown() {
+        if (mc.player == null) return true;
         return mc.player.getCooldowns().isOnCooldown(new ItemStack(Items.ENDER_PEARL)) ||
                mc.player.getCooldowns().isOnCooldown(new ItemStack(Items.WIND_CHARGE));
     }
@@ -149,7 +156,6 @@ public final class DiveBomb extends Module {
         return true;
     }
 
-    /** Switchback: swap back to the slot held before the sequence. */
     private void swapRestore() {
         if (swapRootSlot != -1) {
             PacketUtils.setSelectedSlot(swapRootSlot);
@@ -157,12 +163,46 @@ public final class DiveBomb extends Module {
         swapRootSlot = -1;
     }
 
+    private HitResult createMissFromPlayer() {
+        if (mc.player == null) return null;
+        Vec3 eye = mc.player.getEyePosition();
+        return BlockHitResult.miss(eye, mc.player.getDirection(), BlockPos.containing(eye));
+    }
+
+    /** Replaces hitResult with a miss so invokeStartUseItem() always sends UseItem (throw), never UseItemOn / Interact */
+    private HitResult spoofHitResultToMiss() {
+        if (mc.hitResult == null || mc.hitResult.getType() == HitResult.Type.MISS) {
+            return mc.hitResult;
+        }
+        HitResult original = mc.hitResult;
+        HitResult miss = createMissFromPlayer();
+        if (miss != null) {
+            mc.hitResult = miss;
+        }
+        return original;
+    }
+
+    private void restoreHitResult(HitResult original) {
+        if (original != null) {
+            mc.hitResult = original;
+        }
+    }
+
+    private void throwItemSafely() {
+        HitResult original = spoofHitResultToMiss();
+        try {
+            ((IMinecraftAccessor) mc).invokeStartUseItem();
+        } finally {
+            restoreHitResult(original);
+        }
+    }
+
     @EventHandler
     public void onTick(TickEvent event) {
         if (!event.isPre()) return;
         if (mc.player == null || mc.level == null || mc.screen != null) return;
 
-        // Restore the pre-sequence slot a tick after the sequence ended (switchback mode).
+        // Restore pre-sequence slot if switchback requested
         if (switchback.getValue() && !activated && swapRootSlot != -1 && timer.delay(50f)) {
             swapRestore();
         }
@@ -177,69 +217,85 @@ public final class DiveBomb extends Module {
 
         boolean keyDown = KeyUtils.isKeyPressed(activateKey.getValue());
         if (keyDown && !keyWasDown) {
-            activated = true;
-            stage = 0;
-            ensureInput();
-            aimApplied = false;
+            if (!activated && hasItems() && !isCoolingDown()) {
+                activated = true;
+                stage = 0;
+                ensureInput();
+                aimApplied = false;
+                timer.reset();
+            }
         }
         keyWasDown = keyDown;
 
         if (!activated) return;
 
-        // Gate runs a tick after the aim (set in onMotion, at aiStep HEAD) so the silent
-        // rotation has reached the server before the first throw.
-        if (!aimApplied) return;
-        float currentPitch = silentAim.getValue() ? RotationHandler.getSilentPitch() : mc.player.getXRot();
-        if (currentPitch >= -89.5f) return;
-
+        // Stage 0: Initial Aim & Swap to Pearl
         if (stage == 0) {
-            // START: Ender Pearl
-            if (isCoolingDown()) return;
-
-            int pearlSlot = findEnderPearlSlot();
-            if (pearlSlot != -1) {
-                if (!swapToIfNeeded(pearlSlot)) {
-                    finish();
-                    return;
-                }
-                ((IMinecraftAccessor) mc).invokeStartUseItem();
-                timer.reset();
-                stage = 1;
-            }
-        } else if (stage == 1) {
-            // WAIT
-            if (timer.delay(tickDelay.getValue().floatValue() * 50f)) {
-                stage = 2;
-            }
-        } else if (stage == 2) {
-            // Wind Charge
-            int chargeSlot = findWindChargeSlot();
-            if (chargeSlot != -1) {
-                if (!swapToIfNeeded(chargeSlot)) {
-                    finish();
-                    return;
-                }
-                ((IMinecraftAccessor) mc).invokeStartUseItem();
-                timer.reset();
-                stage = 3;
-            } else {
+            if (isCoolingDown()) {
                 finish();
+                return;
             }
-        } else if (stage == 3) {
-            // 1 tick to ensure the pearl and charge collide
+            int pearlSlot = findEnderPearlSlot();
+            if (pearlSlot == -1) {
+                finish();
+                return;
+            }
+            if (!swapToIfNeeded(pearlSlot)) {
+                finish();
+                return;
+            }
+            timer.reset();
+            stage = 1;
+            return;
+        }
+
+        // Stage 1: Wait swapDelay -> Verify Aim & Throw Pearl
+        if (stage == 1) {
+            if (!timer.delay(swapDelay.getValue().floatValue() * 50f)) return;
+            if (!aimApplied) return;
+            float currentPitch = silentAim.getValue() ? RotationHandler.getSilentPitch() : mc.player.getXRot();
+            if (currentPitch > -88.0f) return;
+
+            throwItemSafely();
+            timer.reset();
+            stage = 2;
+            return;
+        }
+
+        // Stage 2: Wait tickDelay -> Swap to Wind Charge
+        if (stage == 2) {
+            if (!timer.delay(tickDelay.getValue().floatValue() * 50f)) return;
+            int chargeSlot = findWindChargeSlot();
+            if (chargeSlot == -1) {
+                finish();
+                return;
+            }
+            if (!swapToIfNeeded(chargeSlot)) {
+                finish();
+                return;
+            }
+            timer.reset();
+            stage = 3;
+            return;
+        }
+
+        // Stage 3: Wait swapDelay -> Throw Wind Charge
+        if (stage == 3) {
+            if (!timer.delay(swapDelay.getValue().floatValue() * 50f)) return;
+            throwItemSafely();
+            timer.reset();
+            stage = 4;
+            return;
+        }
+
+        // Stage 4: Wait 1 tick for collision & complete sequence
+        if (stage == 4) {
             if (timer.delay(50f)) {
                 finish();
             }
         }
     }
 
-    /**
-     * Aim from MotionEvent PRE (aiStep HEAD). RotationHandler.startTick() runs right
-     * before this event and clears rotationSetThisTick, so a setSilent issued from
-     * TickEvent PRE would make endTick() take the reset branch: it drags the real yaw
-     * to the silent yaw every tick (visible camera turn) and kills silentActive before
-     * render. Here the flag survives to endTick, so the camera never moves.
-     */
     @EventHandler
     public void onMotion(MotionEvent event) {
         if (event.getState() != MotionEvent.State.PRE) return;
@@ -257,7 +313,6 @@ public final class DiveBomb extends Module {
         }
     }
 
-    /** Aim straight up while preserving yaw, so the pearl/charge launch straight. */
     private void handleAim() {
         float yaw = RotationHandler.isSilentActive() ? RotationHandler.getSilentYaw() : mc.player.getYRot();
         Vec3 target = mc.player.getEyePosition().add(Vec3.directionFromRotation(-89.9f, yaw).scale(10));
@@ -281,11 +336,11 @@ public final class DiveBomb extends Module {
         if (activated || instantRun != null || isCoolingDown()) return;
 
         int originalSlot = PacketUtils.getSelectedSlot();
-        boolean restoreOffhand = !mc.player.getOffhandItem().is(Items.WIND_CHARGE);
+        boolean offhandHasCharge = mc.player.getOffhandItem().is(Items.WIND_CHARGE);
         int windChargeSlot = findWindChargeSlot();
         int pearlSlot = findEnderPearlSlot();
 
-        if (restoreOffhand && windChargeSlot == -1) return;
+        if (!offhandHasCharge && windChargeSlot == -1) return;
         if (!mc.player.getMainHandItem().is(Items.ENDER_PEARL) && pearlSlot == -1) return;
 
         activated = true;
@@ -293,7 +348,7 @@ public final class DiveBomb extends Module {
         ensureInput();
         aimApplied = false;
         AutoInventoryTotem.blocked = true;
-        instantRun = new InstantRun(originalSlot, windChargeSlot, pearlSlot, restoreOffhand);
+        instantRun = new InstantRun(originalSlot, windChargeSlot, pearlSlot, offhandHasCharge);
     }
 
     private void stopInstant() {
@@ -315,12 +370,12 @@ public final class DiveBomb extends Module {
         stage = 0;
         aimApplied = false;
         if (!switchback.getValue()) {
-            swapRootSlot = -1; // stay on the last item
+            swapRootSlot = -1;
         }
         cleanupRotation();
     }
 
-    private static final int STEP_TIMEOUT_TICKS = 10;
+    private static final int STEP_TIMEOUT_TICKS = 15;
 
     private record Step(Runnable enter, BooleanSupplier done) {}
 
@@ -329,63 +384,49 @@ public final class DiveBomb extends Module {
     private final class InstantRun {
         final int originalSelectedSlot;
         final int windChargeSlot;
-        final boolean restoreOffhand;
+        final int pearlSlot;
+        final boolean offhandHasCharge;
         final Deque<Step> prep = new ArrayDeque<>();
         final Deque<Step> restore = new ArrayDeque<>();
         Phase phase = Phase.PREP;
         Step current = null;
         int stepTicks = 0;
+        int throwStep = 0;
+        final TimerUtil throwTimer = new TimerUtil();
 
-        InstantRun(int originalSelectedSlot, int windChargeSlot, int pearlSlot, boolean restoreOffhand) {
+        InstantRun(int originalSelectedSlot, int windChargeSlot, int pearlSlot, boolean offhandHasCharge) {
             this.originalSelectedSlot = originalSelectedSlot;
             this.windChargeSlot = windChargeSlot;
-            this.restoreOffhand = restoreOffhand;
+            this.pearlSlot = pearlSlot;
+            this.offhandHasCharge = offhandHasCharge;
 
-            if (restoreOffhand) {
-                prep.add(selectSlot(windChargeSlot));
-                prep.add(swapOffhand(true));
+            if (offhandHasCharge) {
+                // Offhand already has wind charge: select pearl in main hand
+                if (!mc.player.getMainHandItem().is(Items.ENDER_PEARL)) {
+                    prep.add(new Step(
+                        () -> PacketUtils.setSelectedSlot(pearlSlot),
+                        () -> PacketUtils.getSelectedSlot() == pearlSlot));
+                }
+                if (switchback.getValue() && originalSelectedSlot != pearlSlot) {
+                    restore.add(new Step(
+                        () -> PacketUtils.setSelectedSlot(originalSelectedSlot),
+                        () -> PacketUtils.getSelectedSlot() == originalSelectedSlot));
+                }
+            } else {
+                // Hotbar sequence without offhand spam (GrimAC-safe 2-tick execution)
+                if (PacketUtils.getSelectedSlot() != pearlSlot) {
+                    prep.add(new Step(
+                        () -> PacketUtils.setSelectedSlot(pearlSlot),
+                        () -> PacketUtils.getSelectedSlot() == pearlSlot));
+                }
             }
-            if (!mc.player.getMainHandItem().is(Items.ENDER_PEARL)) {
-                prep.add(new Step(
-                    () -> PacketUtils.setSelectedSlot(pearlSlot),
-                    () -> mc.player.getMainHandItem().is(Items.ENDER_PEARL)));
-            }
-
-            if (restoreOffhand) {
-                restore.add(selectSlot(windChargeSlot));
-                restore.add(swapOffhand(false));
-                restore.add(new Step(
-                    () -> PacketUtils.setSelectedSlot(originalSelectedSlot),
-                    () -> true));
-            }
-        }
-
-        private Step selectSlot(int slot) {
-            return new Step(
-                () -> PacketUtils.setSelectedSlot(slot),
-                () -> PacketUtils.getSelectedSlot() == slot);
-        }
-
-        private Step swapOffhand(boolean expectWindChargeInOffhand) {
-            return new Step(
-                () -> KeyUtils.simulateClick(mc.options.keySwapOffhand),
-                () -> mc.player.getOffhandItem().is(Items.WIND_CHARGE) == expectWindChargeInOffhand);
         }
 
         boolean tick() {
             return switch (phase) {
                 case PREP -> tickQueue(prep, Phase.AIM);
                 case AIM -> tickAim();
-                case THROW -> {
-                    // two clicks: main hand pearl, then offhand wind charge
-                    KeyUtils.simulateClick(mc.options.keyUse);
-                    KeyUtils.simulateClick(mc.options.keyUse);
-                    if (restoreOffhand) {
-                        phase = Phase.RESTORE;
-                        yield false;
-                    }
-                    yield true;
-                }
+                case THROW -> tickThrow();
                 case RESTORE -> tickQueue(restore, null);
             };
         }
@@ -405,24 +446,47 @@ public final class DiveBomb extends Module {
                 current = null;
                 return false;
             }
-            if (++stepTicks > STEP_TIMEOUT_TICKS) return abort();
+            if (++stepTicks > STEP_TIMEOUT_TICKS) return true;
             return false;
         }
 
         private boolean tickAim() {
-            if (!isInstantReady() || isCoolingDown()) return abort();
+            if (isCoolingDown()) return true;
             if (!aimApplied) return false;
             float pitch = silentAim.getValue() ? RotationHandler.getSilentPitch() : mc.player.getXRot();
-            if (pitch < -89.5f) phase = Phase.THROW;
+            if (pitch <= -88.0f) {
+                phase = Phase.THROW;
+                throwStep = 0;
+                throwTimer.reset();
+            }
             return false;
         }
 
-        private boolean abort() {
-            if (restoreOffhand && phase != Phase.RESTORE
-                && mc.player.getOffhandItem().is(Items.WIND_CHARGE)) {
-                phase = Phase.RESTORE;
-                current = null;
-                return false;
+        private boolean tickThrow() {
+            if (offhandHasCharge) {
+                // Throw pearl (main hand), then wind charge (offhand)
+                throwItemSafely();
+                KeyUtils.simulateClick(mc.options.keyUse);
+                phase = restore.isEmpty() ? null : Phase.RESTORE;
+                return restore.isEmpty();
+            } else {
+                // Hotbar fast sequence
+                if (throwStep == 0) {
+                    throwItemSafely();
+                    PacketUtils.setSelectedSlot(windChargeSlot);
+                    throwStep = 1;
+                    throwTimer.reset();
+                    return false;
+                } else if (throwStep == 1) {
+                    if (throwTimer.delay(50f)) {
+                        throwItemSafely();
+                        if (switchback.getValue()) {
+                            PacketUtils.setSelectedSlot(originalSelectedSlot);
+                        }
+                        return true;
+                    }
+                    return false;
+                }
             }
             return true;
         }
