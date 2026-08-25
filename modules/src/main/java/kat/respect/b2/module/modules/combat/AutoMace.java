@@ -9,6 +9,7 @@ import kat.respect.b2.module.setting.BooleanSetting;
 import kat.respect.b2.module.setting.EnumSetting;
 import kat.respect.b2.module.setting.NumberSetting;
 import kat.respect.b2.module.setting.RangeSetting;
+import kat.respect.b2.util.AdaptiveRotationEngine;
 import kat.respect.b2.util.MLRotationEngine;
 import kat.respect.b2.util.PacketUtils;
 import kat.respect.b2.util.RotationHandler;
@@ -29,11 +30,11 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
 
-public class AutoMace extends Module {
+public class AutoMace extends Module implements kat.respect.b2.bridge.ReachBridge.Hook {
 
     public enum Mode { SILENT, LEGIT }
     public enum ShieldMode { NONE, STUN_SLAM, DRAIN }
-    public enum AimMode { NORMAL, ML_BASED }
+    public enum AimMode { NORMAL, ML_BASED, ADAPTIVE, SMOOTH, VISIBLE }
     public enum TargetPointMode { CLOSEST, NEAREST_VECTOR, CENTER }
 
     private final EnumSetting<Mode> mode = new EnumSetting<>("Mode", "Targeting mode", Mode.SILENT);
@@ -43,6 +44,10 @@ public class AutoMace extends Module {
     private final EnumSetting<AimMode> aimMode = new EnumSetting<>("Aim Mode", "Rotation mode", AimMode.NORMAL);
     private final EnumSetting<TargetPointMode> targetPointMode = new EnumSetting<>("Aim Point", "Hitbox target point", TargetPointMode.NEAREST_VECTOR);
     private final NumberSetting aimSpeed = new NumberSetting("Aim Speed", "Rotations interpolation speed", 1.0, 0.1, 20.0, 0.1);
+    private final NumberSetting adaptiveSpeed = new NumberSetting("Adaptive Speed", "Vape-style adaptive rotation controller speed", 2.0, 0.5, 10.0, 0.1);
+    private final EnumSetting<AdaptiveRotationEngine.AccelerationMode> adaptiveAcceleration = new EnumSetting<>("Adaptive Acceleration", "Acceleration profile: moves faster the further you are from the target", AdaptiveRotationEngine.AccelerationMode.CUBIC);
+    private final NumberSetting adaptiveTolerance = new NumberSetting("Adaptive Tolerance", "Degrees of error before the adaptive rotation is considered complete", 3.0, 0.5, 10.0, 0.5);
+    private final BooleanSetting adaptiveJitter = new BooleanSetting("Adaptive Jitter", "Humanize the adaptive rotation with dual sine jitter", true);
 
     private final EnumSetting<ShieldMode> shieldMode = new EnumSetting<>("Shield Break", "How to handle shields", ShieldMode.NONE);
     private final BooleanSetting fastStunSlam = new BooleanSetting("Fast Stun Slam", "Perform Axe shield break and Mace swap instantly in the same tick", true);
@@ -96,6 +101,7 @@ public class AutoMace extends Module {
     private long lastAttackTime = 0L;
 
     private final MLRotationEngine mlEngine = new MLRotationEngine();
+    private final AdaptiveRotationEngine adaptiveEngine = new AdaptiveRotationEngine();
 
     // DriveMace state
     private static final int DIVE_IDLE = 0;
@@ -147,7 +153,32 @@ public class AutoMace extends Module {
         rocketPathfind.setVisibility(() -> autoRocket.getValue());
         rocketRecover.setVisibility(() -> autoRocket.getValue());
 
-        addSettings(mode, range, fov, sameTarget, aimMode, targetPointMode, aimSpeed, checkFalling, minFallDistance, densityThreshold, autoRocket, rocketLoop, rocketTargetRange, rocketAttackRange, rocketSnapFov, rocketHeightAboveTarget, rocketFireworkDelay, rocketDropDelay, rocketAttackDelay, rocketReequipDelay, rocketGlideDelay, rocketAimOffset, rocketJuice, rocketPathfind, rocketRecover, shieldMode, fastStunSlam, stunSlamDelay, directPackets, reactionDelay, drainClicks, targetPlayers, targetMobs, autoSwitch, stayOnMace, swapBackOnHit, retrySlam, retryDelay);
+        adaptiveSpeed.setVisibility(() -> aimMode.getValue() == AimMode.ADAPTIVE || aimMode.getValue() == AimMode.VISIBLE);
+        adaptiveAcceleration.setVisibility(() -> aimMode.getValue() == AimMode.ADAPTIVE || aimMode.getValue() == AimMode.VISIBLE);
+        adaptiveTolerance.setVisibility(() -> aimMode.getValue() == AimMode.ADAPTIVE || aimMode.getValue() == AimMode.VISIBLE);
+        adaptiveJitter.setVisibility(() -> aimMode.getValue() == AimMode.ADAPTIVE || aimMode.getValue() == AimMode.VISIBLE);
+
+        addSettings(mode, range, fov, sameTarget, aimMode, targetPointMode, aimSpeed, adaptiveSpeed, adaptiveAcceleration, adaptiveTolerance, adaptiveJitter, checkFalling, minFallDistance, densityThreshold, autoRocket, rocketLoop, rocketTargetRange, rocketAttackRange, rocketSnapFov, rocketHeightAboveTarget, rocketFireworkDelay, rocketDropDelay, rocketAttackDelay, rocketReequipDelay, rocketGlideDelay, rocketAimOffset, rocketJuice, rocketPathfind, rocketRecover, shieldMode, fastStunSlam, stunSlamDelay, directPackets, reactionDelay, drainClicks, targetPlayers, targetMobs, autoSwitch, stayOnMace, swapBackOnHit, retrySlam, retryDelay);
+        kat.respect.b2.bridge.ReachBridge.register(this);
+    }
+
+    /**
+     * The Range setting is a real reach extension, not just a targeting radius:
+     * while AutoMace is on and a mace is in the hotbar, entityInteractionRange
+     * (ReachMixin) reports the configured range, so crosshair picks and hits
+     * actually connect out to that distance.
+     */
+    @Override
+    public double getActiveReachDistance() {
+        if (!isEnabled() || mc.player == null || findAnyMaceSlot() == -1) {
+            return 0.0;
+        }
+        return range.getValue();
+    }
+
+    @Override
+    public boolean isVerticalCheckEnabled() {
+        return false;
     }
 
     @Override
@@ -160,6 +191,7 @@ public class AutoMace extends Module {
         lastMaceHitTime = 0L;
         swapBackAt = 0L;
         mlEngine.reset();
+        adaptiveEngine.reset();
     }
 
     @Override
@@ -250,16 +282,67 @@ public class AutoMace extends Module {
                 float[] finalRotations;
                 float silentSpeed;
 
-                if (aimMode.getValue() == AimMode.ML_BASED) {
-                    float[] mlResult = mlEngine.computeTick(rawRotations[0], rawRotations[1], mc.player.getYRot(), mc.player.getXRot());
-                    finalRotations = applyGCDMouseFix(mc.player.getYRot(), mc.player.getXRot(), mlResult[0], mlResult[1]);
-                    silentSpeed = mlResult[2] * aimSpeed.getValue().floatValue();
-                } else {
-                    finalRotations = applyGCDMouseFix(mc.player.getYRot(), mc.player.getXRot(), rawRotations[0], rawRotations[1]);
-                    silentSpeed = aimSpeed.getValue().floatValue();
+                switch (aimMode.getValue()) {
+                    case ML_BASED -> {
+                        float[] mlResult = mlEngine.computeTick(rawRotations[0], rawRotations[1], mc.player.getYRot(), mc.player.getXRot());
+                        finalRotations = applyGCDMouseFix(mc.player.getYRot(), mc.player.getXRot(), mlResult[0], mlResult[1]);
+                        silentSpeed = mlResult[2] * aimSpeed.getValue().floatValue();
+                    }
+                    case ADAPTIVE -> {
+                        // Vape/Kat adaptive rotation controller: acceleration profile,
+                        // tolerance and dual-sine jitter, GCD-quantized to mouse steps.
+                        // 60 iterations converges within the tick for a reliable slam.
+                        Vec3 aimPoint = computeAimPoint(mc.player, target);
+                        configureAdaptiveEngine();
+                        if (!wasTargetingLastFrame) {
+                            adaptiveEngine.setCurrentYaw(mc.player.getYRot());
+                            adaptiveEngine.setCurrentPitch(mc.player.getXRot());
+                        }
+                        adaptiveEngine.setWorldTarget(aimPoint.x, aimPoint.y, aimPoint.z);
+                        adaptiveEngine.update(60);
+                        finalRotations = new float[]{adaptiveEngine.getCurrentYaw(), adaptiveEngine.getCurrentPitch()};
+                        silentSpeed = 10.0f;
+                    }
+                    case VISIBLE -> {
+                        // Actually turns the player's view (legit look) using the same
+                        // adaptive controller, stepped smoothly by Aim Speed.
+                        Vec3 aimPoint = computeAimPoint(mc.player, target);
+                        configureAdaptiveEngine();
+                        if (!wasTargetingLastFrame) {
+                            adaptiveEngine.setCurrentYaw(mc.player.getYRot());
+                            adaptiveEngine.setCurrentPitch(mc.player.getXRot());
+                        }
+                        adaptiveEngine.setWorldTarget(aimPoint.x, aimPoint.y, aimPoint.z);
+                        int iterations = Math.max(1, Math.round(aimSpeed.getValue().floatValue() * 3.0f));
+                        adaptiveEngine.update(iterations);
+                        float visibleYaw = adaptiveEngine.getCurrentYaw();
+                        float visiblePitch = adaptiveEngine.getCurrentPitch();
+                        mc.player.setYRot(visibleYaw);
+                        mc.player.yRotO = adaptiveEngine.getPreviousYaw();
+                        mc.player.setXRot(visiblePitch);
+                        mc.player.xRotO = adaptiveEngine.getPreviousPitch();
+                        finalRotations = new float[]{visibleYaw, visiblePitch};
+                        silentSpeed = 10.0f;
+                    }
+                    case SMOOTH -> {
+                        // Classic smooth-damp pull (old AimAssist feel): the silent
+                        // rotation converges over ticks at Aim Speed instead of snapping.
+                        finalRotations = applyGCDMouseFix(mc.player.getYRot(), mc.player.getXRot(), rawRotations[0], rawRotations[1]);
+                        silentSpeed = aimSpeed.getValue().floatValue();
+                    }
+                    default -> {
+                        finalRotations = applyGCDMouseFix(mc.player.getYRot(), mc.player.getXRot(), rawRotations[0], rawRotations[1]);
+                        silentSpeed = aimSpeed.getValue().floatValue();
+                    }
                 }
 
-                if (mode.getValue() == Mode.SILENT) {
+                // Silent module mode normally snaps instantly — unless the selected
+                // aim mode is explicitly smooth (SMOOTH keeps its damp, ADAPTIVE and
+                // VISIBLE carry their own engine output).
+                if (mode.getValue() == Mode.SILENT
+                        && aimMode.getValue() != AimMode.SMOOTH
+                        && aimMode.getValue() != AimMode.ADAPTIVE
+                        && aimMode.getValue() != AimMode.VISIBLE) {
                     silentSpeed = 10.0f;
                 }
                 RotationHandler.setSilent(finalRotations[0], finalRotations[1], silentSpeed);
@@ -317,6 +400,21 @@ public class AutoMace extends Module {
     }
 
     private float[] calculateAdvancedRotations(Player player, Entity entity) {
+        Vec3 targetPoint = computeAimPoint(player, entity);
+        Vec3 eyes = player.getEyePosition();
+
+        double diffX = targetPoint.x - eyes.x;
+        double diffY = targetPoint.y - eyes.y;
+        double diffZ = targetPoint.z - eyes.z;
+        double hypotenuse = Math.sqrt(diffX * diffX + diffZ * diffZ);
+
+        float yaw = (float) (Math.atan2(diffZ, diffX) * 180.0D / Math.PI) - 90.0F;
+        float pitch = (float) -(Math.atan2(diffY, hypotenuse) * 180.0D / Math.PI);
+
+        return new float[]{yaw, pitch};
+    }
+
+    private Vec3 computeAimPoint(Player player, Entity entity) {
         AABB boundingBox = entity.getBoundingBox();
         Vec3 eyes = player.getEyePosition();
         Vec3 targetPoint = null;
@@ -370,15 +468,16 @@ public class AutoMace extends Module {
             targetPoint = new Vec3(entity.getX(), entity.getY() + (entity.getBbHeight() * 0.75D), entity.getZ());
         }
 
-        double diffX = targetPoint.x - eyes.x;
-        double diffY = targetPoint.y - eyes.y;
-        double diffZ = targetPoint.z - eyes.z;
-        double hypotenuse = Math.sqrt(diffX * diffX + diffZ * diffZ);
+        return targetPoint;
+    }
 
-        float yaw = (float) (Math.atan2(diffZ, diffX) * 180.0D / Math.PI) - 90.0F;
-        float pitch = (float) -(Math.atan2(diffY, hypotenuse) * 180.0D / Math.PI);
-
-        return new float[]{yaw, pitch};
+    private void configureAdaptiveEngine() {
+        adaptiveEngine.setSpeed(adaptiveSpeed.getValue().floatValue());
+        adaptiveEngine.setTolerance(adaptiveTolerance.getValue().floatValue());
+        adaptiveEngine.setAccelerationMode(adaptiveAcceleration.getValue());
+        adaptiveEngine.setJitterEnabled(adaptiveJitter.getValue());
+        adaptiveEngine.setClampStepToRemaining(true);
+        adaptiveEngine.setScaleAxesProportionally(true);
     }
 
     private void updateFall() {
