@@ -8,6 +8,7 @@ public class MouseButtonEvent extends Event {
     private final int action;
 
     public MouseButtonEvent(int button, int action) {
+        super(true);
         this.button = button;
         this.action = action;
     }

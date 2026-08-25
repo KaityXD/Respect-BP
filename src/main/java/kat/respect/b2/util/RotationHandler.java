@@ -176,8 +176,17 @@ public class RotationHandler {
     }
 
     public static void setSilent(float targetYaw, float targetPitch, float speed, int priority) {
+        setSilent(targetYaw, targetPitch, speed, priority, false);
+    }
+
+    /**
+     * @param bypassGlideGate true for modules that are safe while gliding (PearlCatch:
+     *                        the elytra movement fix rebuilds the glide from the spoofed
+     *                        rotation, so a silent aim can't desync the simulation)
+     */
+    public static void setSilent(float targetYaw, float targetPitch, float speed, int priority, boolean bypassGlideGate) {
         synchronized (silentActive) {
-            if (isGlideGated()) {
+            if (isGlideGated() && !bypassGlideGate) {
                 // While gliding no silent rotation may exist: drop any active one and
                 // refuse to arm a new one so the elytra movement always matches the
                 // rotation that actually gets sent.

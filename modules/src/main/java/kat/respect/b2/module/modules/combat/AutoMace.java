@@ -239,11 +239,6 @@ public class AutoMace extends Module {
                 wasTargetingLastFrame = false;
                 return;
             }
-
-            if (fallDist < minFallDistance.getValue().floatValue()) {
-                wasTargetingLastFrame = false;
-                return;
-            }
         }
 
         Entity target = null;
@@ -318,9 +313,29 @@ public class AutoMace extends Module {
                 slamState = 0;
             }
 
-            if (System.currentTimeMillis() - targetTime >= currentReactionDelay) {
+            // The aim runs from the moment the fall starts so the rotation is visible
+            // for the whole fall (even at low Min Fall Distance) — only the slam gates
+            // on the configured height.
+            boolean fallReady = !checkFalling.getValue() || fallDist >= minFallDistance.getValue().floatValue();
+            if (fallReady && System.currentTimeMillis() - targetTime >= currentReactionDelay) {
                 handleMaceAttack(target, fallDist);
             }
+        }
+    }
+
+    /**
+     * While AutoMace is targeting, the player's own right-click is suppressed: a
+     * vanilla use/place during a silent rotation desyncs the server's view of the
+     * rotation and trips the rotation-place / BadPackets J checks. Module-invoked
+     * uses (rocket dive firework/elytra) go through gameMode directly and are not
+     * affected — only the physical mouse button is blocked.
+     */
+    @EventHandler
+    public void onMouseButton(kat.respect.b2.event.events.MouseButtonEvent event) {
+        if (!isEnabled() || mc.player == null || mc.screen != null) return;
+        if (event.getButton() != org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_RIGHT) return;
+        if (wasTargetingLastFrame || diveState != DIVE_IDLE) {
+            event.setCancelled(true);
         }
     }
 
