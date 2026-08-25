@@ -1,5 +1,6 @@
 package kat.respect.b2.mixin;
 
+import kat.respect.b2.bridge.MovementBridge;
 import kat.respect.b2.event.EventBus;
 import kat.respect.b2.event.events.MotionEvent;
 import kat.respect.b2.event.events.PlayerTickEvent;
@@ -115,13 +116,15 @@ public class LocalPlayerMixin {
             float strafe = (player.input.keyPresses.left() ? 1.0f : 0.0f) - (player.input.keyPresses.right() ? 1.0f : 0.0f);
 
             if (forward != 0.0f || strafe != 0.0f) {
+                // The keys the server receives (corrected in SILENT, raw in STRICT) are
+                // its only view of the movement direction, relative to the sent (silent)
+                // yaw. Sprinting at a steep angle off the sent yaw is impossible in
+                // vanilla — drop sprint to avoid the flag, unless Sprint Fix is on.
                 double moveAngleRad = Math.atan2(-strafe, forward);
                 float moveAngleDeg = (float) Math.toDegrees(moveAngleRad);
 
-                float intendedDirection = player.getYRot() + moveAngleDeg;
-                float movementDelta = RotationHandler.getAngleDifference(intendedDirection, RotationHandler.getSilentYaw());
-
-                if (Math.abs(movementDelta) > 35.0f && player.isSprinting()) {
+                if (Math.abs(moveAngleDeg) > 35.0f && player.isSprinting()
+                        && !MovementBridge.isSprintFixActive()) {
                     player.setSprinting(false);
                 }
             }

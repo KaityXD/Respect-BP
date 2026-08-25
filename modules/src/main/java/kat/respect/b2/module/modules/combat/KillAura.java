@@ -129,7 +129,8 @@ public class KillAura extends Module {
         boolean isMining = mc.gameMode != null && mc.gameMode.isDestroying();
         boolean isEatingOrDrinking = isConsumingHeroin(player);
 
-        if (player == null || level == null || mc.screen != null || isMining || isEatingOrDrinking) {
+        // No aiming or attacking while gliding with the elytra.
+        if (player == null || level == null || mc.screen != null || isMining || isEatingOrDrinking || player.isFallFlying()) {
             if (player != null && isBlockingState) {
                 stopBlock(player);
             }

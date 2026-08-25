@@ -165,6 +165,11 @@ public class MovementFix extends Module implements kat.respect.b2.bridge.Movemen
     }
 
     @Override
+    public boolean isSprintFixActive() {
+        return isEnabled() && sprintFix.getValue();
+    }
+
+    @Override
     protected void onDisable() {
         rawInput = Input.EMPTY;
         inputRewritten = false;

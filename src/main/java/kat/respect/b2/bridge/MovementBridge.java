@@ -16,6 +16,9 @@ public final class MovementBridge {
         boolean shouldKeepSprint();
 
         boolean rawHasForwardImpulse();
+
+        /** True when the user opted into keeping sprint alive during corrected strafes. */
+        boolean isSprintFixActive();
     }
 
     private static Hook hook;
@@ -53,6 +56,10 @@ public final class MovementBridge {
 
     public static boolean rawHasForwardImpulse() {
         return hook != null && hook.rawHasForwardImpulse();
+    }
+
+    public static boolean isSprintFixActive() {
+        return hook != null && hook.isSprintFixActive();
     }
 
     private MovementBridge() {
