@@ -70,6 +70,7 @@ public final class PearlCatch extends Module {
         SELECT_PEARL,
         WAIT_PEARL_SELECTED,
         THROW_BOTH,
+        THROWING,
         RESTORE_SELECT_WIND_CHARGE,
         RESTORE_WAIT_WIND_CHARGE_SELECTED,
         RESTORE_SWAP_OFFHAND,
@@ -92,6 +93,10 @@ public final class PearlCatch extends Module {
     private int instantPearlSlot = -1;
     private boolean instantMovedWindChargeToOffhand = false;
     private int instantTicksInState = 0;
+    // Throws queued for the next MotionEvent PRE ticks (instead of keybind-time clicks,
+    // which send the use packet outside the tick's movement-packet cycle and flag Grim
+    // Post/TickTimer order checks).
+    private int pendingInstantThrows = 0;
 
     // Swap tracking (SwapStateManager replacement).
     private int swapRootSlot = -1;
@@ -141,6 +146,16 @@ public final class PearlCatch extends Module {
     public void onMotion(MotionEvent event) {
         if (event.getState() != MotionEvent.State.PRE) return;
         if (mc.player == null || mc.level == null) return;
+
+        // Instant-sequence throws fire from MotionEvent PRE so the use packet lands
+        // inside the tick's packet cycle (after the aims, before the position packet)
+        // instead of at keybind time before the tick — that out-of-cycle timing flags
+        // Grim Post/TickTimer and the rotation checks.
+        if (pendingInstantThrows > 0) {
+            pendingInstantThrows--;
+            ((IMinecraftAccessor) mc).invokeStartUseItem();
+            return;
+        }
 
         if (instantState != InstantState.IDLE) return;
 
@@ -364,8 +379,8 @@ public final class PearlCatch extends Module {
 
         if (isInstantReady()) {
             AutoInventoryTotem.blocked = true;
-            KeyUtils.simulateClick(mc.options.keyUse);
-            resetInstantState();
+            pendingInstantThrows = 1;
+            setInstantState(InstantState.THROWING);
             return;
         }
 
@@ -426,9 +441,13 @@ public final class PearlCatch extends Module {
                     resetInstantState();
                     return;
                 }
-                KeyUtils.simulateClick(mc.options.keyUse);
-                // needs to be called another time for offhand to be used
-                KeyUtils.simulateClick(mc.options.keyUse);
+                // One throw per MotionEvent PRE tick: main hand pearl first, then the
+                // offhand wind charge (pearl cooldown makes vanilla fall back to it).
+                pendingInstantThrows = 2;
+                setInstantState(InstantState.THROWING);
+            }
+            case THROWING -> {
+                if (pendingInstantThrows > 0) return;
                 if (!instantMovedWindChargeToOffhand) {
                     resetInstantState();
                     return;
@@ -480,6 +499,7 @@ public final class PearlCatch extends Module {
         AutoInventoryTotem.blocked = false;
         instantState = InstantState.IDLE;
         instantTicksInState = 0;
+        pendingInstantThrows = 0;
         originalSelectedSlot = -1;
         instantWindChargeSlot = -1;
         instantPearlSlot = -1;
