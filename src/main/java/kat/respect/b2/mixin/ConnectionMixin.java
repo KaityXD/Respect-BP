@@ -10,13 +10,27 @@ import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
 import net.minecraft.network.protocol.game.ServerboundUseItemPacket;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+import java.util.ArrayDeque;
+import java.util.Queue;
+
 @Mixin(Connection.class)
 public class ConnectionMixin {
+    /** The rotation the server currently believes we have (last rewritten move packet). */
+    @Unique private static float respectB2$lastSentYaw = Float.NaN;
+    @Unique private static float respectB2$lastSentPitch = Float.NaN;
+
+    /** Guards the packets injected by {@link #respectB2$flushUseQueue}. */
+    @Unique private static boolean respectB2$injectingRotation = false;
+
+    /** Use-item packets waiting for the rotation they claim to reach the server first. */
+    @Unique private static final Queue<ServerboundUseItemPacket> respectB2$useQueue = new ArrayDeque<>();
+
     @Inject(method = "channelRead0", at = @At("HEAD"), cancellable = true)
     private void onPacketRecv(ChannelHandlerContext ctx, Packet<?> packet, CallbackInfo ci) {
         PacketEvent event = new PacketEvent(PacketEvent.Direction.RECEIVE, packet);
@@ -35,6 +49,62 @@ public class ConnectionMixin {
         }
     }
 
+    /**
+     * BadPackets J fix — a use-item packet may only claim a rotation the server has
+     * already received. Uses that race ahead of the rotation (right-click the same
+     * tick as a slot switch + attack, while the aim was just set) are queued here
+     * and flushed right after the next rotation-carrying move packet, so the server
+     * always sees the rotation before the use that claims it.
+     */
+    @Inject(method = "send(Lnet/minecraft/network/protocol/Packet;Lio/netty/channel/ChannelFutureListener;Z)V", at = @At("HEAD"), cancellable = true)
+    private void respectB2$queueUsePacket(Packet<?> packet, ChannelFutureListener listener, boolean flush, CallbackInfo ci) {
+        if (respectB2$injectingRotation) return;
+        if (!(packet instanceof ServerboundUseItemPacket useItemPacket)) return;
+        if (!RotationHandler.isSilentActive() && !RotationHandler.isSilentHeld()) return;
+        if (respectB2$serverHasRotation()) return;
+
+        respectB2$useQueue.add(useItemPacket);
+        ci.cancel();
+    }
+
+    @Unique
+    private static boolean respectB2$serverHasRotation() {
+        if (Float.isNaN(respectB2$lastSentYaw)) return false;
+        float silentYaw = RotationHandler.getSilentYaw();
+        float silentPitch = RotationHandler.getSilentPitch();
+        return Math.abs(RotationHandler.getAngleDifference(silentYaw, respectB2$lastSentYaw)) < 0.0001f
+                && Math.abs(silentPitch - respectB2$lastSentPitch) < 0.0001f;
+    }
+
+    /** Sends the queued uses, each claiming the rotation the server just received. */
+    @Unique
+    private void respectB2$flushUseQueue() {
+        if (respectB2$useQueue.isEmpty()) return;
+        respectB2$injectingRotation = true;
+        try {
+            ServerboundUseItemPacket use;
+            while ((use = respectB2$useQueue.poll()) != null) {
+                float yaw = Float.isNaN(respectB2$lastSentYaw) ? RotationHandler.getSilentYaw() : respectB2$lastSentYaw;
+                float pitch = Float.isNaN(respectB2$lastSentPitch) ? RotationHandler.getSilentPitch() : respectB2$lastSentPitch;
+                ((Connection) (Object) this).send(new ServerboundUseItemPacket(
+                        use.getHand(), use.getSequence(), yaw, pitch
+                ));
+            }
+        } finally {
+            respectB2$injectingRotation = false;
+        }
+    }
+
+    @Inject(method = "send(Lnet/minecraft/network/protocol/Packet;Lio/netty/channel/ChannelFutureListener;Z)V", at = @At("RETURN"))
+    private void respectB2$flushQueuedUses(Packet<?> packet, ChannelFutureListener listener, boolean flush, CallbackInfo ci) {
+        if (respectB2$injectingRotation || respectB2$useQueue.isEmpty()) return;
+        boolean rotationSent = packet instanceof ServerboundMovePlayerPacket movePacket && movePacket.hasRotation();
+        // Flush after every rotation-carrying move packet. When the silent rotation
+        // has ended, flush after any packet so the queue can never stall.
+        if (!rotationSent && (RotationHandler.isSilentActive() || RotationHandler.isSilentHeld())) return;
+        respectB2$flushUseQueue();
+    }
+
     @ModifyVariable(
             method = "send(Lnet/minecraft/network/protocol/Packet;Lio/netty/channel/ChannelFutureListener;Z)V",
             at = @At("HEAD"),
@@ -46,6 +116,8 @@ public class ConnectionMixin {
             if (RotationHandler.isSilentActive() && movePacket.hasRotation()) {
                 float silentYaw = RotationHandler.getSilentYaw();
                 float silentPitch = RotationHandler.getSilentPitch();
+                respectB2$lastSentYaw = silentYaw;
+                respectB2$lastSentPitch = silentPitch;
                 if (movePacket instanceof ServerboundMovePlayerPacket.PosRot posRot) {
                     return new ServerboundMovePlayerPacket.PosRot(
                             posRot.getX(0), posRot.getY(0), posRot.getZ(0),
@@ -62,7 +134,8 @@ public class ConnectionMixin {
             // from them, so the projectile flies at the packet's rotation. Rewrite it
             // with the silent rotation (like echo's MixinMultiPlayerGameMode) or the
             // pearl/charge would launch at the real, un-aimed rotation. isSilentHeld()
-            // covers throws sent at tick start, before this tick's aim ran.
+            // covers throws sent at tick start, before this tick's aim ran. Only the
+            // pass-through case reaches this (queued uses are rewritten at flush time).
             if (RotationHandler.isSilentActive() || RotationHandler.isSilentHeld()) {
                 return new ServerboundUseItemPacket(
                         useItemPacket.getHand(), useItemPacket.getSequence(),
