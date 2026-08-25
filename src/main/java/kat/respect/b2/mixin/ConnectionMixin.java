@@ -10,6 +10,7 @@ import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
 import net.minecraft.network.protocol.game.ServerboundUseItemPacket;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
@@ -17,6 +18,16 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(Connection.class)
 public class ConnectionMixin {
+    /**
+     * The last rotation we actually sent in a move/rotation packet — the rotation the
+     * server currently believes we have. Use-item packets must carry this value, not
+     * the newest silent rotation: a use sent mid-tick (before that tick's move packet)
+     * would otherwise announce a rotation the server has never seen, which is exactly
+     * the BadPackets J ("rotation mismatch on use") flag.
+     */
+    @Unique private static float respectB2$lastSentYaw = Float.NaN;
+    @Unique private static float respectB2$lastSentPitch = Float.NaN;
+
     @Inject(method = "channelRead0", at = @At("HEAD"), cancellable = true)
     private void onPacketRecv(ChannelHandlerContext ctx, Packet<?> packet, CallbackInfo ci) {
         PacketEvent event = new PacketEvent(PacketEvent.Direction.RECEIVE, packet);
@@ -46,6 +57,8 @@ public class ConnectionMixin {
             if (RotationHandler.isSilentActive() && movePacket.hasRotation()) {
                 float silentYaw = RotationHandler.getSilentYaw();
                 float silentPitch = RotationHandler.getSilentPitch();
+                respectB2$lastSentYaw = silentYaw;
+                respectB2$lastSentPitch = silentPitch;
                 if (movePacket instanceof ServerboundMovePlayerPacket.PosRot posRot) {
                     return new ServerboundMovePlayerPacket.PosRot(
                             posRot.getX(0), posRot.getY(0), posRot.getZ(0),
@@ -64,9 +77,13 @@ public class ConnectionMixin {
             // pearl/charge would launch at the real, un-aimed rotation. isSilentHeld()
             // covers throws sent at tick start, before this tick's aim ran.
             if (RotationHandler.isSilentActive() || RotationHandler.isSilentHeld()) {
+                // BadPackets J safety: use the rotation from the last packet we actually
+                // sent, so the use never races ahead of the server's view of our rotation.
+                float yaw = Float.isNaN(respectB2$lastSentYaw) ? RotationHandler.getSilentYaw() : respectB2$lastSentYaw;
+                float pitch = Float.isNaN(respectB2$lastSentPitch) ? RotationHandler.getSilentPitch() : respectB2$lastSentPitch;
                 return new ServerboundUseItemPacket(
                         useItemPacket.getHand(), useItemPacket.getSequence(),
-                        RotationHandler.getSilentYaw(), RotationHandler.getSilentPitch()
+                        yaw, pitch
                 );
             }
         }

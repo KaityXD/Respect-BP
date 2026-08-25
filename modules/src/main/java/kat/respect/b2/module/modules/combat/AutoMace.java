@@ -213,6 +213,15 @@ public class AutoMace extends Module {
             return;
         }
 
+        // While gliding no silent rotation may exist and no slam may fire: the
+        // elytra movement and the sent rotation must agree or the simulation
+        // checks flag. The rocket dive is exempt — it steers with the real view.
+        if (mc.player.isFallFlying()) {
+            wasTargetingLastFrame = false;
+            RotationHandler.clearSilent();
+            return;
+        }
+
         if (findAnyMaceSlot() == -1) {
             wasTargetingLastFrame = false;
             return;
@@ -928,7 +937,7 @@ public class AutoMace extends Module {
     }
 
     private boolean boostUp(long now) {
-        if (mode.getValue() == Mode.SILENT) {
+        if (mode.getValue() == Mode.SILENT && !RotationHandler.isGlideGated()) {
             RotationHandler.setSilent(mc.player.getYRot(), DIVE_RECOVERY_PITCH, 10.0f);
         } else {
             mc.player.setXRot(DIVE_RECOVERY_PITCH);
@@ -1134,9 +1143,11 @@ public class AutoMace extends Module {
         float blend = Mth.clamp((float) (1.0 - Math.exp(-DIVE_AIM_RESPONSE * delta)), 0.0F, 1.0F);
         float newYaw = mc.player.getYRot() + yawDiff * blend;
         float newPitch = Mth.clamp(mc.player.getXRot() + pitchDiff * blend, -90.0F, 90.0F);
-        if (mode.getValue() == Mode.SILENT) {
+        if (mode.getValue() == Mode.SILENT && !RotationHandler.isGlideGated()) {
             RotationHandler.setSilent(newYaw, newPitch, 10.0f);
         } else {
+            // Gliding forbids silent rotations — steer the real view instead, which
+            // can never desync from the rotation that actually gets sent.
             mc.player.setYRot(newYaw);
             mc.player.setXRot(newPitch);
             mc.player.yRotO = newYaw;
