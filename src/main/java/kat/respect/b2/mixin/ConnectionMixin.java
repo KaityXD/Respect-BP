@@ -5,9 +5,11 @@ import io.netty.channel.ChannelHandlerContext;
 import kat.respect.b2.event.EventBus;
 import kat.respect.b2.event.events.PacketEvent;
 import kat.respect.b2.util.RotationHandler;
+import net.minecraft.client.Minecraft;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
+import net.minecraft.network.protocol.game.ServerboundUseItemOnPacket;
 import net.minecraft.network.protocol.game.ServerboundUseItemPacket;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
@@ -20,13 +22,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public class ConnectionMixin {
     /**
      * The last rotation we actually sent in a move/rotation packet — the rotation the
-     * server currently believes we have. Use-item packets must carry this value, not
-     * the newest silent rotation: a use sent mid-tick (before that tick's move packet)
-     * would otherwise announce a rotation the server has never seen, which is exactly
-     * the BadPackets J ("rotation mismatch on use") flag.
+     * server currently believes we have.
      */
     @Unique private static float respectB2$lastSentYaw = Float.NaN;
     @Unique private static float respectB2$lastSentPitch = Float.NaN;
+
+    /** Guards the rotation packet injected by {@link #respectB2$announceRotation}. */
+    @Unique private static boolean respectB2$injectingRotation = false;
 
     @Inject(method = "channelRead0", at = @At("HEAD"), cancellable = true)
     private void onPacketRecv(ChannelHandlerContext ctx, Packet<?> packet, CallbackInfo ci) {
@@ -46,6 +48,36 @@ public class ConnectionMixin {
         }
     }
 
+    /**
+     * Makes sure the server already knows the given rotation before the next packet
+     * goes out. While airborne sendPosition is skipped, so the server's view of our
+     * rotation can be stale — any packet that claims a different rotation (BadPackets
+     * J on use, rotation-place on block interactions) gets flagged. Injecting a Rot
+     * packet first brings the server's view up to date and keeps everything legal.
+     */
+    @Unique
+    private void respectB2$announceRotation(float yaw, float pitch) {
+        if (Float.isNaN(respectB2$lastSentYaw)) {
+            respectB2$lastSentYaw = yaw;
+            respectB2$lastSentPitch = pitch;
+            return;
+        }
+        if (Math.abs(RotationHandler.getAngleDifference(yaw, respectB2$lastSentYaw)) < 0.0001f
+                && Math.abs(pitch - respectB2$lastSentPitch) < 0.0001f) {
+            return;
+        }
+        Minecraft mc = Minecraft.getInstance();
+        boolean onGround = mc.player != null && mc.player.onGround();
+        respectB2$injectingRotation = true;
+        try {
+            ((Connection) (Object) this).send(new ServerboundMovePlayerPacket.Rot(yaw, pitch, onGround, false));
+        } finally {
+            respectB2$injectingRotation = false;
+        }
+        respectB2$lastSentYaw = yaw;
+        respectB2$lastSentPitch = pitch;
+    }
+
     @ModifyVariable(
             method = "send(Lnet/minecraft/network/protocol/Packet;Lio/netty/channel/ChannelFutureListener;Z)V",
             at = @At("HEAD"),
@@ -53,6 +85,8 @@ public class ConnectionMixin {
             argsOnly = true
     )
     private Packet<?> respectB2$modifySilentRotationPacket(Packet<?> packet) {
+        if (respectB2$injectingRotation) return packet;
+
         if (packet instanceof ServerboundMovePlayerPacket movePacket) {
             if (RotationHandler.isSilentActive() && movePacket.hasRotation()) {
                 float silentYaw = RotationHandler.getSilentYaw();
@@ -77,14 +111,27 @@ public class ConnectionMixin {
             // pearl/charge would launch at the real, un-aimed rotation. isSilentHeld()
             // covers throws sent at tick start, before this tick's aim ran.
             if (RotationHandler.isSilentActive() || RotationHandler.isSilentHeld()) {
-                // BadPackets J safety: use the rotation from the last packet we actually
-                // sent, so the use never races ahead of the server's view of our rotation.
-                float yaw = Float.isNaN(respectB2$lastSentYaw) ? RotationHandler.getSilentYaw() : respectB2$lastSentYaw;
-                float pitch = Float.isNaN(respectB2$lastSentPitch) ? RotationHandler.getSilentPitch() : respectB2$lastSentPitch;
+                float yaw = RotationHandler.getSilentYaw();
+                float pitch = RotationHandler.getSilentPitch();
+                // Announce first so the server already has this rotation (mid-air the
+                // move packets stop flowing and the server's view goes stale — the
+                // BadPackets J flag on DiveBomb-style mid-air throws).
+                respectB2$announceRotation(yaw, pitch);
                 return new ServerboundUseItemPacket(
                         useItemPacket.getHand(), useItemPacket.getSequence(),
                         yaw, pitch
                 );
+            }
+        } else if (packet instanceof ServerboundUseItemOnPacket) {
+            // Place/interact packets carry no rotation, but the server validates them
+            // against its last-known rotation — which is the silent aim, not the block
+            // the player is actually looking at (the "rotation place" flag). Announce
+            // the real view first so the place lines up with the rotation the server has.
+            if (RotationHandler.isSilentActive() || RotationHandler.isSilentHeld()) {
+                Minecraft mc = Minecraft.getInstance();
+                if (mc.player != null) {
+                    respectB2$announceRotation(mc.player.getYRot(), mc.player.getXRot());
+                }
             }
         }
         return packet;

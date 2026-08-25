@@ -38,7 +38,7 @@ public final class DiveBomb extends Module {
     private final BooleanSetting silentAim = new BooleanSetting("Silent Aim", true);
     private final BooleanSetting switchback = new BooleanSetting("Switchback", true);
     private final NumberSetting swapDelay = new NumberSetting("Swap Delay", 1.0, 0.0, 3.0, 1.0);
-    private final NumberSetting tickDelay = new NumberSetting("Tick Delay", 2.0, 1.0, 6.0, 1.0);
+    private final NumberSetting chargeDelay = new NumberSetting("Charge Delay", "Delay between throwing the pearl and throwing the wind charge (ms)", 100.0, 0.0, 2000.0, 10.0);
     private final KeySetting activateKey = new KeySetting("Dive Bomb", GLFW.GLFW_KEY_UNKNOWN);
     private final KeySetting instantActivateKey = new KeySetting("Instant Dive Bomb", GLFW.GLFW_KEY_UNKNOWN);
 
@@ -54,7 +54,7 @@ public final class DiveBomb extends Module {
     // Stages:
     // 0 = Idle / Not started
     // 1 = Swapped to Pearl, waiting swapDelay before throw
-    // 2 = Pearl Thrown, waiting tickDelay before Wind Charge swap
+    // 2 = Pearl Thrown, waiting chargeDelay before Wind Charge swap
     // 3 = Swapped to Wind Charge, waiting swapDelay before throw
     // 4 = Wind Charge Thrown, waiting 1 tick before finishing & restoring slot
     private int stage = 0;
@@ -67,7 +67,7 @@ public final class DiveBomb extends Module {
 
     public DiveBomb() {
         super("DiveBomb", "Tp to the sky with a wind charge and enderpearl", Category.MOVEMENT);
-        addSettings(autoJump, silentAim, switchback, swapDelay, tickDelay, activateKey, instantActivateKey);
+        addSettings(autoJump, silentAim, switchback, swapDelay, chargeDelay, activateKey, instantActivateKey);
     }
 
     @Override
@@ -262,9 +262,9 @@ public final class DiveBomb extends Module {
             return;
         }
 
-        // Stage 2: Wait tickDelay -> Swap to Wind Charge
+        // Stage 2: Wait chargeDelay -> Swap to Wind Charge
         if (stage == 2) {
-            if (!timer.delay(tickDelay.getValue().floatValue() * 50f)) return;
+            if (!timer.delay(chargeDelay.getValue().floatValue())) return;
             int chargeSlot = findWindChargeSlot();
             if (chargeSlot == -1) {
                 finish();
@@ -478,7 +478,7 @@ public final class DiveBomb extends Module {
                     throwTimer.reset();
                     return false;
                 } else if (throwStep == 1) {
-                    if (throwTimer.delay(50f)) {
+                    if (throwTimer.delay(chargeDelay.getValue().floatValue())) {
                         throwItemSafely();
                         if (switchback.getValue()) {
                             PacketUtils.setSelectedSlot(originalSelectedSlot);
