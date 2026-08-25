@@ -52,32 +52,41 @@ public class ConnectionMixin {
     )
     private Packet<?> respectB2$modifySilentRotationPacket(Packet<?> packet) {
         if (packet instanceof ServerboundMovePlayerPacket movePacket) {
-            // isSilentHeld() also covers the linger tick after the last aim, so the
-            // forced per-tick rotation packet keeps carrying the silent rotation and
-            // the server's view never falls behind the cadence the client established.
-            if ((RotationHandler.isSilentActive() || RotationHandler.isSilentHeld()) && movePacket.hasRotation()) {
-                float silentYaw = RotationHandler.getSilentYaw();
-                float silentPitch = RotationHandler.getSilentPitch();
-                respectB2$lastSentYaw = silentYaw;
-                respectB2$lastSentPitch = silentPitch;
-                if (movePacket instanceof ServerboundMovePlayerPacket.PosRot posRot) {
-                    return new ServerboundMovePlayerPacket.PosRot(
-                            posRot.getX(0), posRot.getY(0), posRot.getZ(0),
-                            silentYaw, silentPitch, posRot.isOnGround(), false
-                    );
-                } else if (movePacket instanceof ServerboundMovePlayerPacket.Rot rot) {
-                    return new ServerboundMovePlayerPacket.Rot(
-                            silentYaw, silentPitch, rot.isOnGround(), false
-                    );
+            // Track the rotation of EVERY rotation-carrying move packet — rewritten
+            // with the silent rotation while one is active, plain vanilla otherwise —
+            // so lastSent always equals the rotation the server actually has. The
+            // silentHeld linger tick intentionally passes through un-rewritten: that
+            // Rot carries the real rotation and cleanly re-syncs the server after the
+            // aim ends.
+            if (movePacket.hasRotation()) {
+                if (RotationHandler.isSilentActive()) {
+                    float silentYaw = RotationHandler.getSilentYaw();
+                    float silentPitch = RotationHandler.getSilentPitch();
+                    respectB2$lastSentYaw = silentYaw;
+                    respectB2$lastSentPitch = silentPitch;
+                    if (movePacket instanceof ServerboundMovePlayerPacket.PosRot posRot) {
+                        return new ServerboundMovePlayerPacket.PosRot(
+                                posRot.getX(0), posRot.getY(0), posRot.getZ(0),
+                                silentYaw, silentPitch, posRot.isOnGround(), false
+                        );
+                    } else if (movePacket instanceof ServerboundMovePlayerPacket.Rot rot) {
+                        return new ServerboundMovePlayerPacket.Rot(
+                                silentYaw, silentPitch, rot.isOnGround(), false
+                        );
+                    }
+                } else {
+                    respectB2$lastSentYaw = movePacket.getYRot(0);
+                    respectB2$lastSentPitch = movePacket.getXRot(0);
                 }
             }
         } else if (packet instanceof ServerboundUseItemPacket useItemPacket) {
             // 26.x use packets carry yaw/xRot and the server syncs the player's rotation
             // from them, so the projectile flies at the packet's rotation. Claim the
-            // rotation the server already received (the last rotation packet), so the
-            // use never races a rotation the server hasn't seen (BadPacketsJ) and no
-            // extra packets are injected (Timer/TickTimer). For a converging aim the
-            // last tick's rotation is the aim — close enough for the projectile.
+            // rotation the server already received (the last rotation packet, whether
+            // silent-rewritten or vanilla), so the use never races a rotation the
+            // server hasn't seen (BadPacketsJ) and no extra packets are injected
+            // (Timer/TickTimer/duplicate aim). For a converging aim the last tick's
+            // rotation is the aim — close enough for the projectile.
             if ((RotationHandler.isSilentActive() || RotationHandler.isSilentHeld())
                     && !Float.isNaN(respectB2$lastSentYaw)) {
                 return new ServerboundUseItemPacket(
