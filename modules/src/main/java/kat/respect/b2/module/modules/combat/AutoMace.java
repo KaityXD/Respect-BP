@@ -80,6 +80,7 @@ public class AutoMace extends Module {
     private final NumberSetting retryDelay = new NumberSetting("Retry Delay", "Delay (ms) after a mace hit before retrying", 250.0, 0.0, 1000.0, 25.0);
 
     private double fallStartY = -1;
+    private double groundY = Double.NaN;
     private boolean isFalling = false;
     private boolean maceHit = false;
     private int savedSlot = -1;
@@ -155,6 +156,7 @@ public class AutoMace extends Module {
     protected void onEnable() {
         resetFall();
         resetDive(false);
+        groundY = Double.NaN;
         savedSlot = -1;
         wasTargetingLastFrame = false;
         lastAttackTime = 0L;
@@ -243,37 +245,46 @@ public class AutoMace extends Module {
         } else {
             target = findOptimalTarget();
             if (target != null) {
-                float[] rawRotations = calculateAdvancedRotations(mc.player, target);
-                float[] finalRotations;
-                float silentSpeed;
+                boolean inRange = mc.player.distanceTo(target) <= range.getValue();
+                boolean gainingHeight = mc.player.getDeltaMovement().y > 0.05;
+                boolean heightGained = gainedHeight() >= minFallDistance.getValue().floatValue();
 
-                if (aimMode.getValue() == AimMode.ML_BASED) {
-                    float[] mlResult = mlEngine.computeTick(rawRotations[0], rawRotations[1], mc.player.getYRot(), mc.player.getXRot());
-                    finalRotations = applyGCDMouseFix(mc.player.getYRot(), mc.player.getXRot(), mlResult[0], mlResult[1]);
-                    silentSpeed = mlResult[2] * aimSpeed.getValue().floatValue();
-                } else {
-                    finalRotations = applyGCDMouseFix(mc.player.getYRot(), mc.player.getXRot(), rawRotations[0], rawRotations[1]);
-                    silentSpeed = aimSpeed.getValue().floatValue();
+                // Rotate only once the configured Min Fall Distance has actually been
+                // gained on the jump, or mid-fall inside the mace range. Idling on the
+                // ground must not move the view, even inside the Aim Range.
+                if ((gainingHeight && heightGained) || (inRange && isFalling)) {
+                    float[] rawRotations = calculateAdvancedRotations(mc.player, target);
+                    float[] finalRotations;
+                    float silentSpeed;
+
+                    if (aimMode.getValue() == AimMode.ML_BASED) {
+                        float[] mlResult = mlEngine.computeTick(rawRotations[0], rawRotations[1], mc.player.getYRot(), mc.player.getXRot());
+                        finalRotations = applyGCDMouseFix(mc.player.getYRot(), mc.player.getXRot(), mlResult[0], mlResult[1]);
+                        silentSpeed = mlResult[2] * aimSpeed.getValue().floatValue();
+                    } else {
+                        finalRotations = applyGCDMouseFix(mc.player.getYRot(), mc.player.getXRot(), rawRotations[0], rawRotations[1]);
+                        silentSpeed = aimSpeed.getValue().floatValue();
+                    }
+
+                    if (mode.getValue() == Mode.SILENT) {
+                        silentSpeed = 10.0f;
+                    }
+                    RotationHandler.setSilent(finalRotations[0], finalRotations[1], silentSpeed);
+
+                    // Verify cone deviation
+                    float silentYaw = RotationHandler.getSilentYaw();
+                    float silentPitch = RotationHandler.getSilentPitch();
+                    float yawDeviation = Math.abs(RotationHandler.getAngleDifference(silentYaw, rawRotations[0]));
+                    float pitchDeviation = Math.abs(silentPitch - rawRotations[1]);
+
+                    boolean aimed = (yawDeviation <= 55.0f && pitchDeviation <= 55.0f) || silentSpeed >= 9.9f || mode.getValue() == Mode.SILENT;
+                    if (!aimed) {
+                        return;
+                    }
                 }
 
-                if (mode.getValue() == Mode.SILENT) {
-                    silentSpeed = 10.0f;
-                }
-                RotationHandler.setSilent(finalRotations[0], finalRotations[1], silentSpeed);
-
-                // Verify cone deviation
-                float silentYaw = RotationHandler.getSilentYaw();
-                float silentPitch = RotationHandler.getSilentPitch();
-                float yawDeviation = Math.abs(RotationHandler.getAngleDifference(silentYaw, rawRotations[0]));
-                float pitchDeviation = Math.abs(silentPitch - rawRotations[1]);
-
-                boolean aimed = (yawDeviation <= 55.0f && pitchDeviation <= 55.0f) || silentSpeed >= 9.9f || mode.getValue() == Mode.SILENT;
-                if (!aimed) {
-                    return;
-                }
-
-                // Aim from the Aim Range, but only attack inside the actual mace Range.
-                if (mc.player.distanceTo(target) > range.getValue()) {
+                // Only attack inside the actual mace Range.
+                if (!inRange) {
                     wasTargetingLastFrame = false;
                     return;
                 }
@@ -402,6 +413,7 @@ public class AutoMace extends Module {
         double yVel = mc.player.getDeltaMovement().y;
 
         if (onGround) {
+            groundY = currentY;
             if (isFalling) {
                 resetFall();
             }
@@ -440,6 +452,14 @@ public class AutoMace extends Module {
         fallStartY = -1;
         maceHit = false;
         slamState = 0;
+    }
+
+    /** How far above the last ground Y the player is (height gained on the current jump). */
+    private double gainedHeight() {
+        if (mc.player == null || mc.player.onGround() || Double.isNaN(groundY) || fallStartY == -1) {
+            return 0.0;
+        }
+        return Math.max(0.0, fallStartY - groundY);
     }
 
     private void executeAttack(Entity target) {
