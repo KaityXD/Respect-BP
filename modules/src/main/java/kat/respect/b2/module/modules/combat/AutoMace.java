@@ -37,7 +37,8 @@ public class AutoMace extends Module {
     public enum TargetPointMode { CLOSEST, NEAREST_VECTOR, CENTER }
 
     private final EnumSetting<Mode> mode = new EnumSetting<>("Mode", "Targeting mode", Mode.SILENT);
-    private final NumberSetting range = new NumberSetting("Range", "Targeting range", 5.0, 1.0, 10.0, 0.1);
+    private final NumberSetting range = new NumberSetting("Range", "Attack range", 5.0, 1.0, 10.0, 0.1);
+    private final NumberSetting aimRange = new NumberSetting("Aim Range", "Max range to start aiming/rotating at targets (attacks still require Range)", 6.0, 1.0, 12.0, 0.1);
     private final NumberSetting fov = new NumberSetting("FOV", "Targeting field of view limit in degrees (360 = off)", 360.0, 5.0, 360.0, 5.0);
     private final BooleanSetting sameTarget = new BooleanSetting("Same Target", "Slam the shared target locked by other combat modules", false);
     private final EnumSetting<AimMode> aimMode = new EnumSetting<>("Aim Mode", "Rotation mode", AimMode.NORMAL);
@@ -147,7 +148,7 @@ public class AutoMace extends Module {
         rocketPathfind.setVisibility(() -> autoRocket.getValue());
         rocketRecover.setVisibility(() -> autoRocket.getValue());
 
-        addSettings(mode, range, fov, sameTarget, aimMode, targetPointMode, aimSpeed, checkFalling, minFallDistance, densityThreshold, autoRocket, rocketLoop, rocketTargetRange, rocketAttackRange, rocketSnapFov, rocketHeightAboveTarget, rocketFireworkDelay, rocketDropDelay, rocketAttackDelay, rocketReequipDelay, rocketGlideDelay, rocketAimOffset, rocketJuice, rocketPathfind, rocketRecover, shieldMode, fastStunSlam, stunSlamDelay, directPackets, reactionDelay, drainClicks, targetPlayers, targetMobs, autoSwitch, stayOnMace, swapBackOnHit, retrySlam, retryDelay);
+        addSettings(mode, range, aimRange, fov, sameTarget, aimMode, targetPointMode, aimSpeed, checkFalling, minFallDistance, densityThreshold, autoRocket, rocketLoop, rocketTargetRange, rocketAttackRange, rocketSnapFov, rocketHeightAboveTarget, rocketFireworkDelay, rocketDropDelay, rocketAttackDelay, rocketReequipDelay, rocketGlideDelay, rocketAimOffset, rocketJuice, rocketPathfind, rocketRecover, shieldMode, fastStunSlam, stunSlamDelay, directPackets, reactionDelay, drainClicks, targetPlayers, targetMobs, autoSwitch, stayOnMace, swapBackOnHit, retrySlam, retryDelay);
     }
 
     @Override
@@ -258,10 +259,6 @@ public class AutoMace extends Module {
                     finalRotations = applyGCDMouseFix(mc.player.getYRot(), mc.player.getXRot(), rawRotations[0], rawRotations[1]);
                     silentSpeed = aimSpeed.getValue().floatValue();
                 }
-
-                if (mode.getValue() == Mode.SILENT) {
-                    silentSpeed = 10.0f;
-                }
                 RotationHandler.setSilent(finalRotations[0], finalRotations[1], silentSpeed);
 
                 // Verify cone deviation
@@ -270,7 +267,7 @@ public class AutoMace extends Module {
                 float yawDeviation = Math.abs(RotationHandler.getAngleDifference(silentYaw, rawRotations[0]));
                 float pitchDeviation = Math.abs(silentPitch - rawRotations[1]);
 
-                boolean aimed = (yawDeviation <= 55.0f && pitchDeviation <= 55.0f) || silentSpeed >= 9.9f || mode.getValue() == Mode.SILENT;
+                boolean aimed = (yawDeviation <= 55.0f && pitchDeviation <= 55.0f) || silentSpeed >= 9.9f;
                 if (!aimed) {
                     return;
                 }
@@ -336,7 +333,7 @@ public class AutoMace extends Module {
 
                 Vec3 lookVec = new Vec3(f1 * f2, f3, f * f2);
 
-                double maxT = range.getValue();
+                double maxT = targetRange();
                 double step = maxT / 15.0;
                 double bestDistSq = Double.MAX_VALUE;
 
@@ -454,6 +451,10 @@ public class AutoMace extends Module {
 
     private void handleMaceAttack(Entity target, double fallDist) {
         if (mc.gameMode == null) return;
+
+        // Aim Range is only for rotating toward targets — the actual slam still
+        // requires them inside Range.
+        if (mc.player.distanceTo(target) > range.getValue()) return;
 
         boolean targetBlocking = target instanceof LivingEntity && ((LivingEntity) target).isBlocking();
 
@@ -604,10 +605,15 @@ public class AutoMace extends Module {
         return -1;
     }
 
+    /** Targets up to Aim Range get aimed/rotated at; attacks still gate on Range. */
+    private double targetRange() {
+        return Math.max(range.getValue(), aimRange.getValue());
+    }
+
     private boolean isValidTarget(Entity entity) {
         if (entity == null || entity == mc.player || entity == mc.getCameraEntity()) return false;
         if (!(entity instanceof LivingEntity living) || !living.isAlive()) return false;
-        if (mc.player.distanceTo(entity) > range.getValue()) return false;
+        if (mc.player.distanceTo(entity) > targetRange()) return false;
 
         if (entity instanceof Player p) {
             if (!targetPlayers.getValue()) return false;
@@ -631,7 +637,7 @@ public class AutoMace extends Module {
             }
         }
 
-        double maxRange = range.getValue();
+        double maxRange = targetRange();
         double bestDistSq = maxRange * maxRange;
         Entity best = null;
 
