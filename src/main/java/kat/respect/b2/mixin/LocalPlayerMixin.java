@@ -26,10 +26,13 @@ public class LocalPlayerMixin {
         // changed. Silent aim never moves it, so a stationary player would otherwise
         // never tell the server about the aim — use-item packets would claim rotations
         // the server has not received (BadPacketsJ). Force the rotation-changed
-        // condition every tick while a silent rotation is held so the server always
-        // has the current aim, at the normal end-of-tick packet slot.
+        // condition every tick a silent rotation is held (including the one-tick
+        // silentHeld linger after the last aim) so the server always has the current
+        // aim, at the normal end-of-tick packet slot — one move packet per tick, no
+        // duplicates, no gaps.
         LocalPlayer player = (LocalPlayer) (Object) this;
-        if (RotationHandler.isSilentActive() && !ServerRotationHandler.isHasSilentRotation()) {
+        if ((RotationHandler.isSilentActive() || RotationHandler.isSilentHeld())
+                && !ServerRotationHandler.isHasSilentRotation()) {
             this.yRotLast = player.getYRot() + 0.5F;
         }
     }
