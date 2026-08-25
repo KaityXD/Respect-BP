@@ -9,6 +9,7 @@ import kat.respect.b2.util.RotationHandler;
 import kat.respect.b2.util.ServerRotationHandler;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Input;
 
 /**
@@ -95,6 +96,14 @@ public class MovementFix extends Module implements kat.respect.b2.bridge.Movemen
         return RotationHandler.getSilentYaw();
     }
 
+    /** The pitch currently spoofed at packet level — the skidded echo system wins over b2's. */
+    private static float getActiveSilentPitch() {
+        if (ServerRotationHandler.isHasSilentRotation()) {
+            return ServerRotationHandler.getServerPitch();
+        }
+        return RotationHandler.getSilentPitch();
+    }
+
     /** True while a rotation is spoofed and the active mode asks for correction. */
     public static boolean isCorrecting() {
         return getMode() != Mode.NONE && hasActiveSilent();
@@ -117,6 +126,15 @@ public class MovementFix extends Module implements kat.respect.b2.bridge.Movemen
     }
 
     /**
+     * Pitch for movement that depends on the look direction (elytra). While correcting this is
+     * the spoofed pitch, so the client's glide matches the rotation the server received.
+     */
+    @Override
+    public float getMovementPitch(float vanillaPitch) {
+        return isCorrecting() ? getActiveSilentPitch() : vanillaPitch;
+    }
+
+    /**
      * SILENT rotates the keys by the yaw delta. Together with the spoofed movement basis from
      * {@link #getMovementYaw(float)} that cancels out to the direction the player intended,
      * snapped to the eight directions vanilla can express. STRICT and NONE pass the keys through.
@@ -127,7 +145,15 @@ public class MovementFix extends Module implements kat.respect.b2.bridge.Movemen
         inputRewritten = false;
 
         if (getMode() != Mode.SILENT || !hasActiveSilent()) return original;
-        if (Minecraft.getInstance().player == null) return original;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null) return original;
+
+        // Vehicles with their own heading (boat, minecart, ...) steer on the vehicle
+        // yaw, which is identical on both sides. Rotating the keys here would push
+        // the vehicle sideways relative to its heading, so they pass through raw.
+        if (mc.player.isPassenger() && !(mc.player.getVehicle() instanceof LivingEntity)) {
+            return original;
+        }
 
         float rad = -getYawDelta() * DEG_TO_RAD;
         float cos = Mth.cos(rad);
