@@ -244,9 +244,22 @@ public class AutoMace extends Module {
                 wasTargetingLastFrame = false;
                 return;
             }
+            if (!wasTargetingLastFrame) {
+                targetTime = System.currentTimeMillis();
+                currentReactionDelay = (long) (reactionDelay.getMinValue() + Math.random() * (reactionDelay.getMaxValue() - reactionDelay.getMinValue()));
+                wasTargetingLastFrame = true;
+            }
         } else {
             target = findOptimalTarget();
             if (target != null) {
+                // Arm the reaction timer on acquisition — before the cone check — so
+                // the delay doesn't restart every tick while the rotation converges.
+                if (!wasTargetingLastFrame) {
+                    targetTime = System.currentTimeMillis();
+                    currentReactionDelay = (long) (reactionDelay.getMinValue() + Math.random() * (reactionDelay.getMaxValue() - reactionDelay.getMinValue()));
+                    wasTargetingLastFrame = true;
+                }
+
                 float[] rawRotations = calculateAdvancedRotations(mc.player, target);
                 float[] finalRotations;
                 float silentSpeed;
@@ -261,13 +274,17 @@ public class AutoMace extends Module {
                 }
                 RotationHandler.setSilent(finalRotations[0], finalRotations[1], silentSpeed);
 
-                // Verify cone deviation
+                // Verify cone deviation. The tight cone forces the rotation to actually
+                // converge before the slam fires, so the visible rotation phase exists
+                // even when Aim Range is at or below the attack Range (close targets
+                // would otherwise pass a loose cone on the first tick with no visible
+                // windup at all).
                 float silentYaw = RotationHandler.getSilentYaw();
                 float silentPitch = RotationHandler.getSilentPitch();
                 float yawDeviation = Math.abs(RotationHandler.getAngleDifference(silentYaw, rawRotations[0]));
                 float pitchDeviation = Math.abs(silentPitch - rawRotations[1]);
 
-                boolean aimed = (yawDeviation <= 55.0f && pitchDeviation <= 55.0f) || silentSpeed >= 9.9f;
+                boolean aimed = (yawDeviation <= 25.0f && pitchDeviation <= 25.0f) || silentSpeed >= 9.9f;
                 if (!aimed) {
                     return;
                 }
@@ -278,12 +295,6 @@ public class AutoMace extends Module {
         }
 
         if (target != null) {
-            if (!wasTargetingLastFrame) {
-                targetTime = System.currentTimeMillis();
-                currentReactionDelay = (long) (reactionDelay.getMinValue() + Math.random() * (reactionDelay.getMaxValue() - reactionDelay.getMinValue()));
-                wasTargetingLastFrame = true;
-            }
-
             // Retry gate: after a mid-air slam hit the target keeps falling with us and
             // maceHit blocks re-attacking until landing. Once the retry delay has passed
             // (and the attack cooldown is back), clear maceHit so handleMaceAttack chains
