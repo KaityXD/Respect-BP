@@ -67,6 +67,7 @@ def moduleMains = [
 'combat.autopotrefill'    : 'kat.respect.b2.module.modules.combat.AutoPotRefill',
         'combat.autodrain'          : 'kat.respect.b2.module.modules.combat.AutoDrain',
         'combat.autocart'           : 'kat.respect.b2.module.modules.combat.AutoCart',
+        'combat.xbowcart'           : 'kat.respect.b2.module.modules.combat.XbowCart',
         'movement.movementfix'      : 'kat.respect.b2.module.modules.movement.MovementFix',
         'movement.divebomb'         : 'kat.respect.b2.module.modules.movement.DiveBomb',
         'movement.keypearlmacro'    : 'kat.respect.b2.module.modules.movement.KeyPearlMacro',
