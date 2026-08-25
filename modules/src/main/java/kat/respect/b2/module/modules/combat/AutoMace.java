@@ -37,8 +37,7 @@ public class AutoMace extends Module {
     public enum TargetPointMode { CLOSEST, NEAREST_VECTOR, CENTER }
 
     private final EnumSetting<Mode> mode = new EnumSetting<>("Mode", "Targeting mode", Mode.SILENT);
-    private final NumberSetting range = new NumberSetting("Range", "Attack range", 5.0, 1.0, 10.0, 0.1);
-    private final NumberSetting aimRange = new NumberSetting("Aim Range", "Max range to start aiming/rotating at targets (attacks still require Range)", 6.0, 1.0, 12.0, 0.1);
+    private final NumberSetting range = new NumberSetting("Range", "Targeting range", 5.0, 1.0, 10.0, 0.1);
     private final NumberSetting fov = new NumberSetting("FOV", "Targeting field of view limit in degrees (360 = off)", 360.0, 5.0, 360.0, 5.0);
     private final BooleanSetting sameTarget = new BooleanSetting("Same Target", "Slam the shared target locked by other combat modules", false);
     private final EnumSetting<AimMode> aimMode = new EnumSetting<>("Aim Mode", "Rotation mode", AimMode.NORMAL);
@@ -148,7 +147,7 @@ public class AutoMace extends Module {
         rocketPathfind.setVisibility(() -> autoRocket.getValue());
         rocketRecover.setVisibility(() -> autoRocket.getValue());
 
-        addSettings(mode, range, aimRange, fov, sameTarget, aimMode, targetPointMode, aimSpeed, checkFalling, minFallDistance, densityThreshold, autoRocket, rocketLoop, rocketTargetRange, rocketAttackRange, rocketSnapFov, rocketHeightAboveTarget, rocketFireworkDelay, rocketDropDelay, rocketAttackDelay, rocketReequipDelay, rocketGlideDelay, rocketAimOffset, rocketJuice, rocketPathfind, rocketRecover, shieldMode, fastStunSlam, stunSlamDelay, directPackets, reactionDelay, drainClicks, targetPlayers, targetMobs, autoSwitch, stayOnMace, swapBackOnHit, retrySlam, retryDelay);
+        addSettings(mode, range, fov, sameTarget, aimMode, targetPointMode, aimSpeed, checkFalling, minFallDistance, densityThreshold, autoRocket, rocketLoop, rocketTargetRange, rocketAttackRange, rocketSnapFov, rocketHeightAboveTarget, rocketFireworkDelay, rocketDropDelay, rocketAttackDelay, rocketReequipDelay, rocketGlideDelay, rocketAimOffset, rocketJuice, rocketPathfind, rocketRecover, shieldMode, fastStunSlam, stunSlamDelay, directPackets, reactionDelay, drainClicks, targetPlayers, targetMobs, autoSwitch, stayOnMace, swapBackOnHit, retrySlam, retryDelay);
     }
 
     @Override
@@ -213,15 +212,6 @@ public class AutoMace extends Module {
             return;
         }
 
-        // While gliding no silent rotation may exist and no slam may fire: the
-        // elytra movement and the sent rotation must agree or the simulation
-        // checks flag. The rocket dive is exempt — it steers with the real view.
-        if (mc.player.isFallFlying()) {
-            wasTargetingLastFrame = false;
-            RotationHandler.clearSilent();
-            return;
-        }
-
         if (findAnyMaceSlot() == -1) {
             wasTargetingLastFrame = false;
             return;
@@ -239,6 +229,11 @@ public class AutoMace extends Module {
                 wasTargetingLastFrame = false;
                 return;
             }
+
+            if (fallDist < minFallDistance.getValue().floatValue()) {
+                wasTargetingLastFrame = false;
+                return;
+            }
         }
 
         Entity target = null;
@@ -248,22 +243,9 @@ public class AutoMace extends Module {
                 wasTargetingLastFrame = false;
                 return;
             }
-            if (!wasTargetingLastFrame) {
-                targetTime = System.currentTimeMillis();
-                currentReactionDelay = (long) (reactionDelay.getMinValue() + Math.random() * (reactionDelay.getMaxValue() - reactionDelay.getMinValue()));
-                wasTargetingLastFrame = true;
-            }
         } else {
             target = findOptimalTarget();
             if (target != null) {
-                // Arm the reaction timer on acquisition — before the cone check — so
-                // the delay doesn't restart every tick while the rotation converges.
-                if (!wasTargetingLastFrame) {
-                    targetTime = System.currentTimeMillis();
-                    currentReactionDelay = (long) (reactionDelay.getMinValue() + Math.random() * (reactionDelay.getMaxValue() - reactionDelay.getMinValue()));
-                    wasTargetingLastFrame = true;
-                }
-
                 float[] rawRotations = calculateAdvancedRotations(mc.player, target);
                 float[] finalRotations;
                 float silentSpeed;
@@ -276,19 +258,19 @@ public class AutoMace extends Module {
                     finalRotations = applyGCDMouseFix(mc.player.getYRot(), mc.player.getXRot(), rawRotations[0], rawRotations[1]);
                     silentSpeed = aimSpeed.getValue().floatValue();
                 }
+
+                if (mode.getValue() == Mode.SILENT) {
+                    silentSpeed = 10.0f;
+                }
                 RotationHandler.setSilent(finalRotations[0], finalRotations[1], silentSpeed);
 
-                // Verify cone deviation. The tight cone forces the rotation to actually
-                // converge before the slam fires, so the visible rotation phase exists
-                // even when Aim Range is at or below the attack Range (close targets
-                // would otherwise pass a loose cone on the first tick with no visible
-                // windup at all).
+                // Verify cone deviation
                 float silentYaw = RotationHandler.getSilentYaw();
                 float silentPitch = RotationHandler.getSilentPitch();
                 float yawDeviation = Math.abs(RotationHandler.getAngleDifference(silentYaw, rawRotations[0]));
                 float pitchDeviation = Math.abs(silentPitch - rawRotations[1]);
 
-                boolean aimed = (yawDeviation <= 25.0f && pitchDeviation <= 25.0f) || silentSpeed >= 9.9f;
+                boolean aimed = (yawDeviation <= 55.0f && pitchDeviation <= 55.0f) || silentSpeed >= 9.9f || mode.getValue() == Mode.SILENT;
                 if (!aimed) {
                     return;
                 }
@@ -299,6 +281,12 @@ public class AutoMace extends Module {
         }
 
         if (target != null) {
+            if (!wasTargetingLastFrame) {
+                targetTime = System.currentTimeMillis();
+                currentReactionDelay = (long) (reactionDelay.getMinValue() + Math.random() * (reactionDelay.getMaxValue() - reactionDelay.getMinValue()));
+                wasTargetingLastFrame = true;
+            }
+
             // Retry gate: after a mid-air slam hit the target keeps falling with us and
             // maceHit blocks re-attacking until landing. Once the retry delay has passed
             // (and the attack cooldown is back), clear maceHit so handleMaceAttack chains
@@ -313,29 +301,9 @@ public class AutoMace extends Module {
                 slamState = 0;
             }
 
-            // The aim runs from the moment the fall starts so the rotation is visible
-            // for the whole fall (even at low Min Fall Distance) — only the slam gates
-            // on the configured height.
-            boolean fallReady = !checkFalling.getValue() || fallDist >= minFallDistance.getValue().floatValue();
-            if (fallReady && System.currentTimeMillis() - targetTime >= currentReactionDelay) {
+            if (System.currentTimeMillis() - targetTime >= currentReactionDelay) {
                 handleMaceAttack(target, fallDist);
             }
-        }
-    }
-
-    /**
-     * While AutoMace is targeting, the player's own right-click is suppressed: a
-     * vanilla use/place during a silent rotation desyncs the server's view of the
-     * rotation and trips the rotation-place / BadPackets J checks. Module-invoked
-     * uses (rocket dive firework/elytra) go through gameMode directly and are not
-     * affected — only the physical mouse button is blocked.
-     */
-    @EventHandler
-    public void onMouseButton(kat.respect.b2.event.events.MouseButtonEvent event) {
-        if (!isEnabled() || mc.player == null || mc.screen != null) return;
-        if (event.getButton() != org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_RIGHT) return;
-        if (wasTargetingLastFrame || diveState != DIVE_IDLE) {
-            event.setCancelled(true);
         }
     }
 
@@ -368,7 +336,7 @@ public class AutoMace extends Module {
 
                 Vec3 lookVec = new Vec3(f1 * f2, f3, f * f2);
 
-                double maxT = targetRange();
+                double maxT = range.getValue();
                 double step = maxT / 15.0;
                 double bestDistSq = Double.MAX_VALUE;
 
@@ -486,10 +454,6 @@ public class AutoMace extends Module {
 
     private void handleMaceAttack(Entity target, double fallDist) {
         if (mc.gameMode == null) return;
-
-        // Aim Range is only for rotating toward targets — the actual slam still
-        // requires them inside Range.
-        if (mc.player.distanceTo(target) > range.getValue()) return;
 
         boolean targetBlocking = target instanceof LivingEntity && ((LivingEntity) target).isBlocking();
 
@@ -640,15 +604,10 @@ public class AutoMace extends Module {
         return -1;
     }
 
-    /** Targets up to Aim Range get aimed/rotated at; attacks still gate on Range. */
-    private double targetRange() {
-        return Math.max(range.getValue(), aimRange.getValue());
-    }
-
     private boolean isValidTarget(Entity entity) {
         if (entity == null || entity == mc.player || entity == mc.getCameraEntity()) return false;
         if (!(entity instanceof LivingEntity living) || !living.isAlive()) return false;
-        if (mc.player.distanceTo(entity) > targetRange()) return false;
+        if (mc.player.distanceTo(entity) > range.getValue()) return false;
 
         if (entity instanceof Player p) {
             if (!targetPlayers.getValue()) return false;
@@ -672,7 +631,7 @@ public class AutoMace extends Module {
             }
         }
 
-        double maxRange = targetRange();
+        double maxRange = range.getValue();
         double bestDistSq = maxRange * maxRange;
         Entity best = null;
 
@@ -952,7 +911,7 @@ public class AutoMace extends Module {
     }
 
     private boolean boostUp(long now) {
-        if (mode.getValue() == Mode.SILENT && !RotationHandler.isGlideGated()) {
+        if (mode.getValue() == Mode.SILENT) {
             RotationHandler.setSilent(mc.player.getYRot(), DIVE_RECOVERY_PITCH, 10.0f);
         } else {
             mc.player.setXRot(DIVE_RECOVERY_PITCH);
@@ -1158,11 +1117,9 @@ public class AutoMace extends Module {
         float blend = Mth.clamp((float) (1.0 - Math.exp(-DIVE_AIM_RESPONSE * delta)), 0.0F, 1.0F);
         float newYaw = mc.player.getYRot() + yawDiff * blend;
         float newPitch = Mth.clamp(mc.player.getXRot() + pitchDiff * blend, -90.0F, 90.0F);
-        if (mode.getValue() == Mode.SILENT && !RotationHandler.isGlideGated()) {
+        if (mode.getValue() == Mode.SILENT) {
             RotationHandler.setSilent(newYaw, newPitch, 10.0f);
         } else {
-            // Gliding forbids silent rotations — steer the real view instead, which
-            // can never desync from the rotation that actually gets sent.
             mc.player.setYRot(newYaw);
             mc.player.setXRot(newPitch);
             mc.player.yRotO = newYaw;

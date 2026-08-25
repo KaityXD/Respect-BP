@@ -755,10 +755,7 @@ public final class PearlCatch extends Module {
         float[] targetRot = RotationUtil.getRotationsTo(getAimOrigin(), aimPoint);
         float speed = getDynamicAimSpeed(aimPoint, targetRot);
         if (silentAim.getValue()) {
-            // Glide-gate bypass: the elytra movement fix rebuilds the glide from the
-            // spoofed rotation, so PearlCatch can keep catching mid-glide without the
-            // movement desyncing from what the server sees.
-            RotationHandler.setSilent(targetRot[0], targetRot[1], speed, RotationHandler.PRIORITY_HIGH, true);
+            RotationHandler.setSilent(targetRot[0], targetRot[1], speed, RotationHandler.PRIORITY_HIGH);
         } else {
             mc.player.setYRot(targetRot[0]);
             mc.player.setXRot(targetRot[1]);

@@ -176,23 +176,7 @@ public class RotationHandler {
     }
 
     public static void setSilent(float targetYaw, float targetPitch, float speed, int priority) {
-        setSilent(targetYaw, targetPitch, speed, priority, false);
-    }
-
-    /**
-     * @param bypassGlideGate true for modules that are safe while gliding (PearlCatch:
-     *                        the elytra movement fix rebuilds the glide from the spoofed
-     *                        rotation, so a silent aim can't desync the simulation)
-     */
-    public static void setSilent(float targetYaw, float targetPitch, float speed, int priority, boolean bypassGlideGate) {
         synchronized (silentActive) {
-            if (isGlideGated() && !bypassGlideGate) {
-                // While gliding no silent rotation may exist: drop any active one and
-                // refuse to arm a new one so the elytra movement always matches the
-                // rotation that actually gets sent.
-                clearSilent();
-                return;
-            }
             if (rotationSetThisTick && priority < activePriority) {
                 return;
             }
@@ -309,19 +293,6 @@ public class RotationHandler {
 
     public static float getAngleDifference(float a, float b) {
         return ((((a - b) % 360F) + 540F) % 360F) - 180F;
-    }
-
-    /**
-     * True while the player is fall-flying. Silent rotations are forbidden while
-     * gliding: the elytra movement would disagree with the sent rotation and the
-     * anticheat simulation checks flag it, so every silent-rotation consumer is
-     * globally gated here (AutoMace, KillAura, and anything else that calls
-     * setSilent). The AutoMace rocket dive is the one exception — it falls back to
-     * visible (real) steering which can never desync.
-     */
-    public static boolean isGlideGated() {
-        Minecraft mc = Minecraft.getInstance();
-        return mc.player != null && mc.player.isFallFlying();
     }
 
     public static void setOriginal(float yaw, float pitch) {

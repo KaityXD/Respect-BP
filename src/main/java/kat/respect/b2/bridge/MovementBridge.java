@@ -11,8 +11,6 @@ public final class MovementBridge {
     public interface Hook {
         float getMovementYaw(float vanillaYaw);
 
-        float getMovementPitch(float vanillaPitch);
-
         Input correctInput(Input original);
 
         boolean shouldKeepSprint();
@@ -39,10 +37,6 @@ public final class MovementBridge {
 
     public static float getMovementYaw(float vanillaYaw) {
         return hook == null ? vanillaYaw : hook.getMovementYaw(vanillaYaw);
-    }
-
-    public static float getMovementPitch(float vanillaPitch) {
-        return hook == null ? vanillaPitch : hook.getMovementPitch(vanillaPitch);
     }
 
     public static Input correctInput(Input original) {

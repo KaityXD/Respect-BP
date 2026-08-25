@@ -137,17 +137,6 @@ public class KillAura extends Module {
             return;
         }
 
-        // No rotation, no attack while gliding: silent rotations desync the elytra
-        // movement from the sent rotation and the simulation checks flag it.
-        if (player.isFallFlying()) {
-            if (isBlockingState) {
-                stopBlock(player);
-            }
-            target = null;
-            RotationHandler.clearSilent();
-            return;
-        }
-
 
 
         if (noCombatDelay.getValue()) {
