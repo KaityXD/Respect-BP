@@ -25,7 +25,7 @@ public class LivingEntityRendererMixin {
 
     @Inject(method = "extractRenderState", at = @At("HEAD"))
     private void onExtractRenderStateHead(LivingEntity entity, LivingEntityRenderState state, float f, CallbackInfo ci) {
-        if (entity == Minecraft.getInstance().player && RotationHandler.isSilentActive()) {
+        if (entity == Minecraft.getInstance().player && RotationHandler.isSilentHeld()) {
             float rYaw = RotationHandler.getRenderYaw();
             float prevRYaw = RotationHandler.getPrevRenderYaw();
             float rPitch = RotationHandler.getRenderPitch();
@@ -53,7 +53,7 @@ public class LivingEntityRendererMixin {
 
     @Inject(method = "extractRenderState", at = @At("RETURN"))
     private void onExtractRenderStateReturn(LivingEntity entity, LivingEntityRenderState state, float f, CallbackInfo ci) {
-        if (entity == Minecraft.getInstance().player && RotationHandler.isSilentActive()) {
+        if (entity == Minecraft.getInstance().player && RotationHandler.isSilentHeld()) {
             entity.setYRot(respectB2$originalYaw);
             entity.yRotO = respectB2$originalYawO;
             entity.setXRot(respectB2$originalPitch);

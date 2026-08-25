@@ -130,9 +130,24 @@ public class LocalPlayerMixin {
 
     @Inject(method = {"tick", "method_5773"}, at = @At("RETURN"))
     private void onPlayerTickReturn(CallbackInfo ci) {
+        LocalPlayer player = (LocalPlayer) (Object) this;
+
+        // Visual sync for silent rotations: sendPosition is not called every tick
+        // (e.g. while airborne), so the yHeadRot/yBodyRot sync in onSendPositionPost
+        // never fires during a fall and the character model stays pointed at the
+        // real view. Sync here every tick instead so the model visibly follows the
+        // aim (KillAura feel) whether on the ground or mid-slam.
+        if (ServerRotationHandler.isHasSilentRotation()) {
+            player.yHeadRot = ServerRotationHandler.getServerYaw();
+            player.yBodyRot = ServerRotationHandler.getServerYaw();
+        } else if (RotationHandler.isSilentHeld()) {
+            player.yHeadRot = RotationHandler.getRenderYaw();
+            player.yBodyRot = RotationHandler.getRenderYaw();
+        }
+
         // Fallback restore: sendPosition is not called every tick (e.g. while
         // airborne), so make sure the managed rotation and key remaps never leak
         // past the tick.
-        RotationManager.INSTANCE.onPlayerTickReturn((LocalPlayer) (Object) this);
+        RotationManager.INSTANCE.onPlayerTickReturn(player);
     }
 }

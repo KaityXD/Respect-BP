@@ -118,7 +118,19 @@ public class RotationHandler {
     public static void startTick() {
         synchronized (silentActive) {
             if (silentActive.get() && !setThisGameTick) {
-                clearSilent();
+                // The previous tick's silent rotation never got endTick'd (sendPosition
+                // skipped while airborne, etc.) and nothing re-armed it — drop the stale
+                // packet state but keep the render rotation so the model doesn't pop
+                // back to the un-aimed view mid-fall.
+                silentActive.set(false);
+                silentHeld = false;
+                hasLast = false;
+                hasCorrectionDelta = false;
+                setThisGameTick = false;
+                correctionDeltaYaw = 0f;
+                rotationSetThisTick = false;
+                yawVelocity = 0.0F;
+                pitchVelocity = 0.0F;
             }
             setThisGameTick = false;
             rotationSetThisTick = false;
