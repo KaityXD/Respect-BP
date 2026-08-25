@@ -10,12 +10,29 @@ import kat.respect.b2.util.ServerRotationHandler;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.util.Mth;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(LocalPlayer.class)
 public class LocalPlayerMixin {
+
+    @Shadow private float yRotLast;
+
+    @Inject(method = {"sendPosition", "method_5859"}, at = @At("HEAD"))
+    private void onSendPositionHead(CallbackInfo ci) {
+        // Vanilla only emits a rotation-carrying move packet when the REAL rotation
+        // changed. Silent aim never moves it, so a stationary player would otherwise
+        // never tell the server about the aim — use-item packets would claim rotations
+        // the server has not received (BadPacketsJ). Force the rotation-changed
+        // condition every tick while a silent rotation is held so the server always
+        // has the current aim, at the normal end-of-tick packet slot.
+        LocalPlayer player = (LocalPlayer) (Object) this;
+        if (RotationHandler.isSilentActive() && !ServerRotationHandler.isHasSilentRotation()) {
+            this.yRotLast = player.getYRot() + 0.5F;
+        }
+    }
 
     @Inject(method = {"sendPosition", "method_5859"}, at = @At("RETURN"))
     private void onSendPositionPost(CallbackInfo ci) {
