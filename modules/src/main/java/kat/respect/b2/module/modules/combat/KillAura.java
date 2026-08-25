@@ -169,7 +169,7 @@ public class KillAura extends Module {
                 RotationHandler.setSilent(finalRotations[0], finalRotations[1], silentSpeed);
 
                 boolean attacked = false;
-                if (isValidAttackTarget(player, currentTarget, range.getValue()) && canAttack(player)) {
+                if (isValidTarget(player, currentTarget, range.getValue()) && canAttack(player)) {
                     if (crits.getValue() && !player.onGround() && !isLegitCritState(player)) {
                         handleAutoBlockPost(player, false);
                         updateF5(true);
@@ -409,11 +409,6 @@ public class KillAura extends Module {
         return null;
     }
 
-    /**
-     * Pure-distance validity check (entity filters + maxRangeLimit). Used for
-     * target selection and the look/aim gate: the aura rotates toward anything
-     * inside Look Range regardless of walls.
-     */
     private boolean isValidTarget(LocalPlayer player, LivingEntity entity, double maxRangeLimit) {
         if (entity == null || !entity.isAlive() || entity.getHealth() <= 0 || entity == player || entity == mc.getCameraEntity()) {
             return false;
@@ -444,33 +439,27 @@ public class KillAura extends Module {
             return false;
         }
 
-        return player.distanceTo(entity) <= maxRangeLimit;
-    }
-
-    /**
-     * Attack validity: pure-distance check plus the wall gate. A target you can
-     * see is hittable out to Range; one you can't see only out to Wall Range.
-     */
-    private boolean isValidAttackTarget(LocalPlayer player, LivingEntity entity, double maxRangeLimit) {
-        if (!isValidTarget(player, entity, maxRangeLimit)) {
-            return false;
-        }
         double dist = player.distanceTo(entity);
         boolean canSee = player.hasLineOfSight(entity);
-        return canSee || dist <= wallRange.getValue();
+        double limit = canSee ? maxRangeLimit : wallRange.getValue();
+
+        return dist <= limit;
+    }
+
+    private boolean isValidTarget(LocalPlayer player, LivingEntity entity) {
+        return isValidTarget(player, entity, range.getValue());
     }
 
     private LivingEntity findOptimalTarget(LocalPlayer player, Level level) {
-        double maxLookRange = lookRange.getValue();
-
         if (sameTarget.getValue()) {
             Entity synced = kat.respect.b2.util.TargetSync.get();
-            if (synced instanceof LivingEntity living && isValidTarget(player, living, maxLookRange)) {
+            if (synced instanceof LivingEntity living && isValidTarget(player, living)) {
                 kat.respect.b2.util.TargetSync.set(living);
                 return living;
             }
         }
 
+        double maxLookRange = lookRange.getValue();
         LivingEntity best = null;
         double bestValue = Double.MAX_VALUE;
 
