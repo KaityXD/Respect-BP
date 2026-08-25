@@ -16,15 +16,24 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+import java.util.ArrayDeque;
+import java.util.Queue;
+
 @Mixin(Connection.class)
 public class ConnectionMixin {
     /**
-     * The rotation the server currently believes we have (last rewritten move
-     * packet). Use-item packets claim this rotation — never the live aim, which
-     * may have moved since the server last heard from us.
+     * The rotation the server currently believes we have — the rotation of the last
+     * rotation-carrying move packet, silent-rewritten or vanilla. Use-item packets
+     * may only claim this rotation.
      */
     @Unique private static float respectB2$lastSentYaw = Float.NaN;
     @Unique private static float respectB2$lastSentPitch = Float.NaN;
+
+    /** Guards the packets injected by {@link #respectB2$flushUseQueue}. */
+    @Unique private static boolean respectB2$injectingRotation = false;
+
+    /** Use-item packets waiting for the rotation they claim to reach the server first. */
+    @Unique private static final Queue<ServerboundUseItemPacket> respectB2$useQueue = new ArrayDeque<>();
 
     @Inject(method = "channelRead0", at = @At("HEAD"), cancellable = true)
     private void onPacketRecv(ChannelHandlerContext ctx, Packet<?> packet, CallbackInfo ci) {
@@ -42,6 +51,64 @@ public class ConnectionMixin {
         if (event.isCancelled()) {
             ci.cancel();
         }
+    }
+
+    /**
+     * BadPacketsJ fix — a use-item packet may only claim a rotation the server has
+     * already received. A silent aim changes at aiStep head, before the rotation
+     * packet that carries it, so a use sent in that window would claim a rotation the
+     * server (and the same tick's move packet) doesn't have yet. Such uses are queued
+     * and flushed right after the next rotation-carrying move packet — the rotation
+     * the aim changed to is always sent that same tick by the rotation-changed hook —
+     * so the use always trails a move packet with the exact same rotation.
+     */
+    @Inject(method = "send(Lnet/minecraft/network/protocol/Packet;Lio/netty/channel/ChannelFutureListener;Z)V", at = @At("HEAD"), cancellable = true)
+    private void respectB2$queueUsePacket(Packet<?> packet, ChannelFutureListener listener, boolean flush, CallbackInfo ci) {
+        if (respectB2$injectingRotation) return;
+        if (!(packet instanceof ServerboundUseItemPacket useItemPacket)) return;
+        if (!RotationHandler.isSilentActive() && !RotationHandler.isSilentHeld()) return;
+        if (respectB2$serverHasRotation()) return;
+
+        respectB2$useQueue.add(useItemPacket);
+        ci.cancel();
+    }
+
+    @Unique
+    private static boolean respectB2$serverHasRotation() {
+        if (Float.isNaN(respectB2$lastSentYaw)) return false;
+        float silentYaw = RotationHandler.getSilentYaw();
+        float silentPitch = RotationHandler.getSilentPitch();
+        return Math.abs(RotationHandler.getAngleDifference(silentYaw, respectB2$lastSentYaw)) < 0.0001f
+                && Math.abs(silentPitch - respectB2$lastSentPitch) < 0.0001f;
+    }
+
+    /** Sends the queued uses, each claiming the rotation the server just received. */
+    @Unique
+    private void respectB2$flushUseQueue() {
+        if (respectB2$useQueue.isEmpty()) return;
+        respectB2$injectingRotation = true;
+        try {
+            ServerboundUseItemPacket use;
+            while ((use = respectB2$useQueue.poll()) != null) {
+                float yaw = Float.isNaN(respectB2$lastSentYaw) ? RotationHandler.getSilentYaw() : respectB2$lastSentYaw;
+                float pitch = Float.isNaN(respectB2$lastSentPitch) ? RotationHandler.getSilentPitch() : respectB2$lastSentPitch;
+                ((Connection) (Object) this).send(new ServerboundUseItemPacket(
+                        use.getHand(), use.getSequence(), yaw, pitch
+                ));
+            }
+        } finally {
+            respectB2$injectingRotation = false;
+        }
+    }
+
+    @Inject(method = "send(Lnet/minecraft/network/protocol/Packet;Lio/netty/channel/ChannelFutureListener;Z)V", at = @At("RETURN"))
+    private void respectB2$flushQueuedUses(Packet<?> packet, ChannelFutureListener listener, boolean flush, CallbackInfo ci) {
+        if (respectB2$injectingRotation || respectB2$useQueue.isEmpty()) return;
+        boolean rotationSent = packet instanceof ServerboundMovePlayerPacket movePacket && movePacket.hasRotation();
+        // Flush after every rotation-carrying move packet. When the silent rotation
+        // has ended, flush after any packet so the queue can never stall.
+        if (!rotationSent && (RotationHandler.isSilentActive() || RotationHandler.isSilentHeld())) return;
+        respectB2$flushUseQueue();
     }
 
     @ModifyVariable(
@@ -81,17 +148,14 @@ public class ConnectionMixin {
             }
         } else if (packet instanceof ServerboundUseItemPacket useItemPacket) {
             // 26.x use packets carry yaw/xRot and the server syncs the player's rotation
-            // from them, so the projectile flies at the packet's rotation. Claim the
-            // rotation the server already received (the last rotation packet, whether
-            // silent-rewritten or vanilla), so the use never races a rotation the
-            // server hasn't seen (BadPacketsJ) and no extra packets are injected
-            // (Timer/TickTimer/duplicate aim). For a converging aim the last tick's
-            // rotation is the aim — close enough for the projectile.
-            if ((RotationHandler.isSilentActive() || RotationHandler.isSilentHeld())
-                    && !Float.isNaN(respectB2$lastSentYaw)) {
+            // from them, so the projectile flies at the packet's rotation. Tie it to the
+            // silent rotation (the aim) — never the vanilla crosshair rotation. The use
+            // queue above guarantees this rotation reaches the server before the use
+            // does, so the claim is always BadPacketsJ-safe.
+            if (RotationHandler.isSilentActive() || RotationHandler.isSilentHeld()) {
                 return new ServerboundUseItemPacket(
                         useItemPacket.getHand(), useItemPacket.getSequence(),
-                        respectB2$lastSentYaw, respectB2$lastSentPitch
+                        RotationHandler.getSilentYaw(), RotationHandler.getSilentPitch()
                 );
             }
         }
