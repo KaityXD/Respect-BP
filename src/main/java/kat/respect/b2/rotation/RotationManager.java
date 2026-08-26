@@ -6,6 +6,8 @@ import kat.respect.b2.event.EventPriority;
 import kat.respect.b2.event.events.PacketEvent;
 import kat.respect.b2.event.events.PlayerTickEvent;
 import kat.respect.b2.module.Module;
+import kat.respect.b2.util.RotationHandler;
+import kat.respect.b2.util.ServerRotationHandler;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Options;
@@ -105,6 +107,32 @@ public class RotationManager {
 
     public float getManagedPitch() {
         return hasAdaptiveController() ? managedPitch : (mc.player != null ? mc.player.getXRot() : 0.0f);
+    }
+
+    /**
+     * The rotation rotation-carrying packets must claim right now — the single source
+     * of truth for packet rewriting, mirroring the LocalPlayerMixin hook priority
+     * exactly (ServerRotationHandler → eased RotationHandler → managed controller).
+     * A use-item packet rewritten with this rotation is always validated by the
+     * anti-cheat against the same tick's move packet, which carries the identical
+     * value, so the use never mismatches the movement rotation.
+     *
+     * @return {yaw, pitch} of the currently managed rotation, or null when none.
+     */
+    public static float[] getPacketRotation() {
+        if (ServerRotationHandler.isHasSilentRotation()) {
+            return new float[]{ServerRotationHandler.getServerYaw(), ServerRotationHandler.getServerPitch()};
+        }
+        if (RotationHandler.isSilentActive()) {
+            return new float[]{RotationHandler.getSilentYaw(), RotationHandler.getSilentPitch()};
+        }
+        if (INSTANCE.isControllerUpdating()) {
+            return new float[]{
+                    INSTANCE.getManagedYaw(),
+                    Mth.clamp(INSTANCE.getManagedPitch(), -90.0f, 90.0f)
+            };
+        }
+        return null;
     }
 
     /**
