@@ -192,6 +192,14 @@ public final class Crystal extends Module {
 
         if (!mc.player.getMainHandItem().is(Items.END_CRYSTAL)) return;
 
+        // Loop optimizer mode: attack -> place -> repeat unconditionally instead of
+        // the crystal/no-crystal state machine below.
+        CrystalOptimizer optimizer = ModuleManager.INSTANCE.getModule(CrystalOptimizer.class);
+        if (optimizer != null && optimizer.isEnabled() && optimizer.isLoopMode()) {
+            optimizer.tickLoop();
+            return;
+        }
+
         HitResult target = mc.hitResult;
         if (target == null) return;
 
