@@ -148,14 +148,15 @@ public class ConnectionMixin {
             }
         } else if (packet instanceof ServerboundUseItemPacket useItemPacket) {
             // 26.x use packets carry yaw/xRot and the server syncs the player's rotation
-            // from them, so the projectile flies at the packet's rotation. Tie it to the
-            // silent rotation (the aim) — never the vanilla crosshair rotation. The use
-            // queue above guarantees this rotation reaches the server before the use
-            // does, so the claim is always BadPacketsJ-safe.
-            if (RotationHandler.isSilentActive() || RotationHandler.isSilentHeld()) {
+            // from them, so the projectile flies at the packet's rotation. Rewrite the
+            // pass-through uses (those the queue let through) with the rotation the
+            // server already received — which equals the current silent rotation by the
+            // queue's serverHasRotation gate.
+            if ((RotationHandler.isSilentActive() || RotationHandler.isSilentHeld())
+                    && !Float.isNaN(respectB2$lastSentYaw)) {
                 return new ServerboundUseItemPacket(
                         useItemPacket.getHand(), useItemPacket.getSequence(),
-                        RotationHandler.getSilentYaw(), RotationHandler.getSilentPitch()
+                        respectB2$lastSentYaw, respectB2$lastSentPitch
                 );
             }
         }
