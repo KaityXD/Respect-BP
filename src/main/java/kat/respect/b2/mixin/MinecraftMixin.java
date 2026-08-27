@@ -3,7 +3,9 @@ package kat.respect.b2.mixin;
 import kat.respect.b2.event.EventBus;
 import kat.respect.b2.event.events.ClickAttackEvent;
 import kat.respect.b2.event.events.ItemUseEvent;
+import kat.respect.b2.rotation.RotationManager;
 import net.minecraft.client.Minecraft;
+import net.minecraft.world.phys.BlockHitResult;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -17,6 +19,17 @@ public abstract class MinecraftMixin {
     private void respectB2$onStartUseItem(CallbackInfo ci) {
         Minecraft mc = (Minecraft) (Object) this;
         if (mc.player == null || mc.level == null || mc.screen != null) return;
+
+        // While a silent rotation is active the server believes we look at the aim, so
+        // a manual block placement clicked on the real view would be raycast as
+        // impossible from the silent rotation ("rotation place" flag). Manual block
+        // placement is disabled for the duration of the aim; module placements
+        // (gameMode.useItemOn directly, e.g. RotationEngine.place) are unaffected.
+        if (RotationManager.getPacketRotation() != null && mc.hitResult instanceof BlockHitResult) {
+            ci.cancel();
+            return;
+        }
+
         ItemUseEvent event = new ItemUseEvent();
         EventBus.INSTANCE.post(event);
         if (event.isCancelled()) {
