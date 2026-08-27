@@ -1,5 +1,9 @@
 package kat.respect.b2.module.modules.movement;
 
+import kat.respect.b2.bridge.FreeLookBridge;
+import kat.respect.b2.event.EventHandler;
+import kat.respect.b2.event.EventPriority;
+import kat.respect.b2.event.events.MotionEvent;
 import kat.respect.b2.module.Category;
 import kat.respect.b2.module.Module;
 import kat.respect.b2.module.ModuleManager;
@@ -26,7 +30,9 @@ public class MovementFix extends Module implements kat.respect.b2.bridge.Movemen
         /** Keys rotated by the yaw delta on top of the spoofed basis: you walk where you aimed. */
         SILENT,
         /** Raw keys on the spoofed basis: movement follows the rotation the server sees. */
-        STRICT
+        STRICT,
+        /** The real view follows the aim (LB ChangeLook): no correction needed, walk where you aim. */
+        CHANGE_LOOK
     }
 
     private static final float DEG_TO_RAD = 0.017453292f;
@@ -40,7 +46,7 @@ public class MovementFix extends Module implements kat.respect.b2.bridge.Movemen
     private static Mode forcedMode = null;
 
     private final EnumSetting<Mode> moveCorrection = new EnumSetting<>("Move Correction",
-            "NONE: no correction. SILENT: keep walking where you look. STRICT: movement follows the spoofed rotation.",
+            "NONE: no correction. SILENT: keep walking where you look. STRICT: movement follows the spoofed rotation. CHANGE_LOOK: the real view follows the aim, no correction needed.",
             Mode.SILENT);
     private final BooleanSetting sprintFix = new BooleanSetting("Sprint Fix",
             "Keeps sprint alive when SILENT rewrites forward into a strafe.", true);
@@ -95,9 +101,23 @@ public class MovementFix extends Module implements kat.respect.b2.bridge.Movemen
         return RotationHandler.getSilentYaw();
     }
 
-    /** True while a rotation is spoofed and the active mode asks for correction. */
+    /** The pitch currently spoofed at packet level. */
+    private static float getActiveSilentPitch() {
+        if (ServerRotationHandler.isHasSilentRotation()) {
+            return ServerRotationHandler.getServerPitch();
+        }
+        return RotationHandler.getSilentPitch();
+    }
+
+    /** True while a rotation is spoofed and the active mode asks for key/yaw correction. */
     public static boolean isCorrecting() {
-        return getMode() != Mode.NONE && hasActiveSilent();
+        Mode mode = getMode();
+        return (mode == Mode.SILENT || mode == Mode.STRICT) && hasActiveSilent();
+    }
+
+    /** True while ChangeLook is active: the real view follows the aim. */
+    public static boolean isChangeLookActive() {
+        return getMode() == Mode.CHANGE_LOOK && hasActiveSilent();
     }
 
     /** Spoofed yaw minus the yaw the player is really facing. */
@@ -110,10 +130,11 @@ public class MovementFix extends Module implements kat.respect.b2.bridge.Movemen
     /**
      * Yaw every movement calculation should run on. While correcting this is the spoofed yaw, so
      * the motion the client produces is the motion the server can rebuild from the packets it got.
+     * ChangeLook uses it too as a belt-and-suspenders (the real yaw is already the aim by then).
      */
     @Override
     public float getMovementYaw(float vanillaYaw) {
-        return isCorrecting() ? getActiveSilentYaw() : vanillaYaw;
+        return (isCorrecting() || isChangeLook()) ? getActiveSilentYaw() : vanillaYaw;
     }
 
     /**
@@ -167,6 +188,38 @@ public class MovementFix extends Module implements kat.respect.b2.bridge.Movemen
     @Override
     public boolean isSprintFixActive() {
         return isEnabled() && sprintFix.getValue();
+    }
+
+    @Override
+    public boolean isChangeLook() {
+        return isChangeLookActive();
+    }
+
+    /**
+     * ChangeLook application, run at LOWEST priority so it fires after every module
+     * armed its aim this tick. The real view is set to the aim and the restore paths
+     * (RotationManager / RotationHandler) are told to leave it alone, so the camera
+     * physically looks at the aim and movement follows the view like vanilla — no
+     * key correction needed. When the FreeLook module owns the camera, it is steered
+     * to the aim as well, so the detached camera (third person etc.) follows the aim
+     * too; toggling FreeLook off makes the plain body camera follow instead.
+     */
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onMotion(MotionEvent event) {
+        if (event.getState() != MotionEvent.State.PRE) return;
+        if (!isChangeLook()) return;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null) return;
+
+        float yaw = getActiveSilentYaw();
+        float pitch = Mth.clamp(getActiveSilentPitch(), -90.0f, 90.0f);
+        mc.player.setYRot(yaw);
+        mc.player.yHeadRot = yaw;
+        mc.player.setXRot(pitch);
+
+        if (FreeLookBridge.isActive()) {
+            FreeLookBridge.steerCamera(yaw, pitch);
+        }
     }
 
     @Override

@@ -1,5 +1,6 @@
 package kat.respect.b2.rotation;
 
+import kat.respect.b2.bridge.MovementBridge;
 import kat.respect.b2.event.EventBus;
 import kat.respect.b2.event.EventHandler;
 import kat.respect.b2.event.EventPriority;
@@ -262,7 +263,7 @@ public class RotationManager {
 
     /** Called at sendPosition return, after the move packet went out. */
     public void onSendPositionPost(LocalPlayer player) {
-        if (cameraMode) {
+        if (cameraMode || MovementBridge.isChangeLook()) {
             playerYawRestorePending = false;
             return;
         }
@@ -275,7 +276,7 @@ public class RotationManager {
 
     /** Fallback restore at LocalPlayer.tick return (airborne ticks skip sendPosition). */
     public void onPlayerTickReturn(LocalPlayer player) {
-        if (cameraMode) {
+        if (cameraMode || MovementBridge.isChangeLook()) {
             playerYawRestorePending = false;
             return;
         }
@@ -351,7 +352,7 @@ public class RotationManager {
             player.yHeadRot = managedYaw;
             player.setXRot(managedPitch);
             playerYawRestorePending = true;
-        } else if (playerYawRestorePending) {
+        } else if (playerYawRestorePending && !MovementBridge.isChangeLook()) {
             player.setYRot(savedPlayerYaw);
             player.yHeadRot = savedPlayerYaw;
             player.setXRot(savedPlayerPitch);

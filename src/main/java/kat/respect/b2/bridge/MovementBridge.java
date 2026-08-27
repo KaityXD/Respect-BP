@@ -19,6 +19,9 @@ public final class MovementBridge {
 
         /** True when the user opted into keeping sprint alive during corrected strafes. */
         boolean isSprintFixActive();
+
+        /** True when ChangeLook is active: the real view follows the aim (no correction needed). */
+        boolean isChangeLook();
     }
 
     private static Hook hook;
@@ -60,6 +63,10 @@ public final class MovementBridge {
 
     public static boolean isSprintFixActive() {
         return hook != null && hook.isSprintFixActive();
+    }
+
+    public static boolean isChangeLook() {
+        return hook != null && hook.isChangeLook();
     }
 
     private MovementBridge() {
