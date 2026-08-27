@@ -9,13 +9,53 @@ import kat.respect.b2.util.RotationHandler;
 import kat.respect.b2.util.ServerRotationHandler;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.HitResult;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(LocalPlayer.class)
 public class LocalPlayerMixin {
+
+    @Unique
+    private boolean respectB2$inSilentRaycast = false;
+
+    /**
+     * LiquidBounce-style crosshair fix: while a silent rotation is active the server
+     * believes we look at the aim, so the crosshair raycast must follow the aim too.
+     * Otherwise right-clicking a block you're physically looking at (while looking
+     * away from the aim) sends a placement the server raycasts as impossible from the
+     * silent rotation → "rotation place" flag. Re-running the vanilla raycast with the
+     * player's rotation temporarily set to the silent rotation makes every interaction
+     * (place, interact, attack) target exactly what the server validates.
+     */
+    @Inject(method = "raycastHitResult", at = @At("HEAD"), cancellable = true)
+    private void respectB2$silentMouseOver(float partialTicks, Entity camera, CallbackInfoReturnable<HitResult> cir) {
+        if (respectB2$inSilentRaycast) return;
+        if (camera != (Object) this) return;
+        float[] rotation = RotationManager.getPacketRotation();
+        if (rotation == null) return;
+
+        LocalPlayer player = (LocalPlayer) (Object) this;
+        float savedYaw = player.getYRot();
+        float savedPitch = player.getXRot();
+        player.setYRot(rotation[0]);
+        player.yHeadRot = rotation[0];
+        player.setXRot(rotation[1]);
+        respectB2$inSilentRaycast = true;
+        try {
+            cir.setReturnValue(((LocalPlayer) (Object) this).raycastHitResult(partialTicks, camera));
+        } finally {
+            respectB2$inSilentRaycast = false;
+            player.setYRot(savedYaw);
+            player.yHeadRot = savedYaw;
+            player.setXRot(savedPitch);
+        }
+    }
 
     @Inject(method = {"sendPosition", "method_5859"}, at = @At("RETURN"))
     private void onSendPositionPost(CallbackInfo ci) {
