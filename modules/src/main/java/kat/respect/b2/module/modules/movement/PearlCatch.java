@@ -3,7 +3,6 @@ package kat.respect.b2.module.modules.movement;
 import kat.respect.b2.event.EventHandler;
 import kat.respect.b2.event.events.MotionEvent;
 import kat.respect.b2.event.events.TickEvent;
-import kat.respect.b2.mixin.IMinecraftAccessor;
 import kat.respect.b2.module.Category;
 import kat.respect.b2.module.Module;
 import kat.respect.b2.module.modules.misc.AutoInventoryTotem;
@@ -13,6 +12,7 @@ import kat.respect.b2.module.setting.KeySetting;
 import kat.respect.b2.module.setting.NumberSetting;
 import kat.respect.b2.module.setting.RangeSetting;
 import kat.respect.b2.util.InventoryUtil;
+import kat.respect.b2.util.ItemUseUtil;
 import kat.respect.b2.util.KeyUtils;
 import kat.respect.b2.util.PacketUtils;
 import kat.respect.b2.util.RotationHandler;
@@ -153,7 +153,7 @@ public final class PearlCatch extends Module {
         // Grim Post/TickTimer and the rotation checks.
         if (pendingInstantThrows > 0) {
             pendingInstantThrows--;
-            ((IMinecraftAccessor) mc).invokeStartUseItem();
+            ItemUseUtil.useItemInAir();
             return;
         }
 
@@ -223,7 +223,7 @@ public final class PearlCatch extends Module {
         updatePearlPrediction();
         pearlThrowTick = mc.player.tickCount;
 
-        ((IMinecraftAccessor) mc).invokeStartUseItem();
+        ItemUseUtil.useItemInAir();
         state = State.WAIT;
         tickCounter = 0;
     }
@@ -323,7 +323,7 @@ public final class PearlCatch extends Module {
     }
 
     private void handleThrowWindCharge() {
-        ((IMinecraftAccessor) mc).invokeStartUseItem();
+        ItemUseUtil.useItemInAir();
 
         if (switchBack.getValue()) {
             state = State.SWITCH_BACK;

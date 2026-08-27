@@ -6,6 +6,7 @@ import kat.respect.b2.event.events.ItemUseEvent;
 import kat.respect.b2.rotation.RotationManager;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -19,20 +20,29 @@ public abstract class MinecraftMixin {
     private void respectB2$onStartUseItem(CallbackInfo ci) {
         Minecraft mc = (Minecraft) (Object) this;
         if (mc.player == null || mc.level == null || mc.screen != null) return;
-
-        // While a silent rotation is active the server believes we look at the aim, so
-        // a manual block placement clicked on the real view would be raycast as
-        // impossible from the silent rotation ("rotation place" flag). Manual block
-        // placement is disabled for the duration of the aim; module placements
-        // (gameMode.useItemOn directly, e.g. RotationEngine.place) are unaffected.
-        if (RotationManager.getPacketRotation() != null && mc.hitResult instanceof BlockHitResult) {
-            ci.cancel();
-            return;
-        }
-
         ItemUseEvent event = new ItemUseEvent();
         EventBus.INSTANCE.post(event);
         if (event.isCancelled()) {
+            ci.cancel();
+        }
+    }
+
+    /**
+     * Manual block placement is disabled while a silent rotation is active: the server
+     * believes we look at the aim, so a placement clicked on the real view would be
+     * raycast as impossible from the silent rotation ("rotation place" flag). Hooked on
+     * the handleKeybinds call sites (the only place the player's own right-click/right-
+     * hold reaches startUseItem) so module-driven uses — {@code IMinecraftAccessor
+     * .invokeStartUseItem()}, ItemUseUtil — are never blocked.
+     */
+    @Inject(method = "handleKeybinds", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/Minecraft;startUseItem()V",
+            shift = At.Shift.BEFORE), cancellable = true)
+    private void respectB2$blockManualPlacement(CallbackInfo ci) {
+        Minecraft mc = (Minecraft) (Object) this;
+        if (mc.player == null || mc.level == null || mc.screen != null) return;
+        if (mc.hitResult == null || mc.hitResult.getType() != HitResult.Type.BLOCK) return;
+        if (RotationManager.getPacketRotation() != null) {
             ci.cancel();
         }
     }

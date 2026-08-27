@@ -3,7 +3,6 @@ package kat.respect.b2.module.modules.movement;
 import kat.respect.b2.event.EventHandler;
 import kat.respect.b2.event.events.MotionEvent;
 import kat.respect.b2.event.events.TickEvent;
-import kat.respect.b2.mixin.IMinecraftAccessor;
 import kat.respect.b2.module.Category;
 import kat.respect.b2.module.Module;
 import kat.respect.b2.module.modules.misc.AutoInventoryTotem;
@@ -11,6 +10,7 @@ import kat.respect.b2.module.setting.BooleanSetting;
 import kat.respect.b2.module.setting.KeySetting;
 import kat.respect.b2.module.setting.NumberSetting;
 import kat.respect.b2.util.InventoryUtil;
+import kat.respect.b2.util.ItemUseUtil;
 import kat.respect.b2.util.KeyUtils;
 import kat.respect.b2.util.PacketUtils;
 import kat.respect.b2.util.RotationHandler;
@@ -18,12 +18,9 @@ import kat.respect.b2.util.RotationUtil;
 import kat.respect.b2.util.TimerUtil;
 import net.minecraft.client.player.ClientInput;
 import net.minecraft.client.player.KeyboardInput;
-import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.player.Input;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.phys.BlockHitResult;
-import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.Vec3;
 import org.lwjgl.glfw.GLFW;
@@ -163,38 +160,8 @@ public final class DiveBomb extends Module {
         swapRootSlot = -1;
     }
 
-    private HitResult createMissFromPlayer() {
-        if (mc.player == null) return null;
-        Vec3 eye = mc.player.getEyePosition();
-        return BlockHitResult.miss(eye, mc.player.getDirection(), BlockPos.containing(eye));
-    }
-
-    /** Replaces hitResult with a miss so invokeStartUseItem() always sends UseItem (throw), never UseItemOn / Interact */
-    private HitResult spoofHitResultToMiss() {
-        if (mc.hitResult == null || mc.hitResult.getType() == HitResult.Type.MISS) {
-            return mc.hitResult;
-        }
-        HitResult original = mc.hitResult;
-        HitResult miss = createMissFromPlayer();
-        if (miss != null) {
-            mc.hitResult = miss;
-        }
-        return original;
-    }
-
-    private void restoreHitResult(HitResult original) {
-        if (original != null) {
-            mc.hitResult = original;
-        }
-    }
-
     private void throwItemSafely() {
-        HitResult original = spoofHitResultToMiss();
-        try {
-            ((IMinecraftAccessor) mc).invokeStartUseItem();
-        } finally {
-            restoreHitResult(original);
-        }
+        ItemUseUtil.useItemInAir();
     }
 
     @EventHandler
