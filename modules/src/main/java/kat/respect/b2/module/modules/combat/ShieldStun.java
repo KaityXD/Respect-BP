@@ -9,6 +9,7 @@ import kat.respect.b2.module.ModuleManager;
 import kat.respect.b2.module.setting.BooleanSetting;
 import kat.respect.b2.module.setting.EnumSetting;
 import kat.respect.b2.module.setting.NumberSetting;
+import kat.respect.b2.mixin.IInventoryAccessor;
 import kat.respect.b2.util.PacketUtils;
 import net.minecraft.client.Minecraft;
 import net.minecraft.tags.ItemTags;
@@ -237,12 +238,14 @@ public class ShieldStun extends Module {
     }
 
     /**
-     * Mmc mode — attribute swap. Cancels the player's attack and re-does it with
-     * the axe on the SAME tick: the carried-item packet goes out before the
-     * interact packet, so the server attributes the hit to the axe and applies
-     * the shield stun while the player visually holds their sword. The axe is
-     * swapped back on the very next tick (tick 1 attack+swap, tick 2 swap back)
-     * — the same rhythm a fast player produces with an F-click.
+     * Mmc mode — attribute swap through the vanilla flow. The player's attack is
+     * NOT cancelled: the axe slot is swapped client-side only, and the in-flight
+     * MultiPlayerGameMode.attack continues — its ensureHasSentCarriedItem() emits
+     * the carried-item packet (the vanilla path, same as a real hotbar swap)
+     * before the interact packet, so the hit lands with the axe and the shield
+     * stuns. No cancel, no re-attack, no extra swing — the packet sequence is
+     * exactly what vanilla itself would emit, nothing to fingerprint. The axe is
+     * swapped back on the next tick (tick 1 attack+swap, tick 2 swap back).
      */
     public boolean startShieldBreakMmc(AttackEvent event, LivingEntity target) {
         if (state != State.IDLE) return false;
@@ -256,25 +259,29 @@ public class ShieldStun extends Module {
         int currentSlot = PacketUtils.getSelectedSlot();
         if (foundAxe == -1 || foundAxe == currentSlot) return false;
 
-        event.cancel();
-
         this.targetEntity = target;
         this.originalSlot = currentSlot;
         this.axeSlot = foundAxe;
 
-        // Tick 1: swap to the axe, then attack in the same tick.
-        PacketUtils.setSelectedSlot(axeSlot);
-        if (mc.gameMode != null && targetEntity.isAlive()) {
-            mc.gameMode.attack(mc.player, targetEntity);
-            mc.player.swing(InteractionHand.MAIN_HAND);
-            lastAttackTime = System.currentTimeMillis();
-        }
+        // Client-side swap only — no packet here. The vanilla attack flow sends
+        // the carried-item packet before the interact packet.
+        swapToSlotClient(axeSlot);
+        lastAttackTime = System.currentTimeMillis();
 
-        // Tick 2: swap back on the next tick.
         state = State.MMC_SWAP_BACK;
         pendingSwapBack = true;
         mmcSwapBackTicks = 1;
         return true;
+    }
+
+    /** Swaps the selected slot client-side without sending any packet. */
+    private void swapToSlotClient(int slot) {
+        if (mc.player == null || slot < 0 || slot > 8) return;
+        try {
+            ((IInventoryAccessor) mc.player.getInventory()).setSelected(slot);
+        } catch (Throwable t) {
+            PacketUtils.setSelectedSlot(slot);
+        }
     }
 
     @EventHandler
