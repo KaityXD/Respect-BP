@@ -122,6 +122,11 @@ public final class Crystal extends Module {
     private enum MmcPhase { IDLE, WANT_PLACE, WAIT_PLACE, WANT_BREAK, WAIT_BREAK }
     private MmcPhase mmcPhase = MmcPhase.IDLE;
     private int mmcWaitTicks = 0;
+    private BlockPos mmcBasePos = null;
+    private Entity mmcCrystal = null;
+    // True when Dtap drives the engine — Crystal's own tick handler stands down
+    // so the state machine never advances twice per tick.
+    private boolean externalDriver = false;
 
     public Crystal() {
         super("Crystal", "auto crystal goes brrrr", Category.COMBAT);
@@ -148,6 +153,10 @@ public final class Crystal extends Module {
         return mode.isMode("Mmc");
     }
 
+    public void setExternalDriver(boolean driven) {
+        externalDriver = driven;
+    }
+
     @Override
     protected void onEnable() {
         super.onEnable();
@@ -171,6 +180,7 @@ public final class Crystal extends Module {
     @EventHandler
     public void onTick(TickEvent event) {
         if (event.getPhase() != TickEvent.Phase.PRE) return;
+        if (externalDriver) return; // Dtap drives the shared engine
         doCrystalLogic(false);
     }
 
@@ -322,46 +332,39 @@ public final class Crystal extends Module {
     }
 
     /**
-     * Mmc mode — legit-looking crystal play. Every action is a REAL click queued
-     * through the vanilla input pipeline (handleKeybinds processes it this tick),
-     * so placement uses the actual crosshair raycast and attacks go through the
-     * normal attack path. The engine alternates right (place) / left (break)
-     * clicks with ping-aware pacing: after placing it waits for the crystal to
-     * spawn client-side (i.e. the server registered the place) before breaking,
-     * and after breaking it waits for the despawn before placing again. Never
-     * acts unless the crosshair is actually on the obsidian (place) or on the
-     * crystal's hitbox (break), so every click would do the same thing manually.
+     * Mmc mode — legit-looking crystal play. Actions are REAL clicks queued
+     * through the vanilla input pipeline (handleKeybinds processes them this
+     * tick) whenever the crosshair is on the obsidian (place) or on the crystal
+     * (break); when the crosshair is on the obsidian directly under the crystal
+     * — the vanilla pick reports the crystal entity there, and a manual left
+     * click would mine the block — the break goes out as a normal direct attack
+     * on the crystal instead. The engine alternates right (place) / left (break)
+     * with ping-aware pacing: after placing it waits for the crystal to spawn
+     * client-side (the server registered the place) before breaking, and after
+     * breaking it waits for the despawn before placing again.
      */
     private void doMmcLogic() {
-        HitResult target = mc.hitResult;
-        if (!(target instanceof BlockHitResult hit) || hit.getType() != HitResult.Type.BLOCK) {
-            mmcPhase = MmcPhase.IDLE;
-            mmcWaitTicks = 0;
-            return;
-        }
+        if (!resolveMmcTarget()) return;
 
-        BlockPos pos = hit.getBlockPos();
-        boolean validBase = mc.level.getBlockState(pos).is(Blocks.OBSIDIAN)
-            || mc.level.getBlockState(pos).is(Blocks.BEDROCK);
-        if (!validBase) {
-            mmcPhase = MmcPhase.IDLE;
-            mmcWaitTicks = 0;
-            return;
-        }
-
-        Entity crystal = getCrystalOnBlock(pos);
+        Entity crystal = mmcCrystal;
         int randomInt = ThreadLocalRandom.current().nextInt(1, 101);
 
         switch (mmcPhase) {
             case IDLE, WANT_PLACE -> {
-                if (crystal != null) {
+                if (crystal != null && crystal.isAlive()) {
                     mmcPhase = MmcPhase.WANT_BREAK;
                     return;
                 }
-                if (!canPlaceCrystal(pos)) return;
+                if (!canPlaceCrystal(mmcBasePos)) return;
                 if (randomInt > placeChance.getValue().intValue()) return;
                 if (placeClock > 0) {
                     placeClock--;
+                    return;
+                }
+                // Only click when the crosshair is actually on the base block —
+                // the vanilla placement then does exactly what the player would.
+                if (!(mc.hitResult instanceof BlockHitResult bh)
+                        || !bh.getBlockPos().equals(mmcBasePos)) {
                     return;
                 }
                 // Real right click -> vanilla places the crystal on the obsidian.
@@ -372,7 +375,7 @@ public final class Crystal extends Module {
                 mmcWaitTicks = getPingTicks() + 10 + ThreadLocalRandom.current().nextInt(0, 3);
             }
             case WAIT_PLACE -> {
-                if (crystal != null) {
+                if (crystal != null && crystal.isAlive()) {
                     mmcPhase = MmcPhase.WANT_BREAK;
                     return;
                 }
@@ -387,16 +390,21 @@ public final class Crystal extends Module {
                     mmcPhase = MmcPhase.WANT_PLACE;
                     return;
                 }
-                // Only click once the crystal is actually under the crosshair —
-                // a real player needs to look at it to hit it.
-                if (!isLookingAtEntityHitbox(crystal) || !hasLineOfSight(crystal)) return;
+                if (!hasLineOfSight(crystal)) return;
+                if (mc.player.distanceToSqr(crystal) > 6.5 * 6.5) return; // out of reach, wait
                 if (randomInt > breakChance.getValue().intValue()) return;
                 if (breakClock > 0) {
                     breakClock--;
                     return;
                 }
-                // Real left click -> vanilla attacks the crystal entity.
-                KeyUtils.simulateClick(mc.options.keyAttack);
+                if (mc.hitResult instanceof EntityHitResult eh && eh.getEntity() == crystal) {
+                    // Crosshair on the crystal -> real left click hits it.
+                    KeyUtils.simulateClick(mc.options.keyAttack);
+                } else {
+                    // Crosshair on the obsidian under the crystal: a manual click
+                    // would mine the block, so attack the crystal directly.
+                    PacketUtils.attackEntity(crystal);
+                }
                 breakClock = breakDelay.getValue().intValue();
                 mmcPhase = MmcPhase.WAIT_BREAK;
                 mmcWaitTicks = getPingTicks() + 4 + ThreadLocalRandom.current().nextInt(0, 2);
@@ -413,6 +421,52 @@ public final class Crystal extends Module {
                 mmcPhase = MmcPhase.WANT_BREAK; // attack didn't land, click again
             }
         }
+    }
+
+    /**
+     * Resolves the current crosshair target: either the crystal entity (vanilla
+     * picks the entity in front of the obsidian face) or the obsidian/bedrock
+     * base block itself. Stores the base block and the crystal on it.
+     */
+    private boolean resolveMmcTarget() {
+        HitResult target = mc.hitResult;
+        if (target instanceof EntityHitResult entityHit) {
+            Entity entity = entityHit.getEntity();
+            if (!(entity instanceof EndCrystal || entity instanceof Slime || entity instanceof MagmaCube)) {
+                return resetMmcTarget();
+            }
+            BlockPos pos = entity.blockPosition().below();
+            if (!isValidMmcBase(pos)) {
+                return resetMmcTarget();
+            }
+            mmcBasePos = pos;
+            mmcCrystal = entity;
+            return true;
+        }
+        if (target instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK) {
+            BlockPos pos = hit.getBlockPos();
+            if (!isValidMmcBase(pos)) {
+                return resetMmcTarget();
+            }
+            mmcBasePos = pos;
+            mmcCrystal = getCrystalOnBlock(pos);
+            return true;
+        }
+        return resetMmcTarget();
+    }
+
+    private boolean isValidMmcBase(BlockPos pos) {
+        if (mc.level == null) return false;
+        return mc.level.getBlockState(pos).is(Blocks.OBSIDIAN)
+            || mc.level.getBlockState(pos).is(Blocks.BEDROCK);
+    }
+
+    private boolean resetMmcTarget() {
+        mmcBasePos = null;
+        mmcCrystal = null;
+        mmcPhase = MmcPhase.IDLE;
+        mmcWaitTicks = 0;
+        return false;
     }
 
     /** Rounded ping in ticks (ceil(ping / 50)), min 1. */

@@ -118,12 +118,16 @@ public final class Dtap extends Module {
     @Override
     protected void onEnable() {
         super.onEnable();
+        Crystal crystal = ModuleManager.INSTANCE.getModule(Crystal.class);
+        if (crystal != null) crystal.setExternalDriver(true);
         reset();
     }
 
     @Override
     protected void onDisable() {
         super.onDisable();
+        Crystal crystal = ModuleManager.INSTANCE.getModule(Crystal.class);
+        if (crystal != null) crystal.setExternalDriver(false);
         reset();
     }
 
@@ -193,7 +197,7 @@ public final class Dtap extends Module {
 
                         mc.options.keyUse.setDown(false);
 
-                        if (!mc.player.isHolding(Items.OBSIDIAN)) {
+                        if (!mc.player.getMainHandItem().is(Items.OBSIDIAN)) {
                             if (switchClock > 0) {
                                 switchClock--;
                                 return;
@@ -206,7 +210,7 @@ public final class Dtap extends Module {
                             }
                         }
 
-                        if (mc.player.isHolding(Items.OBSIDIAN)) {
+                        if (mc.player.getMainHandItem().is(Items.OBSIDIAN)) {
                             if (placeClock > 0) {
                                 placeClock--;
                                 return;
@@ -232,7 +236,7 @@ public final class Dtap extends Module {
 
             if (crystalling) {
                 if (
-                    !mc.player.isHolding(Items.END_CRYSTAL) && !crystalSelected
+                    !mc.player.getMainHandItem().is(Items.END_CRYSTAL) && !crystalSelected
                 ) {
                     if (switchClock > 0) {
                         switchClock--;
@@ -247,7 +251,7 @@ public final class Dtap extends Module {
                     }
                 }
 
-                if (mc.player.isHolding(Items.END_CRYSTAL)) {
+                if (mc.player.getMainHandItem().is(Items.END_CRYSTAL)) {
                     Crystal crystal = ModuleManager.INSTANCE.getModule(
                         Crystal.class
                     );
