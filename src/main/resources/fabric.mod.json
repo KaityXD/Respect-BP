@@ -21,7 +21,6 @@
 	"depends": {
 		"fabricloader": ">=0.19.2",
 		"fabric-api": "*",
-		"fabric-language-kotlin": ">=1.11.0",
 		"minecraft": ">=26.1.2",
 		"java": ">=21"
 	}
