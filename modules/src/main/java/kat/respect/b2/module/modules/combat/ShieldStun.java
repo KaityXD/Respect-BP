@@ -30,7 +30,8 @@ public class ShieldStun extends Module {
 
     public enum Mode {
         CLICK,
-        NORMAL
+        NORMAL,
+        MMC
     }
 
     private final EnumSetting<Mode> mode = new EnumSetting<>("Mode", "Trigger mode for breaking shields", Mode.CLICK);
@@ -55,7 +56,8 @@ public class ShieldStun extends Module {
         SWAPPING_TO_AXE,
         ATTACKING,
         AWAITING_SWAP_BACK,
-        STUN_ATTACK
+        STUN_ATTACK,
+        MMC_SWAP_BACK
     }
 
     private State state = State.IDLE;
@@ -70,6 +72,8 @@ public class ShieldStun extends Module {
     private boolean hasPlayerUnblocked = false;
     /** True while the swap back to the original slot is owed; only restored when set. */
     private boolean pendingSwapBack = false;
+    /** Mmc mode: ticks until the axe is swapped back (fixed 1-tick rhythm). */
+    private int mmcSwapBackTicks = 0;
 
     public ShieldStun() {
         super("ShieldStun", "Breaks enemy shields with an axe and stuns them", Category.COMBAT);
@@ -80,8 +84,12 @@ public class ShieldStun extends Module {
         initialDelay.setVisibility(() -> mode.getValue() == Mode.NORMAL && autoSwapToAxe.getValue());
         unblockShield.setVisibility(() -> mode.getValue() == Mode.NORMAL);
 
-        swapBackDelay.setVisibility(returnBack::getValue);
-        stunDelay.setVisibility(stun::getValue);
+        // Mmc mode always swaps back on a fixed tick rhythm — ms delays and the
+        // optional stun follow-up are grim-mode behavior.
+        returnBack.setVisibility(() -> mode.getValue() != Mode.MMC);
+        swapBackDelay.setVisibility(() -> mode.getValue() != Mode.MMC && returnBack.getValue());
+        stun.setVisibility(() -> mode.getValue() != Mode.MMC);
+        stunDelay.setVisibility(() -> mode.getValue() != Mode.MMC && stun.getValue());
 
         addSettings(mode, reactionDelay, attackDelay, autoSwapToAxe, initialDelay, unblockShield, returnBack, swapBackDelay, stun, stunDelay);
     }
@@ -122,6 +130,7 @@ public class ShieldStun extends Module {
         stateTimer = 0L;
         reactionTimer = 0L;
         isTargetShieldingLastTick = false;
+        mmcSwapBackTicks = 0;
     }
 
     private boolean isTargetShielding(LivingEntity target) {
@@ -227,15 +236,59 @@ public class ShieldStun extends Module {
         return true;
     }
 
+    /**
+     * Mmc mode — attribute swap. Cancels the player's attack and re-does it with
+     * the axe on the SAME tick: the carried-item packet goes out before the
+     * interact packet, so the server attributes the hit to the axe and applies
+     * the shield stun while the player visually holds their sword. The axe is
+     * swapped back on the very next tick (tick 1 attack+swap, tick 2 swap back)
+     * — the same rhythm a fast player produces with an F-click.
+     */
+    public boolean startShieldBreakMmc(AttackEvent event, LivingEntity target) {
+        if (state != State.IDLE) return false;
+
+        if (target == null || !isTargetShielding(target) || !isShieldFacingPlayer(target)) return false;
+
+        ItemStack held = mc.player.getMainHandItem();
+        if (held.is(ItemTags.AXES)) return false;
+
+        int foundAxe = findBestAxeSlot();
+        int currentSlot = PacketUtils.getSelectedSlot();
+        if (foundAxe == -1 || foundAxe == currentSlot) return false;
+
+        event.cancel();
+
+        this.targetEntity = target;
+        this.originalSlot = currentSlot;
+        this.axeSlot = foundAxe;
+
+        // Tick 1: swap to the axe, then attack in the same tick.
+        PacketUtils.setSelectedSlot(axeSlot);
+        if (mc.gameMode != null && targetEntity.isAlive()) {
+            mc.gameMode.attack(mc.player, targetEntity);
+            mc.player.swing(InteractionHand.MAIN_HAND);
+            lastAttackTime = System.currentTimeMillis();
+        }
+
+        // Tick 2: swap back on the next tick.
+        state = State.MMC_SWAP_BACK;
+        pendingSwapBack = true;
+        mmcSwapBackTicks = 1;
+        return true;
+    }
+
     @EventHandler
     public void onAttack(AttackEvent event) {
         if (!isEnabled() || mc.player == null) return;
         if (AutoMace.isAutoAttacking()) return;
         if (isMaceSwapHandlingShields()) return;
         if (isAutoMaceHandlingShields()) return;
-        if (mode.getValue() != Mode.CLICK) return;
 
-        startShieldBreak(event, event.getTarget());
+        if (mode.getValue() == Mode.CLICK) {
+            startShieldBreak(event, event.getTarget());
+        } else if (mode.getValue() == Mode.MMC) {
+            startShieldBreakMmc(event, event.getTarget());
+        }
     }
 
     @EventHandler
@@ -298,6 +351,13 @@ public class ShieldStun extends Module {
                     }
                     if (hasPlayerUnblocked) reShield();
                     resetState();
+                }
+                break;
+
+            case MMC_SWAP_BACK:
+                // Tick 2: axe held for exactly one tick, then back to the weapon.
+                if (--mmcSwapBackTicks <= 0) {
+                    resetState(); // restores the original slot via pendingSwapBack
                 }
                 break;
 
