@@ -355,24 +355,33 @@ public final class Crystal extends Module {
                     mmcPhase = MmcPhase.WANT_BREAK;
                     return;
                 }
-                if (!canPlaceCrystal(mmcBasePos)) return;
                 if (randomInt > placeChance.getValue().intValue()) return;
                 if (placeClock > 0) {
                     placeClock--;
                     return;
                 }
-                // Only click when the crosshair is actually on the base block —
-                // the vanilla placement then does exactly what the player would.
-                if (!(mc.hitResult instanceof BlockHitResult bh)
-                        || !bh.getBlockPos().equals(mmcBasePos)) {
-                    return;
+                if (isCrystalDyingUnderCrosshair()) {
+                    // Just broke it, despawn packet hasn't arrived yet — the server
+                    // already processed the break (packet order), so place straight
+                    // away instead of stalling a full ping RTT on the despawn. This
+                    // is what a legit spam-clicker's next right click does.
+                    PacketUtils.placeBlock(new BlockHitResult(
+                        Vec3.atCenterOf(mmcBasePos), Direction.UP, mmcBasePos, false
+                    ));
+                } else {
+                    if (!canPlaceCrystal(mmcBasePos)) return;
+                    // Only click when the crosshair is actually on the base block.
+                    if (!(mc.hitResult instanceof BlockHitResult bh)
+                            || !bh.getBlockPos().equals(mmcBasePos)) {
+                        return;
+                    }
+                    // Real right click -> vanilla places the crystal on the obsidian.
+                    KeyUtils.simulateClick(mc.options.keyUse);
                 }
-                // Real right click -> vanilla places the crystal on the obsidian.
-                KeyUtils.simulateClick(mc.options.keyUse);
                 placeClock = placeDelay.getValue().intValue();
                 mmcPhase = MmcPhase.WAIT_PLACE;
-                // Wait for the server to register the place (crystal spawn + ping buffer).
-                mmcWaitTicks = getPingTicks() + 10 + ThreadLocalRandom.current().nextInt(0, 3);
+                // Timeout only — the cycle proceeds the tick the spawn arrives.
+                mmcWaitTicks = Math.max(3, getPingTicks() + 2) + ThreadLocalRandom.current().nextInt(0, 2);
             }
             case WAIT_PLACE -> {
                 if (crystal != null && crystal.isAlive()) {
@@ -407,20 +416,28 @@ public final class Crystal extends Module {
                 }
                 breakClock = breakDelay.getValue().intValue();
                 mmcPhase = MmcPhase.WAIT_BREAK;
-                mmcWaitTicks = getPingTicks() + 4 + ThreadLocalRandom.current().nextInt(0, 2);
+                mmcWaitTicks = Math.max(2, getPingTicks()) + ThreadLocalRandom.current().nextInt(0, 2);
             }
             case WAIT_BREAK -> {
-                if (crystal == null || !crystal.isAlive()) {
-                    mmcPhase = MmcPhase.WANT_PLACE;
-                    return;
-                }
+                // Always wait out the gap (the human click rhythm between attack
+                // and next place) even if the despawn already arrived — placing
+                // 1 tick after the attack is faster than any real clicker.
                 if (mmcWaitTicks > 0) {
                     mmcWaitTicks--;
                     return;
                 }
-                mmcPhase = MmcPhase.WANT_BREAK; // attack didn't land, click again
+                mmcPhase = MmcPhase.WANT_PLACE;
             }
         }
+    }
+
+    /** True when the crosshair is on a just-broken crystal still despawning on this base. */
+    private boolean isCrystalDyingUnderCrosshair() {
+        if (!(mc.hitResult instanceof EntityHitResult entityHit)) return false;
+        Entity entity = entityHit.getEntity();
+        if (!(entity instanceof EndCrystal || entity instanceof Slime || entity instanceof MagmaCube)) return false;
+        if (entity.isAlive()) return false;
+        return entity.blockPosition().below().equals(mmcBasePos);
     }
 
     /**
