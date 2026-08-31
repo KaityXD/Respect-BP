@@ -2,6 +2,7 @@ package kat.respect.b2.module.modules.combat;
 
 import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
+import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.tags.ItemTags;
@@ -31,11 +32,15 @@ import kat.respect.b2.module.Module;
 import kat.respect.b2.module.ModuleManager;
 import kat.respect.b2.module.setting.BooleanSetting;
 import kat.respect.b2.module.setting.KeySetting;
+import kat.respect.b2.module.setting.ModeSetting;
 import kat.respect.b2.module.setting.NumberSetting;
 import kat.respect.b2.util.KeyUtils;
 import kat.respect.b2.util.PacketUtils;
 
 public final class Crystal extends Module {
+
+    private final ModeSetting mode = new ModeSetting("Mode",
+            "Fast = old packet-based logic. Mmc = legit mode: alternates real right/left clicks through the vanilla input pipeline with ping-aware pacing.", "Fast", "Fast", "Mmc");
 
     private final KeySetting activateKey = new KeySetting("Activate Key", GLFW.GLFW_MOUSE_BUTTON_RIGHT);
 
@@ -112,9 +117,16 @@ public final class Crystal extends Module {
     private int breakClock;
     public boolean crystalling;
 
+    // Mmc mode state machine: alternates real right/left clicks (vanilla input
+    // pipeline) with ping-aware pacing so every action is click-backed.
+    private enum MmcPhase { IDLE, WANT_PLACE, WAIT_PLACE, WANT_BREAK, WAIT_BREAK }
+    private MmcPhase mmcPhase = MmcPhase.IDLE;
+    private int mmcWaitTicks = 0;
+
     public Crystal() {
         super("Crystal", "auto crystal goes brrrr", Category.COMBAT);
         addSettings(
+            mode,
             activateKey,
             placeDelay,
             breakDelay,
@@ -127,6 +139,13 @@ public final class Crystal extends Module {
             antiWeakness,
             particleChance
         );
+        // Fake punch mining packets are bot behavior — never in legit Mmc mode.
+        fakePunch.setVisibility(() -> !isMmcMode());
+        particleChance.setVisibility(() -> !isMmcMode());
+    }
+
+    public boolean isMmcMode() {
+        return mode.isMode("Mmc");
     }
 
     @Override
@@ -135,6 +154,8 @@ public final class Crystal extends Module {
         placeClock = 0;
         breakClock = 0;
         crystalling = false;
+        mmcPhase = MmcPhase.IDLE;
+        mmcWaitTicks = 0;
     }
 
     @Override
@@ -143,6 +164,8 @@ public final class Crystal extends Module {
         placeClock = 0;
         breakClock = 0;
         crystalling = false;
+        mmcPhase = MmcPhase.IDLE;
+        mmcWaitTicks = 0;
     }
 
     @EventHandler
@@ -179,6 +202,8 @@ public final class Crystal extends Module {
                     placeClock = 0;
                     breakClock = 0;
                     crystalling = false;
+                    mmcPhase = MmcPhase.IDLE;
+                    mmcWaitTicks = 0;
                     return;
                 } else {
                     crystalling = true;
@@ -191,6 +216,13 @@ public final class Crystal extends Module {
         }
 
         if (!mc.player.getMainHandItem().is(Items.END_CRYSTAL)) return;
+
+        // Mmc mode: alternating real clicks through the vanilla pipeline, no
+        // synthetic packets. Fast mode keeps the legacy logic untouched.
+        if (isMmcMode()) {
+            doMmcLogic();
+            return;
+        }
 
         // Loop optimizer mode: attack -> place -> repeat unconditionally instead of
         // the crystal/no-crystal state machine below.
@@ -289,9 +321,112 @@ public final class Crystal extends Module {
         }
     }
 
+    /**
+     * Mmc mode — legit-looking crystal play. Every action is a REAL click queued
+     * through the vanilla input pipeline (handleKeybinds processes it this tick),
+     * so placement uses the actual crosshair raycast and attacks go through the
+     * normal attack path. The engine alternates right (place) / left (break)
+     * clicks with ping-aware pacing: after placing it waits for the crystal to
+     * spawn client-side (i.e. the server registered the place) before breaking,
+     * and after breaking it waits for the despawn before placing again. Never
+     * acts unless the crosshair is actually on the obsidian (place) or on the
+     * crystal's hitbox (break), so every click would do the same thing manually.
+     */
+    private void doMmcLogic() {
+        HitResult target = mc.hitResult;
+        if (!(target instanceof BlockHitResult hit) || hit.getType() != HitResult.Type.BLOCK) {
+            mmcPhase = MmcPhase.IDLE;
+            mmcWaitTicks = 0;
+            return;
+        }
+
+        BlockPos pos = hit.getBlockPos();
+        boolean validBase = mc.level.getBlockState(pos).is(Blocks.OBSIDIAN)
+            || mc.level.getBlockState(pos).is(Blocks.BEDROCK);
+        if (!validBase) {
+            mmcPhase = MmcPhase.IDLE;
+            mmcWaitTicks = 0;
+            return;
+        }
+
+        Entity crystal = getCrystalOnBlock(pos);
+        int randomInt = ThreadLocalRandom.current().nextInt(1, 101);
+
+        switch (mmcPhase) {
+            case IDLE, WANT_PLACE -> {
+                if (crystal != null) {
+                    mmcPhase = MmcPhase.WANT_BREAK;
+                    return;
+                }
+                if (!canPlaceCrystal(pos)) return;
+                if (randomInt > placeChance.getValue().intValue()) return;
+                if (placeClock > 0) {
+                    placeClock--;
+                    return;
+                }
+                // Real right click -> vanilla places the crystal on the obsidian.
+                KeyUtils.simulateClick(mc.options.keyUse);
+                placeClock = placeDelay.getValue().intValue();
+                mmcPhase = MmcPhase.WAIT_PLACE;
+                // Wait for the server to register the place (crystal spawn + ping buffer).
+                mmcWaitTicks = getPingTicks() + 10 + ThreadLocalRandom.current().nextInt(0, 3);
+            }
+            case WAIT_PLACE -> {
+                if (crystal != null) {
+                    mmcPhase = MmcPhase.WANT_BREAK;
+                    return;
+                }
+                if (mmcWaitTicks > 0) {
+                    mmcWaitTicks--;
+                    return;
+                }
+                mmcPhase = MmcPhase.WANT_PLACE; // place never landed, click again
+            }
+            case WANT_BREAK -> {
+                if (crystal == null || !crystal.isAlive()) {
+                    mmcPhase = MmcPhase.WANT_PLACE;
+                    return;
+                }
+                // Only click once the crystal is actually under the crosshair —
+                // a real player needs to look at it to hit it.
+                if (!isLookingAtEntityHitbox(crystal) || !hasLineOfSight(crystal)) return;
+                if (randomInt > breakChance.getValue().intValue()) return;
+                if (breakClock > 0) {
+                    breakClock--;
+                    return;
+                }
+                // Real left click -> vanilla attacks the crystal entity.
+                KeyUtils.simulateClick(mc.options.keyAttack);
+                breakClock = breakDelay.getValue().intValue();
+                mmcPhase = MmcPhase.WAIT_BREAK;
+                mmcWaitTicks = getPingTicks() + 4 + ThreadLocalRandom.current().nextInt(0, 2);
+            }
+            case WAIT_BREAK -> {
+                if (crystal == null || !crystal.isAlive()) {
+                    mmcPhase = MmcPhase.WANT_PLACE;
+                    return;
+                }
+                if (mmcWaitTicks > 0) {
+                    mmcWaitTicks--;
+                    return;
+                }
+                mmcPhase = MmcPhase.WANT_BREAK; // attack didn't land, click again
+            }
+        }
+    }
+
+    /** Rounded ping in ticks (ceil(ping / 50)), min 1. */
+    private int getPingTicks() {
+        if (mc.getConnection() == null || mc.player == null) return 1;
+        PlayerInfo info = mc.getConnection().getPlayerInfo(mc.player.getUUID());
+        if (info == null) return 1;
+        return Math.max(1, (info.getLatency() + 49) / 50);
+    }
+
     @EventHandler
     public void onItemUse(ItemUseEvent event) {
         if (mc.player == null || mc.level == null) return;
+        if (isMmcMode()) return; // Mmc mode places through real clicks — never block vanilla use
         if (mc.player.getMainHandItem().is(Items.END_CRYSTAL)) {
             if (
                 mc.hitResult instanceof BlockHitResult hit &&

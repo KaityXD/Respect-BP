@@ -6,6 +6,7 @@ import kat.respect.b2.event.events.PacketEvent;
 import kat.respect.b2.event.events.TickEvent;
 import kat.respect.b2.module.Category;
 import kat.respect.b2.module.Module;
+import kat.respect.b2.module.ModuleManager;
 import kat.respect.b2.module.modules.combat.crystaloptimizer.LoopOptimizerMode;
 import kat.respect.b2.module.modules.combat.crystaloptimizer.RespectOptimizerMode;
 import kat.respect.b2.module.modules.combat.crystaloptimizer.WalksyOptimizerMode;
@@ -85,6 +86,10 @@ public final class CrystalOptimizer extends Module {
     @EventHandler
     public void onItemUse(ItemUseEvent event) {
         if (!isEnabled() || mc.player == null) return;
+        // Mmc mode drives real clicks through the vanilla pipeline — the optimizer's
+        // packet cancelling would eat them. Fast mode keeps the optimization.
+        Crystal crystal = ModuleManager.INSTANCE.getModule(Crystal.class);
+        if (crystal != null && crystal.isMmcMode()) return;
         if (isWalksy()) {
             walksyMode.onItemUse(event);
         }
