@@ -215,7 +215,7 @@ def main():
     parser.add_argument("--jar", help="Path to jar file")
     parser.add_argument("--webhook", help="Discord webhook URL")
     parser.add_argument("--notes", help="Optional release notes")
-    parser.add_argument("--mode", default="prod", choices=["prod", "dev"], help="Build mode")
+    parser.add_argument("--mode", default="prod", choices=["prod", "dev", "self-contained"], help="Build mode")
     parser.add_argument("--config", help="Path to config.json")
     args = parser.parse_args()
 

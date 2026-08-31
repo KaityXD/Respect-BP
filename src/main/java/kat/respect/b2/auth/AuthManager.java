@@ -58,12 +58,16 @@ public final class AuthManager {
             AuthGate.setState(AuthGate.State.DEV);
             Thread t = new Thread(() -> {
                 try {
-                    RemoteModuleManager.INSTANCE.loadDev();
+                    if (AuthConfig.isSelfContained()) {
+                        RemoteModuleManager.INSTANCE.loadBundled();
+                    } else {
+                        RemoteModuleManager.INSTANCE.loadDev();
+                    }
                     ConfigManager.getInstance().loadDefault();
                 } catch (Exception e) {
-                    System.err.println("[respect] dev module load failed: " + e);
+                    System.err.println("[respect] module load failed: " + e);
                     System.err.println("[respect] run ./gradlew packageModules first");
-                    ChatUtils.error("Respect dev: modules failed to load — run ./gradlew packageModules");
+                    ChatUtils.error("Respect: modules failed to load — run ./gradlew packageModules");
                 }
             }, "respect-dev");
             t.setDaemon(true);

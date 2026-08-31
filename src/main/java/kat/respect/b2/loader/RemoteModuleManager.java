@@ -179,6 +179,39 @@ public final class RemoteModuleManager {
     }
 
     // ------------------------------------------------------------------
+    // Self-contained path: manifest + plaintext module jars embedded in the
+    // client jar under assets/respect/modules/ (see build.gradle).
+    // No server, no auth, no decryption.
+    // ------------------------------------------------------------------
+
+    private static final String BUNDLED_PATH = "assets/respect/modules/";
+
+    public void loadBundled() throws Exception {
+        ClassLoader cl = RemoteModuleManager.class.getClassLoader();
+        try (InputStream in = cl.getResourceAsStream(BUNDLED_PATH + "manifest.json")) {
+            if (in == null) {
+                throw new IllegalStateException("bundled modules missing — build with -PrespectSelfContained=true");
+            }
+            JsonArray modules = JsonParser.parseString(
+                    new String(in.readAllBytes(), StandardCharsets.UTF_8)).getAsJsonArray();
+
+            loader = new ModuleClassLoader(cl);
+            for (JsonElement el : modules) {
+                JsonObject mod = el.getAsJsonObject();
+                try (InputStream jarIn = cl.getResourceAsStream(BUNDLED_PATH + mod.get("jar").getAsString())) {
+                    if (jarIn == null) {
+                        throw new IllegalStateException("bundled module jar missing: " + mod.get("jar"));
+                    }
+                    defineJar(jarIn.readAllBytes());
+                }
+            }
+            for (JsonElement el : modules) {
+                instantiate(el.getAsJsonObject());
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------
     // Dev path: plaintext module jars + manifest from the gradle build dir
     // ------------------------------------------------------------------
 

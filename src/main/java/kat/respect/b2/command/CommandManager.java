@@ -116,6 +116,10 @@ public final class CommandManager {
                     ChatUtils.warn("Usage: .config share <name>");
                     return;
                 }
+                if (kat.respect.b2.auth.AuthConfig.isSelfContained()) {
+                    ChatUtils.error("Config sharing is unavailable in self-contained builds.");
+                    return;
+                }
                 String name = args[2];
                 String content = ConfigManager.getInstance().exportConfig(name);
                 if (content == null) {
@@ -143,6 +147,10 @@ public final class CommandManager {
             case "import", "get" -> {
                 if (args.length < 3) {
                     ChatUtils.warn("Usage: .config import <code>");
+                    return;
+                }
+                if (kat.respect.b2.auth.AuthConfig.isSelfContained()) {
+                    ChatUtils.error("Config sharing is unavailable in self-contained builds.");
                     return;
                 }
                 String code = args[2];

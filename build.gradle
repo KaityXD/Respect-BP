@@ -65,10 +65,28 @@ tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
     }
 }
 
+// ---------------------------------------------------------------------------
+// Self-contained builds (-PrespectSelfContained=true):
+// bundle the plaintext module jars + manifest into the client jar and skip
+// auth / module download / heartbeat entirely at runtime.
+// ---------------------------------------------------------------------------
+
+def selfContained = project.findProperty('respectSelfContained') ?: 'false'
+def selfContainedFlag = String.valueOf(selfContained).trim().toLowerCase() == 'true'
+
 processResources {
     inputs.property "version", project.version
+    inputs.property 'selfContained', selfContainedFlag
     filesMatching("fabric.mod.json") {
         expand "version": project.version
+    }
+    if (selfContainedFlag) {
+        dependsOn ':modules:packageModules', ':modules:jar'
+        from(rootProject.file('modules/build/libs')) {
+            include '*.jar', 'manifest.json'
+            exclude 'modules-*.jar'
+            into 'assets/respect/modules'
+        }
     }
 }
 
@@ -107,6 +125,7 @@ tasks.register('generateAuthConstants') {
     inputs.property('spkiPin', spkiPin)
     inputs.property('serverPubkey', serverPubkey)
     inputs.property('moduleMasterKey', moduleMasterKey)
+    inputs.property('selfContained', selfContainedFlag)
 
     def targetFile = outDir.map { it.file('AuthConstants.java') }
 
@@ -154,6 +173,14 @@ public final class AuthConstants {
 
     public static String SESSION_SALT() {
         return d("${sessionSalt[1]}", ${sessionSalt[0]});
+    }
+
+    /**
+     * True when this jar was built with -PrespectSelfContained=true:
+     * modules are embedded as resources and no auth server is contacted.
+     */
+    public static boolean SELF_CONTAINED() {
+        return ${selfContainedFlag};
     }
 
     private AuthConstants() {

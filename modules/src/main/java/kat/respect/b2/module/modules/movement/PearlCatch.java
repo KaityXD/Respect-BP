@@ -23,6 +23,8 @@ import kat.respect.b2.util.simulation.WindChargeSimulation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.lwjgl.glfw.GLFW;
 
@@ -44,9 +46,16 @@ public final class PearlCatch extends Module {
     private static final float MIN_AIM_SPEED = 400.0F;
     private static final float MAX_AIM_SPEED = 1800.0F;
     private static final float AIM_SPEED_BUFFER = 1.35F;
+    // LAND_AIM: converge to the throw angle over this many ticks (human look).
+    private static final float THROW_AIM_BUDGET_TICKS = 10.0F;
+    private static final int THROW_AIM_TIMEOUT_TICKS = 80;
+    private static final int LAND_AIM_MAX_SIM_TICKS = 400;
+    private static final double LAND_AIM_ACCEPT_MISS = 1.5;
 
     private final BooleanSetting autoAim = new BooleanSetting("Auto Aim", true);
     private final EnumSetting<AimMath> aimMath = new EnumSetting<>("Aim Math", AimMath.BLATANT);
+    private final EnumSetting<PearlAim> pearlAim = new EnumSetting<>("Pearl Aim",
+            "FOLLOW CAM throws the pearl exactly where the camera looks. LAND AIM silently aims higher so the pearl lands at your crosshair point.", PearlAim.FOLLOW_CAM);
     private final BooleanSetting silentAim = new BooleanSetting("Silent Aim", true);
     private final RangeSetting highDelay = new RangeSetting("High Delay", 0.0, 10.0, 2.0, 2.0, 1.0);
     private final NumberSetting predictionTicks = new NumberSetting("Prediction Range", 60.0, 20.0, 100.0, 1.0);
@@ -57,6 +66,10 @@ public final class PearlCatch extends Module {
 
     public enum AimMath {
         REGULAR, BLATANT, WINDMOUSE
+    }
+
+    public enum PearlAim {
+        FOLLOW_CAM, LAND_AIM
     }
 
     private enum State { IDLE, THROW_PEARL, WAIT, TRACKING, PRE_THROW, THROW_WIND_CHARGE, SWITCH_BACK }
@@ -106,10 +119,16 @@ public final class PearlCatch extends Module {
     private InterceptPlan targetPlan;
     private final List<Vec3> predictedPearlPath = new ArrayList<>();
 
+    // LAND_AIM throw solution: throw the pearl at these angles so it lands on landTarget.
+    private float throwYaw = 0.0F;
+    private float throwPitch = 0.0F;
+    private Vec3 landTarget;
+    private boolean hasThrowSolution = false;
+
     public PearlCatch() {
         super("PearlCatch", "Automatically catches ender pearls thrown by the player.", Category.MOVEMENT);
         silentAim.setVisibility(() -> autoAim.getValue());
-        addSettings(autoAim, aimMath, silentAim, highDelay, predictionTicks, switchBack,
+        addSettings(autoAim, aimMath, pearlAim, silentAim, highDelay, predictionTicks, switchBack,
                 highActivateKey, lowActivateKey, instantActivateKey);
     }
 
@@ -202,6 +221,10 @@ public final class PearlCatch extends Module {
         int windChargeSlot = InventoryUtil.findItemWithPredicateInHotbar(stack -> stack.getItem() == Items.WIND_CHARGE);
         if (windChargeSlot == -1) return;
 
+        if (pearlAim.is(PearlAim.LAND_AIM)) {
+            computeLandAimThrow();
+        }
+
         if (!swapToIfNeeded(pearlSlot)) return;
         sampledDelayTicks = mode == NormalMode.HIGH ? Math.max(0, (int) Math.round(highDelay.getRandomValue())) : 0;
         state = State.THROW_PEARL;
@@ -220,6 +243,21 @@ public final class PearlCatch extends Module {
             resetState(false);
             return;
         }
+
+        // LAND_AIM: rotate to the computed throw angle first (silent packets or the
+        // real camera) and only throw once the aim is on it — otherwise the pearl
+        // leaves at a partially-rotated angle and misses the landing point.
+        if (pearlAim.is(PearlAim.LAND_AIM) && hasThrowSolution) {
+            aimAtAngles(throwYaw, throwPitch, getThrowAimSpeed());
+            if (!hasReachedAngles(throwYaw, throwPitch)) {
+                if (++tickCounter > THROW_AIM_TIMEOUT_TICKS) {
+                    resetState(false);
+                }
+                return;
+            }
+            tickCounter = 0;
+        }
+
         updatePearlPrediction();
         pearlThrowTick = mc.player.tickCount;
 
@@ -340,6 +378,86 @@ public final class PearlCatch extends Module {
         resetState(switchBack.getValue());
     }
 
+    /**
+     * LAND_AIM: raycasts the crosshair for the target landing point, then scans
+     * launch pitches (highest first) simulating the pearl until it finds the arc
+     * that drops it on the target — the throw angle ends up higher than the view,
+     * which is exactly the "aim there, land there" behavior. Falls back to
+     * FOLLOW_CAM when nothing is in the crosshair or no arc lands close enough.
+     */
+    private void computeLandAimThrow() {
+        hasThrowSolution = false;
+        landTarget = null;
+        if (mc.player == null || mc.level == null) return;
+        throwYaw = mc.player.getYRot();
+        throwPitch = mc.player.getXRot();
+
+        Vec3 eye = mc.player.getEyePosition(1.0F);
+        Vec3 end = eye.add(mc.player.getViewVector(1.0F).scale(300.0));
+        HitResult hit = mc.level.clip(new ClipContext(
+            eye, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, mc.player
+        ));
+        if (hit.getType() != HitResult.Type.BLOCK) return;
+
+        landTarget = hit.getLocation();
+
+        Vec3 spawnPos = TrajectoryLaunchUtils.getProjectileSpawnPos(mc.player, 1.0F);
+        Vec3 inherited = TrajectoryLaunchUtils.getInheritedVelocity(mc.player);
+        double targetDistXZ = Math.hypot(landTarget.x - spawnPos.x, landTarget.z - spawnPos.z);
+
+        float bestPitch = throwPitch;
+        double bestMiss = Double.MAX_VALUE;
+
+        // Coarse scan high -> low; the first arc landing within the accept distance
+        // wins, so the highest working arc (the one aimed above the crosshair) is
+        // preferred over a flatter one.
+        for (float pitch = 80.0F; pitch >= -80.0F; pitch -= 1.0F) {
+            double miss = simulatePearlLandingMiss(pitch, spawnPos, inherited, targetDistXZ);
+            if (miss < bestMiss) {
+                bestMiss = miss;
+                bestPitch = pitch;
+                if (miss < LAND_AIM_ACCEPT_MISS) break;
+            }
+        }
+
+        if (bestMiss > LAND_AIM_ACCEPT_MISS * 2.0) return;
+
+        // Refine around the coarse winner for a precise landing point.
+        float refineHigh = Math.min(80.0F, bestPitch + 2.0F);
+        float refineLow = Math.max(-80.0F, bestPitch - 2.0F);
+        for (float pitch = refineHigh; pitch >= refineLow; pitch -= 0.25F) {
+            double miss = simulatePearlLandingMiss(pitch, spawnPos, inherited, targetDistXZ);
+            if (miss < bestMiss) {
+                bestMiss = miss;
+                bestPitch = pitch;
+            }
+        }
+
+        throwPitch = bestPitch;
+        hasThrowSolution = true;
+    }
+
+    /** Simulates a pearl thrown at {@code pitch} (fixed yaw) and scores its landing miss. */
+    private double simulatePearlLandingMiss(float pitch, Vec3 spawnPos, Vec3 inherited, double targetDistXZ) {
+        Vec3 dir = Vec3.directionFromRotation(pitch, throwYaw);
+        PearlSimulation simulation = new PearlSimulation(spawnPos, dir.scale(PEARL_SPEED).add(inherited), mc.player);
+
+        for (int i = 0; i < LAND_AIM_MAX_SIM_TICKS; i++) {
+            if (simulation.hasHit()) break;
+            // The pearl never comes back horizontally; once clearly past the target
+            // this pitch cannot land on it.
+            if (i > 0) {
+                Vec3 pos = simulation.getPosition();
+                if (Math.hypot(pos.x - spawnPos.x, pos.z - spawnPos.z) > targetDistXZ + 4.0) break;
+            }
+            simulation.simulateTick();
+        }
+
+        Vec3 landPos = simulation.getPosition();
+        return Math.hypot(landPos.x - landTarget.x, landPos.z - landTarget.z)
+            + Math.abs(landPos.y - landTarget.y) * 0.25;
+    }
+
     private boolean ensureWindChargeSelected(int windChargeSlot) {
         if (activeTargetSlot == windChargeSlot) {
             return true;
@@ -366,6 +484,10 @@ public final class PearlCatch extends Module {
         targetAimPoint = null;
         targetPlan = null;
         predictedPearlPath.clear();
+        throwYaw = 0.0F;
+        throwPitch = 0.0F;
+        landTarget = null;
+        hasThrowSolution = false;
     }
 
     private void startInstantSequence() {
@@ -519,9 +641,15 @@ public final class PearlCatch extends Module {
         predictedPearlPath.clear();
 
         Vec3 spawnPos = TrajectoryLaunchUtils.getProjectileSpawnPos(mc.player, 1.0F);
-        Vec3 velocity = TrajectoryLaunchUtils.getLaunchDirection(mc.player, 1.0F)
-            .scale(PEARL_SPEED)
-            .add(TrajectoryLaunchUtils.getInheritedVelocity(mc.player));
+        Vec3 direction;
+        if (pearlAim.is(PearlAim.LAND_AIM) && hasThrowSolution) {
+            // The throw leaves at the computed (higher) angle, not the camera view.
+            direction = Vec3.directionFromRotation(throwPitch, throwYaw);
+        } else {
+            direction = TrajectoryLaunchUtils.getLaunchDirection(mc.player, 1.0F);
+        }
+        Vec3 velocity = direction.scale(PEARL_SPEED)
+                .add(TrajectoryLaunchUtils.getInheritedVelocity(mc.player));
 
         PearlSimulation simulation = new PearlSimulation(spawnPos, velocity, mc.player);
         predictedPearlPath.add(simulation.getPosition());
@@ -773,12 +901,22 @@ public final class PearlCatch extends Module {
     /** Applies the aim toward the given point (silent when Silent Aim is on). */
     private void aimAt(Vec3 aimPoint) {
         float[] targetRot = RotationUtil.getRotationsTo(getAimOrigin(), aimPoint);
-        float speed = getDynamicAimSpeed(aimPoint, targetRot);
-        if (silentAim.getValue()) {
-            RotationHandler.setSilent(targetRot[0], targetRot[1], speed, RotationHandler.PRIORITY_HIGH);
-        } else {
-            mc.player.setYRot(targetRot[0]);
-            mc.player.setXRot(targetRot[1]);
+        aimAtAngles(targetRot[0], targetRot[1], getDynamicAimSpeed(targetRot[0], targetRot[1]));
+    }
+
+    /**
+     * Rotates toward the given angles through the RotationHandler engine. Silent
+     * mode only rewrites the packets; camera mode additionally steps the real view
+     * to the exact per-tick rotation the engine produced — the same damp, noise and
+     * sensitivity-GCD snap as the KillAura silent aim — so the camera turns smoothly
+     * and humanly instead of teleporting to the target. yRotO is left to vanilla's
+     * baseTick so the rendered camera lerps between ticks (per-frame smoothness).
+     */
+    private void aimAtAngles(float targetYaw, float targetPitch, float speed) {
+        RotationHandler.setSilent(targetYaw, targetPitch, speed, RotationHandler.PRIORITY_HIGH);
+        if (!silentAim.getValue()) {
+            mc.player.setYRot(RotationHandler.getSilentYaw());
+            mc.player.setXRot(RotationHandler.getSilentPitch());
         }
         wasTracking = true;
     }
@@ -791,17 +929,28 @@ public final class PearlCatch extends Module {
         wasTracking = false;
     }
 
-    private float getDynamicAimSpeed(Vec3 aimPoint, float[] targetRot) {
-        if (mc.player == null || aimPoint == null) return MIN_AIM_SPEED;
-        if (isBlatantAim()) return 10.0F; // RotationHandler: speed >= 10 snaps
+    private float getDynamicAimSpeed(float targetYaw, float targetPitch) {
+        if (mc.player == null) return MIN_AIM_SPEED;
+        // Only the silent engine snaps (Blatant); the camera always rotates smoothly.
+        if (isBlatantAim() && silentAim.getValue()) return 10.0F; // RotationHandler: speed >= 10 snaps
 
         float[] currentRot = getCurrentAimRotations();
+        float yawDiff = Math.abs(Mth.wrapDegrees(targetYaw - currentRot[0]));
+        float pitchDiff = Math.abs(targetPitch - currentRot[1]);
+        return computeAimSpeed(yawDiff, pitchDiff, getAimBudgetTicks());
+    }
 
-        float yawDiff = Math.abs(Mth.wrapDegrees(targetRot[0] - currentRot[0]));
-        float pitchDiff = Math.abs(targetRot[1] - currentRot[1]);
+    /** LAND_AIM throw phase: converge to the throw angle over a fixed human budget. */
+    private float getThrowAimSpeed() {
+        float[] currentRot = getCurrentAimRotations();
+        float yawDiff = Math.abs(Mth.wrapDegrees(throwYaw - currentRot[0]));
+        float pitchDiff = Math.abs(throwPitch - currentRot[1]);
+        return computeAimSpeed(yawDiff, pitchDiff, THROW_AIM_BUDGET_TICKS);
+    }
+
+    private float computeAimSpeed(float yawDiff, float pitchDiff, float budgetTicks) {
         float largestDiff = Math.max(yawDiff, pitchDiff);
-
-        float seconds = getAimBudgetTicks() / 20.0F;
+        float seconds = budgetTicks / 20.0F;
         float internalMultiplier = getRotationSpeedMultiplier();
         float requiredSpeed = largestDiff / Math.max(0.001F, seconds * internalMultiplier);
         float speed = Mth.clamp(requiredSpeed * AIM_SPEED_BUFFER, MIN_AIM_SPEED, MAX_AIM_SPEED);
@@ -849,6 +998,14 @@ public final class PearlCatch extends Module {
         float pitchDiff = Math.abs(targetRot[1] - currentRot[1]);
         float threshold = isBlatantAim() ? 2.0f : 3.0f;
         return yawDiff <= threshold && pitchDiff <= threshold;
+    }
+
+    /** True when the applied rotation (silent or real camera) is on the target angles. */
+    private boolean hasReachedAngles(float targetYaw, float targetPitch) {
+        float[] currentRot = getCurrentAimRotations();
+        float yawDiff = Math.abs(Mth.wrapDegrees(targetYaw - currentRot[0]));
+        float pitchDiff = Math.abs(targetPitch - currentRot[1]);
+        return yawDiff <= 1.5f && pitchDiff <= 1.5f;
     }
 
     private boolean swapTo(int slot) {

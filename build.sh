@@ -5,6 +5,7 @@
 #   ./build.sh               build modules + client jar & upload to Discord
 #   ./build.sh --deploy      also copy the jar into the Prism Launcher instance
 #   ./build.sh --dev         build with dev defaults (no prod secrets needed)
+#   ./build.sh --self-contained   self-contained build: modules bundled, no auth/server needed
 #   ./build.sh --no-send     skip uploading the build to Discord
 #   ./build.sh --notes "..." attach changelog / notes to the Discord message
 # ==============================================================================
@@ -25,6 +26,7 @@ while [[ $# -gt 0 ]]; do
     case "$1" in
         --deploy) DEPLOY="true"; shift ;;
         --dev) MODE="dev"; shift ;;
+        --self-contained) MODE="self-contained"; shift ;;
         --no-send|--no-webhook) SEND_DISCORD="false"; shift ;;
         --send|--webhook) SEND_DISCORD="true"; shift ;;
         --notes|--changelog) RELEASE_NOTES="$2"; shift 2 ;;
@@ -41,6 +43,30 @@ if [[ "$MODE" == "dev" ]]; then
         echo "==> sending dev build to Discord"
         python3 "${ROOT}/server/scripts/send_build.py" --jar "$JAR" --mode "dev" ${RELEASE_NOTES:+--notes "$RELEASE_NOTES"} || true
     fi
+    exit 0
+fi
+
+if [[ "$MODE" == "self-contained" ]]; then
+    echo "==> self-contained build (modules bundled, no auth/server)"
+    cd "$ROOT"
+    ./gradlew build -PrespectSelfContained=true --console=plain
+    echo "==> obfuscating client jar"
+    ./gradlew obfuscate -PrespectSelfContained=true --console=plain
+    JAR="${ROOT}/build/libs/respect-b2-b2.0-obf.jar"
+    if [[ "$DEPLOY" == "true" ]]; then
+        if [[ -d "$PRISM_MODS" ]]; then
+            cp "$JAR" "${PRISM_MODS}/respect-b2-b2.0.jar"
+            echo "==> deployed to ${PRISM_MODS}"
+        else
+            echo "warning: Prism instance not found at ${PRISM_MODS} — jar not deployed" >&2
+        fi
+    fi
+    md5sum "$JAR"
+    if [[ "$SEND_DISCORD" == "true" && -f "${ROOT}/server/scripts/send_build.py" ]]; then
+        echo "==> uploading build to Discord"
+        python3 "${ROOT}/server/scripts/send_build.py" --jar "$JAR" --mode "self-contained" ${RELEASE_NOTES:+--notes "$RELEASE_NOTES"} || true
+    fi
+    echo "==> done"
     exit 0
 fi
 

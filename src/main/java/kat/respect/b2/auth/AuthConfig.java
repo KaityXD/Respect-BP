@@ -12,6 +12,7 @@ import java.nio.file.Paths;
 public final class AuthConfig {
 
     private static final Boolean DEV = detectDev();
+    private static final Boolean SELF_CONTAINED = AuthConstants.SELF_CONTAINED();
 
     public static String getServerUrl() {
         return AuthConstants.SERVER_URL().replaceAll("/+$", "");
@@ -40,7 +41,15 @@ public final class AuthConfig {
      * when -Drespect.dev=true. Shipped jars are never dev.
      */
     public static boolean isDevMode() {
-        return DEV;
+        return DEV || SELF_CONTAINED;
+    }
+
+    /**
+     * True when this jar was built with -PrespectSelfContained=true: modules
+     * are embedded in the jar and the auth server is never contacted.
+     */
+    public static boolean isSelfContained() {
+        return SELF_CONTAINED;
     }
 
     private static boolean detectDev() {
