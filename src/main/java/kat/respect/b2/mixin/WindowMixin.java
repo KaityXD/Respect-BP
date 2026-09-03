@@ -1,6 +1,10 @@
 package kat.respect.b2.mixin;
 
+import kat.respect.b2.event.EventBus;
+import kat.respect.b2.event.events.OverlayRenderEvent;
 import kat.respect.b2.gui.ClickGuiScreen;
+import kat.respect.b2.nanovg.NanoVGFrame;
+import kat.respect.b2.render.Renderer2D;
 import net.minecraft.client.Minecraft;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -21,6 +25,11 @@ public class WindowMixin {
         Minecraft mc = (Minecraft) (Object) this;
         if (mc.screen instanceof ClickGuiScreen gui && gui.isNanoVGActive()) {
             gui.renderNanoVG();
+        }
+        // Module overlay pass (Notifications, future HUD elements): drawn on top
+        // of everything, including the ClickGUI.
+        if (Renderer2D.isNanoVGActive() && EventBus.INSTANCE.hasListeners(OverlayRenderEvent.class)) {
+            NanoVGFrame.render((vg, w, h) -> EventBus.INSTANCE.post(new OverlayRenderEvent(vg, w, h)));
         }
     }
 }

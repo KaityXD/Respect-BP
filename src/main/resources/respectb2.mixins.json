@@ -27,7 +27,9 @@
 		"MinecraftMixin",
 		"IAbstractContainerScreenAccessor",
 		"IInventoryAccessor",
-		"HitboxMixin"
+		"HitboxMixin",
+		"ModelBlockRendererMixin",
+		"GuiMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

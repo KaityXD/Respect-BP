@@ -21,13 +21,20 @@ import java.util.Map;
  * sidebar on the left (plus a Config entry) and the module/settings content
  * on the right. The header drags the panel around and has a button to jump
  * back to Window mode.
+ *
+ * Layout: the sidebar entries stretch to fill the full height (two-line
+ * entries: name + meta), the content area has a category header with a
+ * description, and the scrolling list fades out at the bottom edge instead of
+ * being cut off mid-row.
  */
 public class PanelModeGui {
-    private static final int SIDEBAR_W = 100;
+    private static final int SIDEBAR_W = 104;
     private static final int CONTENT_W = 300;
     private static final int HEADER_H = 22;
-    private static final int ENTRY_H = 17;
-    private static final int MAX_PANEL_H = 380;
+    private static final int SIDEBAR_PAD = 12;
+    private static final int CONTENT_HEADER_H = 38;
+    private static final int LIST_FADE_H = 22;
+    private static final int MAX_PANEL_H = 400;
 
     private static final Category[] CATEGORIES = {
             Category.COMBAT,
@@ -38,6 +45,10 @@ public class PanelModeGui {
             Category.INTERFACE
     };
     private static final int CONFIG_INDEX = CATEGORIES.length;
+
+    /** Shared colors for the list bottom-fade gradient. */
+    private static final NVGColor FADE_TOP_C = NVGColor.calloc();
+    private static final NVGColor FADE_BOTTOM_C = NVGColor.calloc();
 
     private final Map<Category, List<ModuleButton>> moduleButtons = new EnumMap<>(Category.class);
     private final Map<Category, List<ModuleButton>> allModuleButtons = new EnumMap<>(Category.class);
@@ -213,36 +224,45 @@ public class PanelModeGui {
         NvgUtil.setColor(col, theme.sidebarBg);
         NvgUtil.fillRect(vg, col, x, sidebarY, SIDEBAR_W, contentH);
 
+        // "CATEGORIES" section label
+        NvgUtil.setColor(col, NvgUtil.darken(theme.dimText, 0.15f));
+        NvgUtil.drawText(vg, col, "CATEGORIES", x + 10f, sidebarY + 7f, 8f, NvgUtil.ALIGN_LEFT_TOP);
+
+        // Entries stretch to fill the sidebar height, two lines each.
         int entryCount = CATEGORIES.length + 1;
+        float entriesTop = sidebarY + 20f;
+        float entriesBottom = y + panelH - 8f;
+        float entryH = (entriesBottom - entriesTop) / entryCount;
+
         for (int i = 0; i < entryCount; i++) {
-            float ey = sidebarY + i * ENTRY_H;
+            float ey = entriesTop + i * entryH;
             boolean selected = i == selectedIndex;
-            boolean hovered = mouseX >= x && mouseX <= x + SIDEBAR_W && mouseY >= ey && mouseY <= ey + ENTRY_H;
+            boolean hovered = mouseX >= x && mouseX <= x + SIDEBAR_W && mouseY >= ey && mouseY <= ey + entryH;
 
             if (selected) {
                 NvgUtil.setColor(col, NvgUtil.withAlpha(accentColor, 0x22));
-                NvgUtil.fillRounded(vg, col, x, ey, SIDEBAR_W, ENTRY_H, radius);
+                NvgUtil.fillRounded(vg, col, x + 3f, ey + 2f, SIDEBAR_W - 6f, entryH - 4f, radius);
                 NvgUtil.setColor(col, accentColor | 0xFF000000);
-                NvgUtil.fillRect(vg, col, x, ey, 2f, ENTRY_H);
+                NvgUtil.fillRect(vg, col, x + 3f, ey + 5f, 2f, entryH - 10f);
             } else if (hovered) {
                 NvgUtil.setColor(col, theme.rowHover);
-                NvgUtil.fillRounded(vg, col, x, ey, SIDEBAR_W, ENTRY_H, radius);
+                NvgUtil.fillRounded(vg, col, x + 3f, ey + 2f, SIDEBAR_W - 6f, entryH - 4f, radius);
             }
 
-            String label = i < CATEGORIES.length ? CATEGORIES[i].getDisplayName() : "Config";
+            boolean isConfig = i >= CATEGORIES.length;
+            String label = isConfig ? "Config" : CATEGORIES[i].getDisplayName();
             int textColor = selected ? (fontColor | 0xFF000000) : (hovered ? NvgUtil.brighten(theme.dimText, 0.35f) : theme.dimText);
             NvgUtil.setColor(col, textColor);
-            NvgUtil.drawText(vg, col, label, x + 8f, ey + 3.5f, 9.5f, NvgUtil.ALIGN_LEFT_TOP);
+            NvgUtil.drawText(vg, col, label, x + 10f, ey + 5f, 10f, NvgUtil.ALIGN_LEFT_TOP);
 
-            if (i < CATEGORIES.length && ClickGuiSettings.showCounters.getValue()) {
-                NvgUtil.setColor(col, selected ? (fontColor | 0xFF000000) : NvgUtil.darken(theme.dimText, 0.25f));
-                NvgUtil.drawText(vg, col, counterTags.get(CATEGORIES[i]), x + SIDEBAR_W - 6f, ey + 3.5f, 8.5f, NvgUtil.ALIGN_RIGHT_TOP);
-            }
+            String meta = entryMeta(i);
+            NvgUtil.setColor(col, selected ? NvgUtil.brighten(theme.dimText, 0.2f) : NvgUtil.darken(theme.dimText, 0.15f));
+            NvgUtil.drawText(vg, col, meta, x + 10f, ey + 18f, 8f, NvgUtil.ALIGN_LEFT_TOP);
 
             if (hovered) {
-                hoveredDescriptionOut[0] = i < CATEGORIES.length
-                        ? "Browse " + CATEGORIES[i].getDisplayName() + " modules"
-                        : "Manage configs";
+                hoveredDescriptionOut[0] = isConfig
+                        ? "Manage configs"
+                        : "Browse " + CATEGORIES[i].getDisplayName() + " modules";
             }
         }
 
@@ -253,13 +273,25 @@ public class PanelModeGui {
         // Content
         float contentX = x + SIDEBAR_W;
         float contentY = sidebarY;
+        float listTop = contentY + CONTENT_HEADER_H;
+        float listH = contentH - CONTENT_HEADER_H;
 
         if (!configSelected()) {
-            NvgUtil.save(vg);
-            NvgUtil.intersectScissor(vg, contentX, contentY, CONTENT_W, contentH);
-
+            // Category header: name + description + divider
             Category cat = CATEGORIES[selectedIndex];
-            float curY = contentY + scrollOffset;
+            NvgUtil.setColor(col, fontColor | 0xFF000000);
+            NvgUtil.drawText(vg, col, cat.getDisplayName(), contentX + 10f, contentY + 6f, 11.5f, NvgUtil.ALIGN_LEFT_TOP);
+
+            NvgUtil.setColor(col, theme.dimText);
+            NvgUtil.drawText(vg, col, categoryDescription(cat), contentX + 10f, contentY + 21f, 8f, NvgUtil.ALIGN_LEFT_TOP);
+
+            NvgUtil.setColor(col, NvgUtil.withAlpha(accentColor, 0x44));
+            NvgUtil.fillRect(vg, col, contentX + 10f, contentY + CONTENT_HEADER_H - 1.5f, CONTENT_W - 20f, 1f);
+
+            NvgUtil.save(vg);
+            NvgUtil.intersectScissor(vg, contentX, listTop, CONTENT_W, listH);
+
+            float curY = listTop + scrollOffset;
             List<ModuleButton> buttons = moduleButtons.get(cat);
             for (ModuleButton b : buttons) {
                 int bh = b.getHeight();
@@ -271,13 +303,47 @@ public class PanelModeGui {
             }
 
             NvgUtil.restore(vg);
-        } else {
-            embeddedConfig.setEmbedded(true, (int) contentH);
+
+            // Bottom fade so clipped rows melt into the panel instead of being cut.
+            int fadeTop = (int) (listTop + listH - LIST_FADE_H);
+            NvgUtil.setColor(FADE_TOP_C, NvgUtil.withAlpha(theme.panelBg, 0x00));
+            NvgUtil.setColor(FADE_BOTTOM_C, theme.panelBg);
+            NvgUtil.fillGradient(vg, paint, FADE_TOP_C, FADE_BOTTOM_C,
+                    (int) contentX, fadeTop, CONTENT_W, LIST_FADE_H, 0f, true);        } else {
+            embeddedConfig.setEmbedded(true, (int) (contentH - CONTENT_HEADER_H));
             embeddedConfig.setX((int) contentX);
-            embeddedConfig.setY((int) contentY);
+            embeddedConfig.setY((int) (contentY + CONTENT_HEADER_H));
             embeddedConfig.setWidth(CONTENT_W);
             embeddedConfig.renderNanoVG(vg, col, paint, mouseX, mouseY, headerColor, fontColor, accentColor, hoveredDescriptionOut, screenW, screenH);
         }
+    }
+
+    private String entryMeta(int index) {
+        if (index >= CATEGORIES.length) {
+            return "Save / load";
+        }
+        Category cat = CATEGORIES[index];
+        List<ModuleButton> buttons = moduleButtons.get(cat);
+        int enabled = 0;
+        for (ModuleButton b : buttons) {
+            if (b.getModule().isEnabled()) enabled++;
+        }
+        if (ClickGuiSettings.showCounters.getValue()) {
+            return counterTags.get(cat);
+        }
+        return enabled + " enabled";
+    }
+
+    private String categoryDescription(Category cat) {
+        return switch (cat) {
+            case COMBAT -> "Attack, defense and combat utility";
+            case MOVEMENT -> "Speed, mobility and movement tricks";
+            case RENDER -> "Visuals, esp and world rendering";
+            case WORLD -> "World and block interaction";
+            case MISC -> "Utility and quality-of-life";
+            case INTERFACE -> "HUD, clicks and client interface";
+            default -> "Modules";
+        };
     }
 
     private void renderModeButton(long vg, NVGColor col, float mouseX, float mouseY, int iconColor, String[] hoveredDescriptionOut) {
@@ -335,8 +401,11 @@ public class PanelModeGui {
 
         // Sidebar -> select entry
         float sidebarY = y + HEADER_H;
-        if (mouseX >= x && mouseX <= x + SIDEBAR_W && mouseY >= sidebarY && mouseY <= sidebarY + (CATEGORIES.length + 1) * ENTRY_H) {
-            int idx = (int) ((mouseY - sidebarY) / ENTRY_H);
+        int entryCount = CATEGORIES.length + 1;
+        float entriesTop = sidebarY + 20f;
+        float entryH = (y + panelH - 8f - entriesTop) / entryCount;
+        if (mouseX >= x && mouseX <= x + SIDEBAR_W && mouseY >= entriesTop && mouseY <= entriesTop + entryCount * entryH) {
+            int idx = (int) ((mouseY - entriesTop) / entryH);
             if (btn == 0 && idx >= 0 && idx <= CONFIG_INDEX) {
                 if (idx != selectedIndex) {
                     selectedIndex = idx;
@@ -350,7 +419,8 @@ public class PanelModeGui {
         float contentX = x + SIDEBAR_W;
         float contentY = sidebarY;
         if (!configSelected()) {
-            float curY = contentY + scrollOffset;
+            float listTop = contentY + CONTENT_HEADER_H;
+            float curY = listTop + scrollOffset;
             float visibleBottom = lastScreenH - 4f;
             List<ModuleButton> buttons = moduleButtons.get(CATEGORIES[selectedIndex]);
             for (ModuleButton b : buttons) {
@@ -369,7 +439,8 @@ public class PanelModeGui {
         dragging = false;
         if (!configSelected()) {
             float contentY = y + HEADER_H;
-            float curY = contentY + scrollOffset;
+            float listTop = contentY + CONTENT_HEADER_H;
+            float curY = listTop + scrollOffset;
             List<ModuleButton> buttons = moduleButtons.get(CATEGORIES[selectedIndex]);
             for (ModuleButton b : buttons) {
                 int bh = b.getHeight();
@@ -389,7 +460,8 @@ public class PanelModeGui {
         }
         if (!configSelected()) {
             float contentY = y + HEADER_H;
-            float curY = contentY + scrollOffset;
+            float listTop = contentY + CONTENT_HEADER_H;
+            float curY = listTop + scrollOffset;
             List<ModuleButton> buttons = moduleButtons.get(CATEGORIES[selectedIndex]);
             for (ModuleButton b : buttons) {
                 int bh = b.getHeight();
@@ -405,8 +477,9 @@ public class PanelModeGui {
     public boolean mouseScrolled(int mouseX, int mouseY, double scrollAmount, double speedMultiplier) {
         float contentX = x + SIDEBAR_W;
         float contentY = y + HEADER_H;
-        int contentH = panelHeight() - HEADER_H;
-        if (mouseX < contentX || mouseX > contentX + CONTENT_W || mouseY < contentY || mouseY > contentY + contentH) {
+        float listTop = contentY + CONTENT_HEADER_H;
+        int contentH = panelHeight() - HEADER_H - CONTENT_HEADER_H;
+        if (mouseX < contentX || mouseX > contentX + CONTENT_W || mouseY < listTop || mouseY > listTop + contentH) {
             return false;
         }
 

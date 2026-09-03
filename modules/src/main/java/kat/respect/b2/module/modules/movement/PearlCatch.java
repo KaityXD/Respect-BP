@@ -344,12 +344,19 @@ public final class PearlCatch extends Module {
             return;
         }
 
+        // Throw at the deadline even if the camera is a few degrees off — the
+        // charge's 1.5-block acceptance absorbs the residual lag. Without this
+        // the check bounces TRACKING/PRE_THROW until the tracking timeout and
+        // the catch fires seconds late (or misses entirely).
+        boolean deadlineReached = targetPlan != null
+                && ticksSinceThrow >= targetPlan.pearlTick - targetPlan.travelTicks - 1;
+
         // Aim at the fresh solution this tick, then check reach against it. Comparing
         // against last tick's aim fails every tick for a falling pearl (its angular
         // motion exceeds the 2-3 degree threshold) and stalls the catch until the
         // tracking timeout.
         aimAt(targetAimPoint);
-        if (!hasReachedAimPoint(targetAimPoint)) {
+        if (!hasReachedAimPoint(targetAimPoint) && !deadlineReached) {
             state = State.TRACKING;
             return;
         }
@@ -934,6 +941,12 @@ public final class PearlCatch extends Module {
         // Only the silent engine snaps (Blatant); the camera always rotates smoothly.
         if (isBlatantAim() && silentAim.getValue()) return 10.0F; // RotationHandler: speed >= 10 snaps
 
+        // With the camera driven by the real view, the aim must keep up with a
+        // falling pearl or the convergence check never passes and the catch
+        // stalls until the tracking timeout. Near-instant convergence still
+        // looks like a fast flick (GCD-grid snapped) and keeps the catch alive.
+        if (!silentAim.getValue()) return 9.9F;
+
         float[] currentRot = getCurrentAimRotations();
         float yawDiff = Math.abs(Mth.wrapDegrees(targetYaw - currentRot[0]));
         float pitchDiff = Math.abs(targetPitch - currentRot[1]);
@@ -961,7 +974,13 @@ public final class PearlCatch extends Module {
 
     private int getAimBudgetTicks() {
         if (targetPlan == null) return 1;
-        return Math.max(1, Math.min(4, targetPlan.travelTicks - 1));
+        // Converge before the charge must leave: the plan meets the pearl at
+        // pearlTick, the charge needs travelTicks to get there, so the launch
+        // happens at pearlTick - travelTicks. Budget = remaining ticks until
+        // launch, clamped — slow when there is time, fast near the deadline.
+        int launchTick = targetPlan.pearlTick - targetPlan.travelTicks;
+        int remaining = launchTick - Math.max(0, mc.player.tickCount - pearlThrowTick);
+        return Mth.clamp(remaining, 1, 8);
     }
 
     private float getRotationSpeedMultiplier() {
@@ -996,7 +1015,10 @@ public final class PearlCatch extends Module {
 
         float yawDiff = Math.abs(Mth.wrapDegrees(targetRot[0] - currentRot[0]));
         float pitchDiff = Math.abs(targetRot[1] - currentRot[1]);
-        float threshold = isBlatantAim() ? 2.0f : 3.0f;
+        // The camera aim trails a falling pearl by a few degrees per tick; the
+        // charge's acceptance absorbs it, so allow a looser lock when the real
+        // view is driven instead of the packets.
+        float threshold = !silentAim.getValue() ? 5.0f : (isBlatantAim() ? 2.0f : 3.0f);
         return yawDiff <= threshold && pitchDiff <= threshold;
     }
 

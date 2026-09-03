@@ -7,9 +7,10 @@ import kat.respect.b2.module.Category;
 import kat.respect.b2.module.Module;
 import kat.respect.b2.module.modules.misc.AutoInventoryTotem;
 import kat.respect.b2.module.setting.BooleanSetting;
+import kat.respect.b2.module.setting.EnumSetting;
 import kat.respect.b2.module.setting.KeySetting;
 import kat.respect.b2.module.setting.NumberSetting;
-import kat.respect.b2.util.ChatUtils;
+import kat.respect.b2.util.AdaptiveRotationEngine;
 import kat.respect.b2.util.PacketUtils;
 import kat.respect.b2.util.RotationHandler;
 import kat.respect.b2.util.TimerUtil;
@@ -18,8 +19,6 @@ import net.minecraft.core.Direction;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.vehicle.minecart.AbstractMinecart;
 import net.minecraft.world.item.CrossbowItem;
 import net.minecraft.world.item.Item;
@@ -33,28 +32,37 @@ import net.minecraft.world.phys.Vec3;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * Xbow cart ("expo"): silent-rotation macro that places a rail + TNT minecart
- * next to the target, lights a fire between the player and the cart, then
- * fires a charged crossbow through it. The arrow passes through the fire,
- * ignites, and hits the cart — a flaming arrow detonates a TNT minecart with
- * an explosion scaled by the arrow's velocity, and a crossbow always fires at
- * max velocity.
+ * Xbow cart ("expo"): places a rail + TNT minecart on the block under your
+ * crosshair, lights a fire between the player and the cart, then fires a
+ * charged crossbow through it. The arrow passes through the fire, ignites, and
+ * hits the cart — a flaming arrow detonates a TNT minecart with an explosion
+ * scaled by the arrow's velocity, and a crossbow always fires at max velocity.
+ *
+ * Like SafeAnchor, the rotation is driven by a Mode: SILENT rewrites the
+ * packets (camera stays free — anti-cheat safe placements), CAMERA turns the
+ * real view to each placement spot at a configurable speed and waits until the
+ * aim is on it. Placement is always where you look; the crossbow shot is never
+ * aimed by the module — the arrow flies where you look.
  */
 public final class XbowCart extends Module {
+
+    public enum Mode {
+        SILENT, CAMERA
+    }
 
     private enum Step {
         IDLE, LOAD, PLACE_RAIL, PLACE_CART, IGNITE, FIRE, RESTORE
     }
 
     private final KeySetting triggerKey = new KeySetting("Trigger", "Hold this key to run the sequence", GLFW.GLFW_KEY_UNKNOWN);
-    private final NumberSetting range = new NumberSetting("Range", "Max distance to acquire the target", 8.0, 2.0, 16.0, 0.5);
-    private final NumberSetting fov = new NumberSetting("FOV", "Target cone around your crosshair", 90.0, 0.0, 180.0, 1.0);
-    private final BooleanSetting autoAim = new BooleanSetting("Auto Aim", "Silent rotations toward each step target", true);
+    private final EnumSetting<Mode> mode = new EnumSetting<>("Mode", "SILENT = packet rotations, camera free. CAMERA = the real view turns to each placement spot", Mode.SILENT);
+    private final NumberSetting rotationSpeed = new NumberSetting("Rotation Speed", "Degrees per second while aiming (CAMERA mode)", 180.0, 30.0, 360.0, 5.0);
     private final BooleanSetting autoLoad = new BooleanSetting("Auto Load", "Charge the crossbow first if it is not loaded", true);
     private final BooleanSetting ignite = new BooleanSetting("Ignite", "Light a fire between you and the cart so the arrow ignites", true);
     private final NumberSetting delay = new NumberSetting("Delay", "Ticks between sequence actions", 1.0, 0.0, 5.0, 1.0);
     private final BooleanSetting swapBack = new BooleanSetting("Swap Back", "Restore the previous hotbar slot", true);
-    private final BooleanSetting notifications = new BooleanSetting("Notifications", "Chat feedback when the sequence fails", true);
+
+    private final AdaptiveRotationEngine rotationEngine = new AdaptiveRotationEngine();
 
     private Step step = Step.IDLE;
     private final TimerUtil timer = new TimerUtil();
@@ -73,8 +81,9 @@ public final class XbowCart extends Module {
     private BlockPos firePos = null;
 
     public XbowCart() {
-        super("XbowCart", "Crossbow cart: places rail + TNT minecart near the target, ignites it and fires a charged crossbow through fire", Category.COMBAT);
-        addSettings(triggerKey, range, fov, autoAim, autoLoad, ignite, delay, swapBack, notifications);
+        super("XbowCart", "Places rail + TNT minecart where you look, ignites it and fires a charged crossbow through fire", Category.COMBAT);
+        rotationSpeed.setVisibility(() -> mode.getValue() == Mode.CAMERA);
+        addSettings(triggerKey, mode, rotationSpeed, autoLoad, ignite, delay, swapBack);
     }
 
     @Override
@@ -84,14 +93,14 @@ public final class XbowCart extends Module {
 
     @Override
     protected void onDisable() {
-        abortSequence(false);
+        abortSequence();
     }
 
     @EventHandler
     public void onMotion(MotionEvent event) {
         if (event.getState() != MotionEvent.State.PRE) return;
         if (mc.player == null || mc.level == null || mc.gameMode == null || mc.screen != null) {
-            if (step != Step.IDLE) abortSequence(false);
+            if (step != Step.IDLE) abortSequence();
             return;
         }
 
@@ -113,12 +122,14 @@ public final class XbowCart extends Module {
     // ===================================================================
 
     private void startSequence() {
-        LivingEntity target = findTarget();
-        if (target == null) {
-            notify("No target found in range/FOV");
+        // Placement is always where the player is looking — no target locking.
+        supportPos = findLookedAtSupportBlock();
+        if (supportPos == null) {
             resetSequence();
             return;
         }
+        railPos = supportPos.above();
+        firePos = ignite.getValue() ? findFireBlock() : null;
 
         xbowSlot = findItemSlot(Items.CROSSBOW);
         railSlot = findItemSlot(Items.RAIL);
@@ -126,12 +137,10 @@ public final class XbowCart extends Module {
         fnSlot = ignite.getValue() ? findItemSlot(Items.FLINT_AND_STEEL) : -1;
 
         if (xbowSlot == -1 || railSlot == -1 || cartSlot == -1) {
-            notify("Missing crossbow/rail/TNT minecart in hotbar");
             resetSequence();
             return;
         }
         if (ignite.getValue() && fnSlot == -1) {
-            notify("Missing flint and steel in hotbar");
             resetSequence();
             return;
         }
@@ -139,25 +148,14 @@ public final class XbowCart extends Module {
         ItemStack xbow = mc.player.getInventory().getItem(xbowSlot);
         if (!CrossbowItem.isCharged(xbow)) {
             if (!autoLoad.getValue()) {
-                notify("Crossbow not loaded (enable Auto Load)");
                 resetSequence();
                 return;
             }
             if (mc.player.getProjectile(xbow).isEmpty()) {
-                notify("No arrows for the crossbow");
                 resetSequence();
                 return;
             }
         }
-
-        supportPos = findSupportBlock(target);
-        if (supportPos == null) {
-            notify("No valid placement spot near target");
-            resetSequence();
-            return;
-        }
-        railPos = supportPos.above();
-        firePos = ignite.getValue() ? findFireBlock() : null;
 
         originalSlot = PacketUtils.getSelectedSlot();
         AutoInventoryTotem.blocked = true;
@@ -214,8 +212,7 @@ public final class XbowCart extends Module {
         }
 
         if (timer.delay(4000f)) {
-            abortSequence(true);
-            notify("Crossbow load timed out");
+            abortSequence();
         }
     }
 
@@ -226,11 +223,10 @@ public final class XbowCart extends Module {
             step = Step.PLACE_CART;
             return;
         }
+        if (!aimReady(Vec3.atCenterOf(supportPos).add(0, 0.5, 0))) return;
         PacketUtils.setSelectedSlot(railSlot);
-        aimAt(Vec3.atCenterOf(supportPos).add(0, 0.5, 0));
-        BlockHitResult hit = new BlockHitResult(
-                Vec3.atCenterOf(supportPos).add(0, 0.5, 0), Direction.UP, supportPos, false);
-        PacketUtils.placeBlock(hit);
+        PacketUtils.placeBlock(new BlockHitResult(
+                Vec3.atCenterOf(supportPos).add(0, 0.5, 0), Direction.UP, supportPos, false));
         timer.reset();
         step = Step.PLACE_CART;
     }
@@ -242,8 +238,8 @@ public final class XbowCart extends Module {
             step = Step.IGNITE;
             return;
         }
+        if (!aimReady(Vec3.atCenterOf(railPos).add(0, 0.3, 0))) return;
         PacketUtils.setSelectedSlot(cartSlot);
-        aimAt(Vec3.atCenterOf(railPos).add(0, 0.3, 0));
         PacketUtils.sendUseItemOn(new BlockHitResult(
                 Vec3.atCenterOf(railPos), Direction.UP, railPos, false), InteractionHand.MAIN_HAND);
         timer.reset();
@@ -264,8 +260,8 @@ public final class XbowCart extends Module {
             step = Step.FIRE;
             return;
         }
+        if (!aimReady(Vec3.atCenterOf(firePos).add(0, 0.5, 0))) return;
         PacketUtils.setSelectedSlot(fnSlot);
-        aimAt(Vec3.atCenterOf(firePos).add(0, 0.5, 0));
         PacketUtils.placeBlock(new BlockHitResult(
                 Vec3.atCenterOf(firePos).add(0, 0.5, 0), Direction.UP, firePos, false));
         timer.reset();
@@ -285,13 +281,12 @@ public final class XbowCart extends Module {
                 step = Step.LOAD;
                 return;
             }
-            abortSequence(true);
-            notify("Crossbow is not loaded");
+            abortSequence();
             return;
         }
 
         PacketUtils.setSelectedSlot(xbowSlot);
-        aimAt(findCartAimPoint());
+        // The shot is never silently aimed: the arrow flies where you look.
         mc.gameMode.useItem(mc.player, InteractionHand.MAIN_HAND);
         timer.reset();
         step = Step.RESTORE;
@@ -309,17 +304,15 @@ public final class XbowCart extends Module {
         resetSequence();
     }
 
-    private void abortSequence(boolean silent) {
+    private void abortSequence() {
         mc.options.keyUse.setDown(false);
         if (mc.player != null && mc.gameMode != null && mc.player.isUsingItem()) {
             mc.gameMode.releaseUsingItem(mc.player);
         }
         RotationHandler.clearSilent();
+        rotationEngine.reset();
         if (step != Step.IDLE && swapBack.getValue() && originalSlot != -1 && mc.player != null) {
             PacketUtils.setSelectedSlot(originalSlot);
-        }
-        if (!silent) {
-            notify("Sequence aborted");
         }
         resetSequence();
     }
@@ -338,17 +331,46 @@ public final class XbowCart extends Module {
         loadStarted = false;
         loadRetried = false;
         RotationHandler.clearSilent();
+        rotationEngine.reset();
         AutoInventoryTotem.blocked = false;
     }
 
     // ===================================================================
-    //  Aiming
+    //  Aiming (SafeAnchor-style: Mode drives the rotation engine)
     // ===================================================================
 
-    private void aimAt(Vec3 point) {
-        if (!autoAim.getValue() || point == null) return;
-        float[] rots = rotationsTo(point);
-        RotationHandler.setSilent(rots[0], rots[1], 10.0f, RotationHandler.PRIORITY_HIGHEST);
+    /**
+     * Aims at the given placement spot and reports whether the rotation is on
+     * it. SILENT: packet rotations, instant, camera stays free. CAMERA: the
+     * real view converges through the engine at the configured speed and this
+     * returns false until it has.
+     */
+    private boolean aimReady(Vec3 point) {
+        if (point == null) return true;
+        if (mode.getValue() == Mode.SILENT) {
+            float[] rots = rotationsTo(point);
+            RotationHandler.setSilent(rots[0], rots[1], 10.0f, RotationHandler.PRIORITY_HIGHEST);
+            return true;
+        }
+
+        float engineSpeed = Mth.clamp((float) (rotationSpeed.getValue() / 36.0 * 9.5), 0.1f, 9.5f);
+        rotationEngine
+                .setSpeed(engineSpeed)
+                .setTolerance(1.0f)
+                .setClampStepToRemaining(true)
+                .setScaleAxesProportionally(true)
+                .setAccelerationMode(AdaptiveRotationEngine.AccelerationMode.CUBIC)
+                .setJitterEnabled(false);
+        rotationEngine.setWorldTarget(point.x, point.y, point.z);
+
+        int iterations = Math.max(10, Math.round(rotationSpeed.getValue().floatValue() * 6.0f));
+        rotationEngine.update(iterations);
+
+        mc.player.setYRot(rotationEngine.getCurrentYaw());
+        mc.player.yRotO = rotationEngine.getPreviousYaw();
+        mc.player.setXRot(rotationEngine.getCurrentPitch());
+        mc.player.xRotO = rotationEngine.getPreviousPitch();
+        return rotationEngine.isComplete();
     }
 
     private float[] rotationsTo(Vec3 aimPoint) {
@@ -366,57 +388,16 @@ public final class XbowCart extends Module {
     //  World queries
     // ===================================================================
 
-    private LivingEntity findTarget() {
-        double rangeD = range.getValue();
-        double fovD = fov.getValue();
-        Vec3 eyes = mc.player.getEyePosition();
-        Vec3 look = mc.player.getLookAngle();
-
-        LivingEntity best = null;
-        double bestAngle = Double.MAX_VALUE;
-
-        for (Entity entity : mc.level.getEntities(null, mc.player.getBoundingBox().inflate(rangeD))) {
-            if (!(entity instanceof Player living) || !living.isAlive()) continue;
-            if (living == mc.player || living == mc.getCameraEntity()) continue;
-            if (living.isCreative() || living.isSpectator()) continue;
-            if (kat.respect.b2.friend.FriendManager.INSTANCE.isFriend(living.getGameProfile().name())) continue;
-            if (mc.player.distanceTo(living) > rangeD) continue;
-            if (!mc.player.hasLineOfSight(living)) continue;
-
-            Vec3 dir = living.getBoundingBox().getCenter().subtract(eyes).normalize();
-            double angle = Math.toDegrees(Math.acos(Mth.clamp(look.dot(dir), -1.0, 1.0)));
-            if (fovD > 0 && angle > fovD) continue;
-
-            if (angle < bestAngle) {
-                bestAngle = angle;
-                best = living;
-            }
-        }
-        return best;
-    }
-
-    /** Solid block to place the rail on: under the target's feet, then nearby. */
-    private BlockPos findSupportBlock(LivingEntity target) {
-        BlockPos feet = target.blockPosition();
+    /** The block under the crosshair: no target, no decision — place where you look. */
+    private BlockPos findLookedAtSupportBlock() {
         double reach = mc.player.blockInteractionRange() + 0.5;
-
-        BlockPos[] candidates = new BlockPos[]{
-                feet, feet.below(),
-                feet.north(), feet.south(), feet.east(), feet.west(),
-                feet.north().below(), feet.south().below(), feet.east().below(), feet.west().below()
-        };
-
-        BlockPos best = null;
-        double bestDist = Double.MAX_VALUE;
-        for (BlockPos pos : candidates) {
-            if (!isValidSupport(pos, reach)) continue;
-            double dist = mc.player.getEyePosition().distanceTo(Vec3.atCenterOf(pos));
-            if (dist < bestDist) {
-                bestDist = dist;
-                best = pos;
-            }
-        }
-        return best;
+        Vec3 eyes = mc.player.getEyePosition();
+        Vec3 end = eyes.add(mc.player.getLookAngle().scale(reach));
+        BlockHitResult hit = mc.level.clip(new ClipContext(
+                eyes, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, mc.player));
+        if (hit.getType() != HitResult.Type.BLOCK) return null;
+        BlockPos support = hit.getDirection() == Direction.UP ? hit.getBlockPos() : hit.getBlockPos().below();
+        return isValidSupport(support, reach) ? support : null;
     }
 
     private boolean isValidSupport(BlockPos pos, double reach) {
@@ -473,12 +454,6 @@ public final class XbowCart extends Module {
         return null;
     }
 
-    private Vec3 findCartAimPoint() {
-        AbstractMinecart cart = findCartEntity();
-        if (cart != null) return cart.position().add(0, 0.3, 0);
-        return Vec3.atCenterOf(railPos).add(0, 0.3, 0);
-    }
-
     private int findItemSlot(Item item) {
         for (int i = 0; i < 9; i++) {
             ItemStack stack = mc.player.getInventory().getItem(i);
@@ -487,11 +462,5 @@ public final class XbowCart extends Module {
             }
         }
         return -1;
-    }
-
-    private void notify(String message) {
-        if (notifications.getValue()) {
-            ChatUtils.info(message);
-        }
     }
 }

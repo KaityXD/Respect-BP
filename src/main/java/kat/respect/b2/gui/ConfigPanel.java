@@ -2,7 +2,7 @@ package kat.respect.b2.gui;
 
 import kat.respect.b2.config.ConfigManager;
 import kat.respect.b2.bridge.ClickGuiSettings;
-import kat.respect.b2.util.ChatUtils;
+import kat.respect.b2.util.NotificationManager;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -201,20 +201,20 @@ public class ConfigPanel {
         newConfigName = "";
         textboxFocused = false;
         refresh();
-        ChatUtils.info("Saved config §b" + name);
+        NotificationManager.push("Config", "Saved config: " + name, NotificationManager.Type.SUCCESS);
     }
 
     private void saveConfig(String name) {
         ConfigManager.getInstance().saveConfig(name);
         refresh();
-        ChatUtils.info("Saved config §b" + name);
+        NotificationManager.push("Config", "Saved config: " + name, NotificationManager.Type.SUCCESS);
     }
 
     private void loadConfig(String name) {
         if (ConfigManager.getInstance().loadConfig(name)) {
-            ChatUtils.info("Loaded config §b" + name);
+            NotificationManager.push("Config", "Loaded config: " + name, NotificationManager.Type.SUCCESS);
         } else {
-            ChatUtils.warn("Config §b" + name + "§e not found");
+            NotificationManager.push("Config", "Config not found: " + name, NotificationManager.Type.WARNING);
         }
         refresh();
     }
@@ -222,7 +222,7 @@ public class ConfigPanel {
     private void deleteConfig(String name) {
         ConfigManager.getInstance().deleteConfig(name);
         refresh();
-        ChatUtils.info("Deleted config §b" + name);
+        NotificationManager.push("Config", "Deleted config: " + name, NotificationManager.Type.INFO);
     }
 
     // ---- rendering ------------------------------------------------------------

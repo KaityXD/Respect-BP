@@ -22,6 +22,9 @@ public final class NvgUtil {
 
     private static final float[] textBounds = new float[4];
 
+    /** Reusable color object for the ARGB-int convenience overloads below. */
+    private static final NVGColor SHARED = NVGColor.create();
+
     private NvgUtil() {}
 
     // --- Colors --------------------------------------------------------------
@@ -123,6 +126,34 @@ public final class NvgUtil {
     }
 
     // --- Shapes ----------------------------------------------------------------
+
+    // ARGB-int convenience overloads (no NVGColor juggling needed by callers).
+    // Note: SHARED is mutated per call — do not stash the color between calls.
+
+    public static void fillRect(long vg, float x, float y, float w, float h, int argb) {
+        setColor(SHARED, argb);
+        fillRect(vg, SHARED, x, y, w, h);
+    }
+
+    public static void fillRounded(long vg, float x, float y, float w, float h, float r, int argb) {
+        setColor(SHARED, argb);
+        fillRounded(vg, SHARED, x, y, w, h, r);
+    }
+
+    public static void strokeRounded(long vg, float x, float y, float w, float h, float r, float lineW, int argb) {
+        setColor(SHARED, argb);
+        strokeRounded(vg, SHARED, x, y, w, h, r, lineW);
+    }
+
+    public static void fillCircle(long vg, float cx, float cy, float r, int argb) {
+        setColor(SHARED, argb);
+        fillCircle(vg, SHARED, cx, cy, r);
+    }
+
+    public static void drawText(long vg, String text, float x, float y, float size, int argb, int align) {
+        setColor(SHARED, argb);
+        drawText(vg, SHARED, text, x, y, size, align);
+    }
 
     public static void fillRect(long vg, NVGColor c, float x, float y, float w, float h) {
         if (w <= 0 || h <= 0) return;

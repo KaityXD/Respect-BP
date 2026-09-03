@@ -1,4 +1,4 @@
-package kat.respect.b2.module.modules.client;
+package kat.respect.b2.module.modules.misc;
 
 import kat.respect.b2.module.Category;
 import kat.respect.b2.module.Module;
@@ -12,7 +12,7 @@ public class DiscordPresence extends Module {
     private long startTimestamp;
 
     public DiscordPresence() {
-        super("DiscordRPC", "Shows your Respect Client activity on Discord", Category.CLIENT);
+        super("DiscordRPC", "Shows your Respect Client activity on Discord", Category.MISC);
         addSettings(showServerIp, showElapsedTime);
     }
 

@@ -130,10 +130,16 @@ public class ModuleButton {
         GuiTheme theme = GuiTheme.current();
         float radius = GuiTheme.radius();
 
-        // Row hover highlight — soft white translucent layer.
+        // Row hover highlight — inset rounded pill so rows read as cards.
         if (hovered) {
             NvgUtil.setColor(col, theme.rowHover);
-            NvgUtil.fillRounded(vg, col, x + 1f, y + 0.5f, width - 2f, rowH - 1f, radius);
+            NvgUtil.fillRounded(vg, col, x + 3f, y + 0.5f, width - 6f, rowH - 1f, radius);
+        }
+
+        // Enabled state: short accent bar on the left edge.
+        if (enabled) {
+            NvgUtil.setColor(col, accentColor | 0xFF000000);
+            NvgUtil.fillRect(vg, col, x + 3f, y + 2.5f, 2f, rowH - 5f);
         }
 
         float fontSize = rowH >= 18 ? 10.5f : (rowH >= 16 ? 10.0f : 9.5f);
@@ -143,7 +149,7 @@ public class ModuleButton {
         int idleText = hovered ? (fontColor | 0xFF000000) : theme.dimText;
         int textCol = NvgUtil.lerpColor(idleText, accentColor | 0xFF000000, enableAnim);
         NvgUtil.setColor(col, textCol);
-        NvgUtil.drawText(vg, col, module.getName(), x + 5f, y + textOffsetY, fontSize, NvgUtil.ALIGN_LEFT_TOP);
+        NvgUtil.drawText(vg, col, module.getName(), x + 9f, y + textOffsetY, fontSize, NvgUtil.ALIGN_LEFT_TOP);
 
         // Chevron hint on the right when the module has settings.
         if (!settingComponents.isEmpty()) {

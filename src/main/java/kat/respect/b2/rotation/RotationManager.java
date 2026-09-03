@@ -386,7 +386,7 @@ public class RotationManager {
         float relativeYaw = Mth.wrapDegrees(Mth.wrapDegrees(managedYaw) - movementYaw);
         float relativeRadians = relativeYaw * (float) (Math.PI / 180.0);
         float forwardProjection = (float) Math.cos(relativeRadians);
-        float leftProjection = (float) -Math.sin(relativeRadians);
+        float leftProjection = (float) Math.sin(relativeRadians);
         boolean pressForward = forwardProjection >= MOVEMENT_THRESHOLD;
         boolean pressLeft = leftProjection >= MOVEMENT_THRESHOLD;
         boolean pressRight = leftProjection <= -MOVEMENT_THRESHOLD;
@@ -432,21 +432,26 @@ public class RotationManager {
         remappedKeys = null;
     }
 
-    /** Rotates the given yaw by the pressed WASD combination (Vape's adjustMovementYaw). */
+    /**
+     * Rotates the given yaw by the pressed WASD combination (LB's getMovementDirectionOfInput).
+     * The result feeds {@link kat.respect.b2.util.MovementUtil#withStrafe}, whose direction is
+     * (-sin(yaw), cos(yaw)): at yaw 0 (south) strafing left must land on +X (east), so left is a
+     * NEGATIVE offset. Vape's original had these signs flipped, which sent left-strafe boosts right.
+     */
     public float adjustMovementYaw(float yaw, boolean forward, boolean left, boolean right, boolean back) {
         float adjustedYaw = yaw;
         if (forward && left) {
-            adjustedYaw += 45.0f;
-        } else if (back && left) {
-            adjustedYaw += 135.0f;
-        } else if (left) {
-            adjustedYaw += 90.0f;
-        } else if (forward && right) {
             adjustedYaw -= 45.0f;
-        } else if (back && right) {
+        } else if (back && left) {
             adjustedYaw -= 135.0f;
-        } else if (right) {
+        } else if (left) {
             adjustedYaw -= 90.0f;
+        } else if (forward && right) {
+            adjustedYaw += 45.0f;
+        } else if (back && right) {
+            adjustedYaw += 135.0f;
+        } else if (right) {
+            adjustedYaw += 90.0f;
         } else if (back) {
             adjustedYaw += 180.0f;
         }

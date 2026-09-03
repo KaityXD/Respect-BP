@@ -5,6 +5,7 @@ import kat.respect.b2.event.EventBus;
 import kat.respect.b2.event.EventHandler;
 import kat.respect.b2.event.events.PacketEvent;
 import kat.respect.b2.util.ChatUtils;
+import kat.respect.b2.util.NotificationManager;
 import net.minecraft.network.protocol.game.ServerboundChatPacket;
 
 import java.util.List;
@@ -75,7 +76,7 @@ public final class CommandManager {
                 }
                 String name = args[2];
                 ConfigManager.getInstance().saveConfig(name);
-                ChatUtils.info("Config saved: " + name);
+                NotificationManager.push("Config", "Config saved: " + name, NotificationManager.Type.SUCCESS);
             }
             case "load" -> {
                 if (args.length < 3) {
@@ -85,9 +86,9 @@ public final class CommandManager {
                 String name = args[2];
                 boolean ok = ConfigManager.getInstance().loadConfig(name);
                 if (ok) {
-                    ChatUtils.info("Config loaded: " + name);
+                    NotificationManager.push("Config", "Config loaded: " + name, NotificationManager.Type.SUCCESS);
                 } else {
-                    ChatUtils.error("Config not found: " + name);
+                    NotificationManager.push("Config", "Config not found: " + name, NotificationManager.Type.ERROR);
                 }
             }
             case "list" -> {
@@ -106,9 +107,9 @@ public final class CommandManager {
                 String name = args[2];
                 boolean ok = ConfigManager.getInstance().deleteConfig(name);
                 if (ok) {
-                    ChatUtils.info("Deleted config: " + name);
+                    NotificationManager.push("Config", "Deleted config: " + name, NotificationManager.Type.INFO);
                 } else {
-                    ChatUtils.error("Config file not found to delete: " + name);
+                    NotificationManager.push("Config", "Config not found: " + name, NotificationManager.Type.ERROR);
                 }
             }
             case "share", "upload" -> {
@@ -117,27 +118,28 @@ public final class CommandManager {
                     return;
                 }
                 if (kat.respect.b2.auth.AuthConfig.isSelfContained()) {
-                    ChatUtils.error("Config sharing is unavailable in self-contained builds.");
+                    NotificationManager.push("Config", "Config sharing is unavailable in self-contained builds.",
+                            NotificationManager.Type.ERROR);
                     return;
                 }
                 String name = args[2];
                 String content = ConfigManager.getInstance().exportConfig(name);
                 if (content == null) {
-                    ChatUtils.error("Config not found: " + name);
+                    NotificationManager.push("Config", "Config not found: " + name, NotificationManager.Type.ERROR);
                     return;
                 }
-                ChatUtils.info("Uploading config \"" + name + "\" to the cloud…");
+                NotificationManager.push("Config", "Uploading config \"" + name + "\" to the cloud…",
+                        NotificationManager.Type.INFO);
                 Thread t = new Thread(() -> {
                     String code = kat.respect.b2.auth.AuthClient.uploadConfig(name, content);
                     net.minecraft.client.Minecraft.getInstance().execute(() -> {
                         if (code == null) {
-                            ChatUtils.error("Upload failed.");
+                            NotificationManager.push("Config", "Upload failed.", NotificationManager.Type.ERROR);
                         } else if (code.startsWith("ERR:")) {
-                            ChatUtils.error(code.substring(4));
+                            NotificationManager.push("Config", code.substring(4), NotificationManager.Type.ERROR);
                         } else {
-                            ChatUtils.info("Shared! Code: §a" + code);
-                            ChatUtils.info("Anyone can import it with §a.config import " + code
-                                    + "§f, or fetch it in Discord with /config get.");
+                            NotificationManager.push("Config", "Shared! Code: " + code
+                                    + " — import it with .config import " + code, NotificationManager.Type.SUCCESS);
                         }
                     });
                 }, "respect-config-share");
@@ -150,27 +152,32 @@ public final class CommandManager {
                     return;
                 }
                 if (kat.respect.b2.auth.AuthConfig.isSelfContained()) {
-                    ChatUtils.error("Config sharing is unavailable in self-contained builds.");
+                    NotificationManager.push("Config", "Config sharing is unavailable in self-contained builds.",
+                            NotificationManager.Type.ERROR);
                     return;
                 }
                 String code = args[2];
-                ChatUtils.info("Fetching shared config…");
+                NotificationManager.push("Config", "Fetching shared config…", NotificationManager.Type.INFO);
                 Thread t = new Thread(() -> {
                     String[] cfg = kat.respect.b2.auth.AuthClient.importConfig(code);
                     net.minecraft.client.Minecraft.getInstance().execute(() -> {
                         if (cfg == null) {
-                            ChatUtils.error("Could not fetch config (bad code, expired session, or server offline).");
+                            NotificationManager.push("Config", "Could not fetch config (bad code, expired session, or server offline).",
+                                    NotificationManager.Type.ERROR);
                             return;
                         }
                         String name = cfg[0];
                         if (ConfigManager.getInstance().writeConfig(name, cfg[1])) {
                             if (ConfigManager.getInstance().loadConfig(name)) {
-                                ChatUtils.info("Imported and applied config: " + name);
+                                NotificationManager.push("Config", "Imported and applied config: " + name,
+                                        NotificationManager.Type.SUCCESS);
                             } else {
-                                ChatUtils.info("Downloaded config: " + name + " (run .config load " + name + " to apply)");
+                                NotificationManager.push("Config", "Downloaded config: " + name
+                                        + " (run .config load " + name + " to apply)", NotificationManager.Type.INFO);
                             }
                         } else {
-                            ChatUtils.error("Failed to save the downloaded config.");
+                            NotificationManager.push("Config", "Failed to save the downloaded config.",
+                                    NotificationManager.Type.ERROR);
                         }
                     });
                 }, "respect-config-import");

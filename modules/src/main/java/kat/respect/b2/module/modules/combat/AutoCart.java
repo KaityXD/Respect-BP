@@ -2,70 +2,76 @@ package kat.respect.b2.module.modules.combat;
 
 import kat.respect.b2.event.EventHandler;
 import kat.respect.b2.event.events.MotionEvent;
-import kat.respect.b2.event.events.Render3DEvent;
 import kat.respect.b2.mixin.IMinecraftAccessor;
 import kat.respect.b2.module.Category;
 import kat.respect.b2.module.Module;
+import kat.respect.b2.module.modules.misc.AutoInventoryTotem;
 import kat.respect.b2.module.setting.BooleanSetting;
-import kat.respect.b2.module.setting.EnumSetting;
 import kat.respect.b2.module.setting.KeySetting;
 import kat.respect.b2.module.setting.NumberSetting;
 import kat.respect.b2.util.PacketUtils;
 import kat.respect.b2.util.RotationHandler;
-import kat.respect.b2.util.SmoothRotation;
-import kat.respect.b2.util.TrajectoryLaunchUtils;
+import kat.respect.b2.util.TimerUtil;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.vehicle.minecart.AbstractMinecart;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import org.lwjgl.glfw.GLFW;
 
+/**
+ * AutoCart ("our own"): flame-bow cart pvp. Places a rail + TNT minecart, then
+ * draws the bow for {@code Charge Ticks} and releases a flaming arrow into the
+ * cart — the arrow ignites the TNT cart and it blows up.
+ *
+ * Placement is never "AI": with Auto Aim ON the spot is picked next to the
+ * locked target and every action is silent-aimed. With Auto Aim OFF no target
+ * is scanned and no spot is chosen — the rail goes on the block under your
+ * crosshair and you aim the shot yourself. The module only automates the
+ * placement and the draw/release.
+ */
 public final class AutoCart extends Module {
 
-    public enum AimMode { CAMERA, SILENT }
-
-    public enum Trigger { USE_KEY, HOLD_KEY }
-
     private enum Step {
-        IDLE, AIM, CHARGE, RELEASE, WAIT_RAIL, PLACE_RAIL, WAIT_CART, PLACE_CART, RESTORE
+        IDLE, PLACE_RAIL, PLACE_CART, CHARGE, RELEASE, RESTORE
     }
 
-    private final EnumSetting<AimMode> aimMode = new EnumSetting<>("Aim Mode",
-            "CAMERA = rotates the real view, the arrow goes where it aims. SILENT = packet rotations only.", AimMode.CAMERA);
-    private final EnumSetting<Trigger> trigger = new EnumSetting<>("Trigger",
-            "USE_KEY = auto-runs when you press use with a flame bow. HOLD_KEY = hold a key.", Trigger.USE_KEY);
-    private final KeySetting triggerKey = new KeySetting("Trigger Key", "Key held to run the sequence (Trigger: Hold Key).", -1);
-    private final BooleanSetting autoAim = new BooleanSetting("Auto Aim", "Aim at the target automatically", true);
-    private final NumberSetting rotationSpeed = new NumberSetting("Rotation Speed", "Degrees per second while aiming (CAMERA mode)", 180.0, 30.0, 360.0, 5.0);
-    private final NumberSetting chargeTicks = new NumberSetting("Charge Ticks", "Bow charge for the weak shot", 2.0, 1.0, 6.0, 1.0);
-    private final NumberSetting range = new NumberSetting("Range", "Max distance to acquire the target", 8.0, 2.0, 16.0, 0.5);
-    private final NumberSetting fov = new NumberSetting("FOV", "Target cone around your crosshair", 90.0, 0.0, 180.0, 1.0);
-    private final BooleanSetting prediction = new BooleanSetting("Prediction", "Predict the arrow landing point for the cart", true);
-    private final NumberSetting placeDelay = new NumberSetting("Place Delay", "Ticks between actions after the shot", 1.0, 0.0, 5.0, 1.0);
+    private final KeySetting triggerKey = new KeySetting("Trigger", "Hold this key to run the sequence", GLFW.GLFW_KEY_UNKNOWN);
+    private final NumberSetting range = new NumberSetting("Range", "Max distance to acquire the target (Auto Aim)", 8.0, 2.0, 16.0, 0.5);
+    private final NumberSetting fov = new NumberSetting("FOV", "Target cone around your crosshair (Auto Aim)", 90.0, 0.0, 180.0, 1.0);
+    private final BooleanSetting autoAim = new BooleanSetting("Auto Aim",
+            "ON: lock a target and place + shoot at it. OFF: place where you look, aim the shot yourself", true);
+    private final NumberSetting chargeTicks = new NumberSetting("Charge Ticks", "Bow charge for the shot (low = short flat shot)", 2.0, 1.0, 6.0, 1.0);
+    private final NumberSetting delay = new NumberSetting("Delay", "Ticks between sequence actions", 1.0, 0.0, 5.0, 1.0);
     private final BooleanSetting swapBack = new BooleanSetting("Swap Back", "Restore the previous hotbar slot", true);
 
     private Step step = Step.IDLE;
-    private int stepCounter = 0;
-    private int waitTicks = 0;
-    private LivingEntity target;
-    private int originalSlot = -1;
-    private BlockHitResult landingHit;
-    private boolean triggerKeyWasDown = false;
+    private final TimerUtil timer = new TimerUtil();
+    private boolean triggerWasDown = false;
     private boolean charging = false;
-    private final SmoothRotation smoothRotation = new SmoothRotation();
+
+    private int originalSlot = -1;
+    private int bowSlot = -1;
+    private int railSlot = -1;
+    private int cartSlot = -1;
+    private BlockPos supportPos = null;
+    private BlockPos railPos = null;
 
     public AutoCart() {
-        super("AutoCart", "Cart pvp: flame bow weak shot, predicts the arrow landing, places rail + TNT minecart there to explode", Category.COMBAT);
-        triggerKey.setVisibility(() -> trigger.getValue() == Trigger.HOLD_KEY);
-        rotationSpeed.setVisibility(() -> aimMode.getValue() == AimMode.CAMERA);
-        addSettings(aimMode, trigger, triggerKey, autoAim, rotationSpeed, chargeTicks, range, fov, prediction, placeDelay, swapBack);
+        super("AutoCart", "Places rail + TNT minecart and shoots it with a flame bow", Category.COMBAT);
+        addSettings(triggerKey, range, fov, autoAim, chargeTicks, delay, swapBack);
     }
 
     @Override
@@ -76,246 +82,210 @@ public final class AutoCart extends Module {
     @Override
     protected void onDisable() {
         abortSequence();
-        resetSequence();
     }
 
     @EventHandler
     public void onMotion(MotionEvent event) {
         if (event.getState() != MotionEvent.State.PRE) return;
-        if (mc.player == null || mc.level == null || mc.screen != null) {
-            abortSequence();
+        if (mc.player == null || mc.level == null || mc.gameMode == null || mc.screen != null) {
+            if (step != Step.IDLE) abortSequence();
             return;
         }
 
+        boolean down = triggerKey.isPressed();
         if (step == Step.IDLE) {
-            if (shouldTrigger()) {
+            if (down && !triggerWasDown) {
                 startSequence();
             }
+            triggerWasDown = down;
             return;
         }
-
-        if (step == Step.AIM || step == Step.CHARGE) {
-            if (target == null || !target.isAlive() || !isHoldingFlameBow()) {
-                abortSequence();
-                return;
-            }
-        }
+        triggerWasDown = down;
 
         tickSequence();
     }
 
-    /** Frame-driven camera aim: advances the smooth rotation once per rendered frame. */
-    @EventHandler
-    public void onRender3D(Render3DEvent event) {
-        if (mc.player == null || step != Step.AIM || aimMode.getValue() != AimMode.CAMERA) return;
-        smoothRotation.update();
-        smoothRotation.apply();
-    }
-
-    private boolean shouldTrigger() {
-        switch (trigger.getValue()) {
-            case HOLD_KEY -> {
-                boolean down = triggerKey.isPressed();
-                if (down && !triggerKeyWasDown) {
-                    triggerKeyWasDown = true;
-                    return true;
-                }
-                if (!down) triggerKeyWasDown = false;
-                return false;
-            }
-            default -> {
-                return mc.options.keyUse.consumeClick() && isHoldingFlameBow();
-            }
-        }
-    }
+    // ===================================================================
+    //  Sequence
+    // ===================================================================
 
     private void startSequence() {
-        originalSlot = PacketUtils.getSelectedSlot();
-        target = findTarget();
-        if (target == null) {
+        if (autoAim.getValue()) {
+            LivingEntity target = findTarget();
+            if (target == null) {
+                resetSequence();
+                return;
+            }
+            supportPos = findSupportBlock(target);
+        } else {
+            // Manual: the rail goes exactly where the player is looking.
+            supportPos = findLookedAtSupportBlock();
+            if (supportPos == null) {
+                resetSequence();
+                return;
+            }
+        }
+        if (supportPos == null) {
             resetSequence();
             return;
         }
-        if (autoAim.getValue() && aimMode.getValue() == AimMode.CAMERA) {
-            step = Step.AIM;
-        } else {
-            startCharge();
+        railPos = supportPos.above();
+
+        bowSlot = findFlameBowSlot();
+        railSlot = findItemSlot(Items.RAIL);
+        cartSlot = findItemSlot(Items.TNT_MINECART);
+
+        if (bowSlot == -1) {
+            resetSequence();
+            return;
         }
+        if (railSlot == -1 || cartSlot == -1) {
+            resetSequence();
+            return;
+        }
+        if (mc.player.getProjectile(mc.player.getInventory().getItem(bowSlot)).isEmpty()) {
+            resetSequence();
+            return;
+        }
+
+        originalSlot = PacketUtils.getSelectedSlot();
+        AutoInventoryTotem.blocked = true;
+        timer.reset();
+        step = Step.PLACE_RAIL;
     }
 
     private void tickSequence() {
         switch (step) {
-            case AIM -> {
-                if (++stepCounter > 80) {
-                    abortSequence();
-                    return;
-                }
-                Vec3 aimPoint = computeAimPoint(target);
-                if (aimMode.getValue() == AimMode.CAMERA) {
-                    // Frame-driven camera aim: the Render3DEvent handler advances
-                    // the rotation each frame; here we just feed it the target.
-                    smoothRotation
-                            .setSpeed(rotationSpeed.getValue().floatValue())
-                            .setTolerance(1.0f)
-                            .setTarget(aimPoint);
-                    if (smoothRotation.isDone()) {
-                        startCharge();
-                        return;
-                    }
-                } else {
-                    float[] rots = rotationsTo(aimPoint);
-                    float currentYaw = mc.player.getYRot();
-                    float currentPitch = mc.player.getXRot();
-
-                    if (Math.abs(Mth.wrapDegrees(rots[0] - currentYaw)) < 1.0f
-                            && Math.abs(rots[1] - currentPitch) < 1.0f) {
-                        startCharge();
-                        return;
-                    }
-
-                    float maxStep = Math.max(1.0f, rotationSpeed.getValue().floatValue() / 20.0f);
-                    float nextYaw = currentYaw + Mth.clamp(Mth.wrapDegrees(rots[0] - currentYaw), -maxStep, maxStep);
-                    float nextPitch = Mth.clamp(currentPitch + Mth.clamp(rots[1] - currentPitch, -maxStep, maxStep), -90f, 90f);
-                    mc.player.setYRot(nextYaw);
-                    mc.player.yRotO = nextYaw;
-                    mc.player.setXRot(nextPitch);
-                    mc.player.xRotO = nextPitch;
-                }
-            }
-            case CHARGE -> {
-                stepCounter++;
-                if (stepCounter >= chargeTicks.getValue().intValue()) {
-                    releaseShot();
-                }
-            }
-            case RELEASE -> {
-                mc.gameMode.releaseUsingItem(mc.player);
-                mc.options.keyUse.setDown(false);
-                RotationHandler.clearSilent();
-                charging = false;
-
-                if (prediction.getValue()) {
-                    landingHit = predictLanding();
-                }
-                if (landingHit == null || landingHit.getType() != HitResult.Type.BLOCK) {
-                    step = Step.RESTORE;
-                    return;
-                }
-                landingHit = normalizeLandingHit(landingHit);
-                if (landingHit == null) {
-                    step = Step.RESTORE;
-                    return;
-                }
-
-                int railSlot = findItemSlot(Items.RAIL);
-                int cartSlot = findItemSlot(Items.TNT_MINECART);
-                if (railSlot == -1 || cartSlot == -1) {
-                    step = Step.RESTORE;
-                    return;
-                }
-
-                waitTicks = placeDelay.getValue().intValue();
-                step = Step.WAIT_RAIL;
-            }
-            case WAIT_RAIL -> {
-                if (--waitTicks <= 0) step = Step.PLACE_RAIL;
-            }
-            case PLACE_RAIL -> {
-                int railSlot = findItemSlot(Items.RAIL);
-                if (railSlot != -1) {
-                    PacketUtils.setSelectedSlot(railSlot);
-                    PacketUtils.placeBlock(landingHit);
-                    waitTicks = placeDelay.getValue().intValue();
-                    step = Step.WAIT_CART;
-                } else {
-                    step = Step.RESTORE;
-                }
-            }
-            case WAIT_CART -> {
-                if (--waitTicks <= 0) step = Step.PLACE_CART;
-            }
-            case PLACE_CART -> {
-                int cartSlot = findItemSlot(Items.TNT_MINECART);
-                if (cartSlot != -1) {
-                    PacketUtils.setSelectedSlot(cartSlot);
-                    PacketUtils.sendUseItemOn(new BlockHitResult(
-                            Vec3.atCenterOf(landingHit.getBlockPos()), Direction.UP, landingHit.getBlockPos(), false), InteractionHand.MAIN_HAND);
-                    waitTicks = placeDelay.getValue().intValue();
-                    step = Step.RESTORE;
-                } else {
-                    step = Step.RESTORE;
-                }
-            }
-            case RESTORE -> {
-                if (swapBack.getValue() && originalSlot != -1) {
-                    PacketUtils.setSelectedSlot(originalSlot);
-                }
-                resetSequence();
-            }
+            case PLACE_RAIL -> tickPlaceRail();
+            case PLACE_CART -> tickPlaceCart();
+            case CHARGE -> tickCharge();
+            case RELEASE -> tickRelease();
+            case RESTORE -> tickRestore();
         }
     }
 
-    private void startCharge() {
+    private void tickPlaceRail() {
+        if (!timer.delay(delay.getValue().floatValue() * 50f)) return;
+        if (mc.level.getBlockState(railPos).getBlock() == Blocks.RAIL) {
+            timer.reset();
+            step = Step.PLACE_CART;
+            return;
+        }
+        PacketUtils.setSelectedSlot(railSlot);
+        aimAt(Vec3.atCenterOf(supportPos).add(0, 0.5, 0));
+        PacketUtils.placeBlock(new BlockHitResult(
+                Vec3.atCenterOf(supportPos).add(0, 0.5, 0), Direction.UP, supportPos, false));
+        timer.reset();
+        step = Step.PLACE_CART;
+    }
+
+    private void tickPlaceCart() {
+        if (!timer.delay(delay.getValue().floatValue() * 50f)) return;
+        if (findCartEntity() != null) {
+            timer.reset();
+            step = Step.CHARGE;
+            return;
+        }
+        PacketUtils.setSelectedSlot(cartSlot);
+        aimAt(Vec3.atCenterOf(railPos).add(0, 0.3, 0));
+        PacketUtils.sendUseItemOn(new BlockHitResult(
+                Vec3.atCenterOf(railPos), Direction.UP, railPos, false), InteractionHand.MAIN_HAND);
+        timer.reset();
         step = Step.CHARGE;
-        stepCounter = 0;
-        charging = true;
-        mc.options.keyUse.setDown(true);
-        ((IMinecraftAccessor) mc).invokeStartUseItem();
-        if (autoAim.getValue() && aimMode.getValue() == AimMode.SILENT) {
-            Vec3 aimPoint = computeAimPoint(target);
-            float[] rots = rotationsTo(aimPoint);
-            RotationHandler.setSilent(rots[0], rots[1], 10.0f, RotationHandler.PRIORITY_HIGHEST);
+    }
+
+    private void tickCharge() {
+        if (!charging) {
+            PacketUtils.setSelectedSlot(bowSlot);
+            mc.options.keyUse.setDown(true);
+            ((IMinecraftAccessor) mc).invokeStartUseItem();
+            charging = true;
+            timer.reset();
+            return;
+        }
+
+        if (timer.delay(chargeTicks.getValue().floatValue() * 50f)) {
+            timer.reset();
+            step = Step.RELEASE;
         }
     }
 
-    private void releaseShot() {
-        step = Step.RELEASE;
+    private void tickRelease() {
+        if (!timer.delay(delay.getValue().floatValue() * 50f)) return;
+
+        // Aim first, then release in the same tick: the move packet carries the
+        // silent rotation and the release packet is processed right after it.
+        aimAt(findCartAimPoint());
+        mc.gameMode.releaseUsingItem(mc.player);
+        mc.options.keyUse.setDown(false);
+        RotationHandler.clearSilent();
         charging = false;
+        timer.reset();
+        step = Step.RESTORE;
     }
 
-    private BlockHitResult predictLanding() {
-        Vec3 spawn = TrajectoryLaunchUtils.getProjectileSpawnPos(mc.player, 1.0f);
-        float yaw = mc.player.getYRot();
-        float pitch = mc.player.getXRot();
-        float power = getPowerForTime(stepCounter);
-
-        Vec3 dir = Vec3.directionFromRotation(pitch, yaw);
-        Vec3 vel = dir.scale(3.0 * power);
-        Vec3 pos = spawn;
-
-        for (int t = 0; t < 400; t++) {
-            Vec3 next = pos.add(vel);
-            BlockHitResult hit = mc.level.clip(new ClipContext(
-                    pos, next, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, mc.player));
-            if (hit.getType() != HitResult.Type.MISS) {
-                return hit;
-            }
-            pos = next;
-            vel = vel.scale(0.99).add(0, -0.05, 0);
+    private void tickRestore() {
+        if (!timer.delay(delay.getValue().floatValue() * 50f)) return;
+        if (mc.player.isUsingItem()) {
+            mc.gameMode.releaseUsingItem(mc.player);
         }
-        return null;
+        mc.options.keyUse.setDown(false);
+        if (swapBack.getValue() && originalSlot != -1) {
+            PacketUtils.setSelectedSlot(originalSlot);
+        }
+        resetSequence();
     }
 
-    private BlockHitResult normalizeLandingHit(BlockHitResult hit) {
-        net.minecraft.core.BlockPos ground = hit.getBlockPos();
-        if (hit.getDirection() != Direction.UP) {
-            net.minecraft.core.BlockPos below = ground.below();
-            if (!mc.level.getBlockState(below).isAir() && !mc.level.getBlockState(below).canBeReplaced()) {
-                ground = below;
-            }
+    private void abortSequence() {
+        mc.options.keyUse.setDown(false);
+        if (mc.player != null && mc.gameMode != null && mc.player.isUsingItem()) {
+            mc.gameMode.releaseUsingItem(mc.player);
         }
-        if (mc.level.getBlockState(ground).isAir() || mc.level.getBlockState(ground).canBeReplaced()) {
-            return null;
+        RotationHandler.clearSilent();
+        charging = false;
+        if (step != Step.IDLE && swapBack.getValue() && originalSlot != -1 && mc.player != null) {
+            PacketUtils.setSelectedSlot(originalSlot);
         }
-        return new BlockHitResult(
-                Vec3.atCenterOf(ground).add(0, 1.0, 0), Direction.UP, ground, false);
+        resetSequence();
     }
 
-    private float getPowerForTime(int charge) {
-        float f = (float) charge / 20.0f;
-        f = (f * f + f * 2.0f) / 3.0f;
-        return Mth.clamp(f, 0.0f, 1.0f);
+    private void resetSequence() {
+        step = Step.IDLE;
+        originalSlot = -1;
+        bowSlot = -1;
+        railSlot = -1;
+        cartSlot = -1;
+        supportPos = null;
+        railPos = null;
+        charging = false;
+        RotationHandler.clearSilent();
+        AutoInventoryTotem.blocked = false;
     }
+
+    // ===================================================================
+    //  Aiming
+    // ===================================================================
+
+    private void aimAt(Vec3 point) {
+        if (!autoAim.getValue() || point == null) return;
+        float[] rots = rotationsTo(point);
+        RotationHandler.setSilent(rots[0], rots[1], 10.0f, RotationHandler.PRIORITY_HIGHEST);
+    }
+
+    private float[] rotationsTo(Vec3 aimPoint) {
+        Vec3 eyes = mc.player.getEyePosition();
+        double dx = aimPoint.x - eyes.x;
+        double dy = aimPoint.y - eyes.y;
+        double dz = aimPoint.z - eyes.z;
+        double dist = Math.sqrt(dx * dx + dz * dz);
+        float yaw = Mth.wrapDegrees((float) Math.toDegrees(Math.atan2(dz, dx)) - 90.0f);
+        float pitch = Mth.clamp((float) -Math.toDegrees(Math.atan2(dy, dist)), -90.0f, 90.0f);
+        return new float[]{yaw, pitch};
+    }
+
+    // ===================================================================
+    //  World queries
+    // ===================================================================
 
     private LivingEntity findTarget() {
         double rangeD = range.getValue();
@@ -346,38 +316,93 @@ public final class AutoCart extends Module {
         return best;
     }
 
-    private Vec3 computeAimPoint(LivingEntity entity) {
-        Vec3 feet = entity.position();
-        Vec3 toTarget = feet.subtract(mc.player.position());
-        toTarget = new Vec3(toTarget.x, 0, toTarget.z).normalize();
-        return feet.add(toTarget.scale(0.6)).add(0, 0.3, 0);
-    }
+    /** Solid block to place the rail on: under the target's feet, then nearby. */
+    private BlockPos findSupportBlock(LivingEntity target) {
+        BlockPos feet = target.blockPosition();
+        double reach = mc.player.blockInteractionRange() + 0.5;
 
-    private float[] rotationsTo(Vec3 aimPoint) {
-        Vec3 eyes = mc.player.getEyePosition();
-        double dx = aimPoint.x - eyes.x;
-        double dy = aimPoint.y - eyes.y;
-        double dz = aimPoint.z - eyes.z;
-        double dist = Math.sqrt(dx * dx + dz * dz);
-        float yaw = Mth.wrapDegrees((float) Math.toDegrees(Math.atan2(dz, dx)) - 90.0f);
-        float pitch = Mth.clamp((float) -Math.toDegrees(Math.atan2(dy, dist)), -90.0f, 90.0f);
-        return new float[]{yaw, pitch};
-    }
+        BlockPos[] candidates = new BlockPos[]{
+                feet, feet.below(),
+                feet.north(), feet.south(), feet.east(), feet.west(),
+                feet.north().below(), feet.south().below(), feet.east().below(), feet.west().below()
+        };
 
-    private boolean isHoldingFlameBow() {
-        ItemStack stack = mc.player.getMainHandItem();
-        if (!stack.is(Items.BOW)) return false;
-        var enchants = stack.getEnchantments();
-        if (enchants == null) return false;
-        for (var entry : enchants.entrySet()) {
-            if (entry.getKey().getRegisteredName().toLowerCase().contains("flame")) {
-                return true;
+        BlockPos best = null;
+        double bestDist = Double.MAX_VALUE;
+        for (BlockPos pos : candidates) {
+            if (!isValidSupport(pos, reach)) continue;
+            double dist = mc.player.getEyePosition().distanceTo(Vec3.atCenterOf(pos));
+            if (dist < bestDist) {
+                bestDist = dist;
+                best = pos;
             }
         }
-        return false;
+        return best;
     }
 
-    private int findItemSlot(net.minecraft.world.item.Item item) {
+    /** The block under the crosshair: no target, no decision — place where you look. */
+    private BlockPos findLookedAtSupportBlock() {
+        double reach = mc.player.blockInteractionRange() + 0.5;
+        Vec3 eyes = mc.player.getEyePosition();
+        Vec3 end = eyes.add(mc.player.getLookAngle().scale(reach));
+        BlockHitResult hit = mc.level.clip(new ClipContext(
+                eyes, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, mc.player));
+        if (hit.getType() != HitResult.Type.BLOCK) return null;
+        BlockPos support = hit.getDirection() == Direction.UP ? hit.getBlockPos() : hit.getBlockPos().below();
+        return isValidSupport(support, reach) ? support : null;
+    }
+
+    private boolean isValidSupport(BlockPos pos, double reach) {
+        if (pos == null || mc.level == null) return false;
+        var state = mc.level.getBlockState(pos);
+        if (state.isAir() || !state.isFaceSturdy(mc.level, pos, Direction.UP)) return false;
+        var above = mc.level.getBlockState(pos.above());
+        if (!above.isAir() && !above.canBeReplaced()) return false;
+        if (mc.player.getEyePosition().distanceTo(Vec3.atCenterOf(pos)) > reach) return false;
+        return hasLineOfSight(pos);
+    }
+
+    private boolean hasLineOfSight(BlockPos pos) {
+        Vec3 eye = mc.player.getEyePosition();
+        Vec3 target = Vec3.atCenterOf(pos).add(0, 0.5, 0);
+        BlockHitResult hit = mc.level.clip(new ClipContext(
+                eye, target, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, mc.player));
+        return hit.getType() == HitResult.Type.MISS || hit.getBlockPos().equals(pos);
+    }
+
+    private AbstractMinecart findCartEntity() {
+        if (railPos == null || mc.level == null) return null;
+        for (Entity entity : mc.level.getEntities(null, new AABB(railPos).inflate(1.5, 1.5, 1.5))) {
+            if (entity instanceof AbstractMinecart cart && cart.isAlive()) {
+                return cart;
+            }
+        }
+        return null;
+    }
+
+    private Vec3 findCartAimPoint() {
+        AbstractMinecart cart = findCartEntity();
+        if (cart != null) return cart.position().add(0, 0.3, 0);
+        return Vec3.atCenterOf(railPos).add(0, 0.3, 0);
+    }
+
+    /** Any hotbar slot holding a bow with the Flame enchantment. */
+    private int findFlameBowSlot() {
+        for (int i = 0; i < 9; i++) {
+            ItemStack stack = mc.player.getInventory().getItem(i);
+            if (!stack.is(Items.BOW)) continue;
+            var enchants = stack.getEnchantments();
+            if (enchants == null) continue;
+            for (var entry : enchants.entrySet()) {
+                if (entry.getKey().getRegisteredName().toLowerCase().contains("flame")) {
+                    return i;
+                }
+            }
+        }
+        return -1;
+    }
+
+    private int findItemSlot(Item item) {
         for (int i = 0; i < 9; i++) {
             ItemStack stack = mc.player.getInventory().getItem(i);
             if (!stack.isEmpty() && stack.is(item)) {
@@ -387,26 +412,4 @@ public final class AutoCart extends Module {
         return -1;
     }
 
-    private void abortSequence() {
-        if (charging) {
-            mc.options.keyUse.setDown(false);
-            charging = false;
-        }
-        RotationHandler.clearSilent();
-        if (step != Step.IDLE && swapBack.getValue() && originalSlot != -1 && mc.player != null) {
-            PacketUtils.setSelectedSlot(originalSlot);
-        }
-        resetSequence();
-    }
-
-    private void resetSequence() {
-        step = Step.IDLE;
-        stepCounter = 0;
-        waitTicks = 0;
-        target = null;
-        originalSlot = -1;
-        landingHit = null;
-        charging = false;
-        smoothRotation.reset();
-    }
 }
