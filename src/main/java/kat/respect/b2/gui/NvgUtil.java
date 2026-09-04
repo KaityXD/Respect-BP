@@ -368,6 +368,10 @@ public final class NvgUtil {
 
     /**
      * Drop shadow for sharp/rectangular panels.
+     * Each ring is an offset copy of the shape. For the rings to stay
+     * concentric with the base shape, the corner radius must grow by the
+     * same amount as the rect expands — otherwise the glow visibly pulls
+     * inwards at the rounded corners.
      */
     public static void drawShadow(long vg, NVGColor c, float x, float y, float w, float h, float radius, int shadowArgb) {
         if (w <= 0 || h <= 0) return;
@@ -375,11 +379,12 @@ public final class NvgUtil {
             float[] layers = { 4f, 3f, 2f, 1f };
             int[] alphas = { 6, 12, 20, 30 };
             for (int i = 0; i < layers.length; i++) {
+                float spread = layers[i];
                 setColor(c, shadowArgb, alphas[i] / 255f);
                 if (radius > 0) {
-                    fillRounded(vg, c, x - layers[i], y - layers[i], w + layers[i] * 2, h + layers[i] * 2, radius + layers[i] * 0.6f);
+                    fillRounded(vg, c, x - spread, y - spread, w + spread * 2, h + spread * 2, radius + spread);
                 } else {
-                    fillRect(vg, c, x - layers[i], y - layers[i], w + layers[i] * 2, h + layers[i] * 2);
+                    fillRect(vg, c, x - spread, y - spread, w + spread * 2, h + spread * 2);
                 }
             }
         } else {

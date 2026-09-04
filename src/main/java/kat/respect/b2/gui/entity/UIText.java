@@ -20,6 +20,7 @@ public class UIText extends UIEntity {
     private String cachedDisplay = "";
     private String lastInput = "";
     private float lastCheckW = -1;
+    private boolean centerVertically = false;
 
     public UIText(String text) {
         this.text = text != null ? text : "";
@@ -59,9 +60,20 @@ public class UIText extends UIEntity {
         return this;
     }
 
+    /** Vertically centers the glyph line inside the entity's own height. */
+    public UIText centerY() {
+        this.centerVertically = true;
+        return this;
+    }
+
     @Override
     protected void renderSelf(long vg, NVGColor col, NVGPaint paint, float mouseX, float mouseY) {
         if (text == null || text.isEmpty()) return;
+
+        float drawY = y;
+        if (centerVertically && height > 0) {
+            drawY = y + Math.max(0f, (height - fontSize) * 0.5f);
+        }
 
         String toDraw = text;
         if (truncate && width > 10) {
@@ -92,9 +104,9 @@ public class UIText extends UIEntity {
 
         NvgUtil.setColor(col, color);
         if (shadow) {
-            NvgUtil.drawTextShadow(vg, col, col, toDraw, x, y, fontSize, align);
+            NvgUtil.drawTextShadow(vg, col, col, toDraw, x, drawY, fontSize, align);
         } else {
-            NvgUtil.drawText(vg, col, toDraw, x, y, fontSize, align);
+            NvgUtil.drawText(vg, col, toDraw, x, drawY, fontSize, align);
         }
     }
 }

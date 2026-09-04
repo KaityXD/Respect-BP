@@ -4,20 +4,20 @@ import kat.respect.b2.gui.GuiTheme;
 import kat.respect.b2.gui.NvgUtil;
 import kat.respect.b2.module.Module;
 import net.minecraft.client.input.MouseButtonEvent;
+import org.lwjgl.glfw.GLFW;
 import org.lwjgl.nanovg.NVGColor;
 import org.lwjgl.nanovg.NVGPaint;
 
 import java.util.function.Consumer;
 
 /**
- * Modern 2-column module card widget matching AtlasClient v2.
- * Displays module title, truncated description, and right-aligned iOS toggle switch.
- * Features glowing purple border and active tint when enabled.
+ * Modern 2-column module card widget.
+ * Displays module title, description, keybind badge, and settings hint.
+ * Features glowing border, active accent indicator bar, and smooth tint when enabled.
  */
 public class UIModuleCard extends UIEntity {
 
     private final Module module;
-    private final UISwitch toggleSwitch;
     private Consumer<Module> openSettingsListener;
 
     private String cachedTruncatedDesc = "";
@@ -26,16 +26,8 @@ public class UIModuleCard extends UIEntity {
 
     public UIModuleCard(Module module) {
         this.module = module;
-        this.height = 50f;
+        this.height = 46f;
         this.radius = 8f;
-
-        this.toggleSwitch = new UISwitch(module.isEnabled());
-        this.toggleSwitch.onToggle(checked -> {
-            if (module.isEnabled() != checked) {
-                module.toggle();
-            }
-        });
-        add(toggleSwitch);
     }
 
     public Module getModule() {
@@ -48,19 +40,6 @@ public class UIModuleCard extends UIEntity {
     }
 
     @Override
-    public void layout() {
-        if (!visible) return;
-        super.layout();
-
-        // Position switch on the right edge
-        float switchW = toggleSwitch.getWidth();
-        float switchH = toggleSwitch.getHeight();
-        toggleSwitch.setX(x + width - switchW - 14f);
-        toggleSwitch.setY(y + (height - switchH) * 0.5f);
-        toggleSwitch.setChecked(module.isEnabled());
-    }
-
-    @Override
     protected void renderSelf(long vg, NVGColor col, NVGPaint paint, float mouseX, float mouseY) {
         boolean enabled = module.isEnabled();
         float activeP = anim("active", enabled ? 1.0f : 0.0f, 14.0f);
@@ -69,29 +48,65 @@ public class UIModuleCard extends UIEntity {
         GuiTheme theme = GuiTheme.current();
         int accentColor = theme.accentColor | 0xFF000000;
 
-        // Card background: Idle #171524, Active #1F1938, Hover brightened
+        // Card background: Idle #171524, Active #1E1835, Hover brightened
         int idleBg = NvgUtil.lerpColor(0xFF171524, 0xFF1D1B2D, hoverP);
-        int activeBg = NvgUtil.lerpColor(0xFF1F1938, 0xFF261F47, hoverP);
+        int activeBg = NvgUtil.lerpColor(0xFF1E1835, 0xFF281F47, hoverP);
         int curBg = NvgUtil.lerpColor(idleBg, activeBg, activeP);
 
         NvgUtil.setColor(col, curBg);
         NvgUtil.fillRounded(vg, col, x, y, width, height, radius);
 
-        // Card border: Idle 0x14FFFFFF, Active glowing accent
-        int idleBorder = NvgUtil.lerpColor(0x14FFFFFF, 0x30FFFFFF, hoverP);
+        // Inset border so it stays strictly within the card bounding box
+        int idleBorder = NvgUtil.lerpColor(0x18FFFFFF, 0x35FFFFFF, hoverP);
         int activeBorder = NvgUtil.withAlpha(accentColor, Math.round(180 + 75 * hoverP));
         int curBorder = NvgUtil.lerpColor(idleBorder, activeBorder, activeP);
 
         NvgUtil.setColor(col, curBorder);
-        NvgUtil.strokeRounded(vg, col, x - 0.5f, y - 0.5f, width + 1f, height + 1f, radius, 1.0f);
+        NvgUtil.strokeRounded(vg, col, x + 0.5f, y + 0.5f, width - 1f, height - 1f, radius, 1.0f);
+
+        // Sleek left accent indicator bar when active
+        if (activeP > 0.01f) {
+            float barH = 16f * activeP;
+            float barY = y + (height - barH) * 0.5f;
+            NvgUtil.setColor(col, accentColor, activeP * 0.95f);
+            NvgUtil.fillRounded(vg, col, x + 3.5f, barY, 2.5f, barH, 1.25f);
+        }
+
+        // Right side indicators (settings chevron and keybind badge)
+        float rightEdge = x + width - 12f;
+
+        // Settings chevron hint on the right edge if module has settings
+        boolean hasSettings = !module.getSettings().isEmpty();
+        if (hasSettings) {
+            int chevronCol = NvgUtil.lerpColor(0x40FFFFFF, 0x90FFFFFF, hoverP);
+            chevronCol = NvgUtil.lerpColor(chevronCol, accentColor, activeP * 0.5f);
+            NvgUtil.setColor(col, chevronCol);
+            NvgUtil.drawChevronRight(vg, col, rightEdge - 2f, y + height * 0.5f, 2.5f);
+            rightEdge -= 14f;
+        }
+
+        // Keybind badge if module has a key assigned
+        if (module.getKey() > 0) {
+            String keyName = UIKeybind.getKeyName(module.getKey());
+            float keyW = NvgUtil.textWidth(vg, keyName, 8f) + 8f;
+            float keyH = 14f;
+            float keyX = rightEdge - keyW;
+            float keyY = y + (height - keyH) * 0.5f;
+
+            NvgUtil.setColor(col, 0x18FFFFFF);
+            NvgUtil.fillRounded(vg, col, keyX, keyY, keyW, keyH, 3f);
+            NvgUtil.setColor(col, 0x75FFFFFF);
+            NvgUtil.drawText(vg, col, keyName, keyX + keyW * 0.5f, keyY + 3f, 8f, NvgUtil.ALIGN_CENTER_TOP);
+            rightEdge -= keyW + 6f;
+        }
 
         // Left side text: Name + Description
         float textX = x + 12f;
-        float nameY = y + 10f;
-        float descY = y + 27f;
-        float maxTextW = Math.max(20f, width - 68f);
+        float nameY = y + 9.5f;
+        float descY = y + 25f;
+        float maxTextW = Math.max(20f, rightEdge - textX);
 
-        // Module Name: White when idle, vibrant lavender/accent when enabled
+        // Module Name: White when idle, vibrant accent when enabled
         int idleNameCol = NvgUtil.lerpColor(0xFFF1F5F9, 0xFFFFFFFF, hoverP);
         int activeNameCol = NvgUtil.brighten(accentColor, 0.25f);
         int nameColor = NvgUtil.lerpColor(idleNameCol, activeNameCol, activeP);
@@ -138,14 +153,8 @@ public class UIModuleCard extends UIEntity {
         int btn = event.buttonInfo().button();
 
         if (contains(mx, my)) {
-            // Check if switch handled click directly
-            if (toggleSwitch.contains(mx, my)) {
-                return toggleSwitch.mouseClicked(event);
-            }
-
             if (btn == 0) { // Left click -> toggle module
                 module.toggle();
-                toggleSwitch.setChecked(module.isEnabled());
                 return true;
             } else if (btn == 1) { // Right click -> open settings
                 if (openSettingsListener != null) {

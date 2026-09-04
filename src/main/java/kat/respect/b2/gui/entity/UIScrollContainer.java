@@ -34,18 +34,18 @@ public class UIScrollContainer extends UIEntity {
     public void layout() {
         if (!visible) return;
 
+        float contentH = computeInnerHeight();
+        float maxScroll = Math.min(0f, height - contentH);
+        if (targetScrollY < maxScroll) targetScrollY = maxScroll;
+        if (targetScrollY > 0f) targetScrollY = 0f;
+
         // Animate scroll towards target
         float dt = ClickGuiScreen.lastDt;
         float factor = 1.0f - (float) Math.exp(-18.0 * dt);
         scrollY += (targetScrollY - scrollY) * factor;
         if (Math.abs(targetScrollY - scrollY) < 0.2f) scrollY = targetScrollY;
 
-        float contentH = computeInnerHeight();
-        float maxScroll = Math.min(0f, height - contentH);
-        if (targetScrollY < maxScroll) targetScrollY = maxScroll;
-        if (targetScrollY > 0f) targetScrollY = 0f;
-
-        float availW = width - padLeft - padRight - 6f; // reserve 6px for scrollbar
+        float availW = Math.max(0f, width - padLeft - padRight - 6f); // reserve 6px for scrollbar
         float curX = x + padLeft;
         float curY = y + padTop + scrollY;
 
@@ -65,7 +65,7 @@ public class UIScrollContainer extends UIEntity {
             }
             case GRID -> {
                 int cols = Math.max(1, gridColumns);
-                float colW = (availW - (cols - 1) * gapX) / cols;
+                float colW = Math.max(0f, (availW - (cols - 1) * gapX) / cols);
                 int colIdx = 0;
                 float rowMaxH = 0;
                 float rowStartX = x + padLeft;
@@ -99,13 +99,47 @@ public class UIScrollContainer extends UIEntity {
 
     private float computeInnerHeight() {
         if (children.isEmpty()) return 0f;
-        float maxBottom = 0f;
-        for (UIEntity child : children) {
-            if (!child.visible) continue;
-            float b = (child.y - (y + scrollY)) + child.height + child.marginBottom;
-            if (b > maxBottom) maxBottom = b;
+        switch (layoutMode) {
+            case COLUMN -> {
+                float totalH = padTop;
+                for (UIEntity child : children) {
+                    if (!child.visible) continue;
+                    totalH += child.marginTop + child.height + child.marginBottom + gapY;
+                }
+                if (!children.isEmpty()) totalH -= gapY;
+                return totalH + padBottom;
+            }
+            case GRID -> {
+                int cols = Math.max(1, gridColumns);
+                float totalH = padTop;
+                float rowMaxH = 0;
+                int colIdx = 0;
+                for (UIEntity child : children) {
+                    if (!child.visible) continue;
+                    rowMaxH = Math.max(rowMaxH, child.height);
+                    colIdx++;
+                    if (colIdx >= cols) {
+                        totalH += rowMaxH + gapY;
+                        rowMaxH = 0;
+                        colIdx = 0;
+                    }
+                }
+                if (colIdx > 0) {
+                    totalH += rowMaxH + gapY;
+                }
+                if (totalH > padTop) totalH -= gapY;
+                return totalH + padBottom;
+            }
+            default -> {
+                float maxBottom = 0f;
+                for (UIEntity child : children) {
+                    if (!child.visible) continue;
+                    float b = (child.y - (y + scrollY)) + child.height + child.marginBottom;
+                    if (b > maxBottom) maxBottom = b;
+                }
+                return maxBottom + padBottom;
+            }
         }
-        return maxBottom + padBottom;
     }
 
     @Override

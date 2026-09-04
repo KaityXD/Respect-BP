@@ -9,8 +9,9 @@ import org.lwjgl.nanovg.NVGPaint;
 import java.util.function.Consumer;
 
 /**
- * Modern iOS / AtlasClient pill toggle switch.
- * Features buttery smooth knob translation, track color blend, and soft drop shadow.
+ * Modern iOS-style pill toggle switch.
+ * Compact, lean design: smooth knob translation, track color blend,
+ * and a tiny drop shadow — no heavy outline.
  */
 public class UISwitch extends UIEntity {
 
@@ -19,9 +20,9 @@ public class UISwitch extends UIEntity {
 
     public UISwitch(boolean checked) {
         this.checked = checked;
-        this.width = 30f;
-        this.height = 16f;
-        this.radius = 8f;
+        this.width = 26f;
+        this.height = 14f;
+        this.radius = 7f;
     }
 
     public UISwitch checked(boolean checked) {
@@ -49,7 +50,7 @@ public class UISwitch extends UIEntity {
 
         GuiTheme theme = GuiTheme.current();
         int accentColor = theme.accentColor | 0xFF000000;
-        int idleTrack = 0xFF282638;
+        int idleTrack = 0xFF2E2B44;
 
         // Blend track background
         int trackColor = NvgUtil.lerpColor(idleTrack, accentColor, progress);
@@ -61,10 +62,11 @@ public class UISwitch extends UIEntity {
         NvgUtil.setColor(col, trackColor);
         NvgUtil.fillRounded(vg, col, x, y, width, height, r);
 
-        // Subtle track outline
-        int borderColor = NvgUtil.lerpColor(0x20FFFFFF, NvgUtil.withAlpha(accentColor, 0x88), progress);
-        NvgUtil.setColor(col, borderColor);
-        NvgUtil.strokeRounded(vg, col, x - 0.5f, y - 0.5f, width + 1f, height + 1f, r, 1.0f);
+        // Inner shade on the off track so it reads as a recessed groove
+        if (progress < 0.5f) {
+            NvgUtil.setColor(col, 0x14FFFFFF);
+            NvgUtil.strokeRounded(vg, col, x - 0.5f, y - 0.5f, width + 1f, height + 1f, r, 1f);
+        }
 
         // Knob
         float knobPad = 2.0f;
@@ -75,9 +77,9 @@ public class UISwitch extends UIEntity {
         float knobY = y + knobPad;
         float knobR = knobDiameter * 0.5f;
 
-        // Knob shadow
-        NvgUtil.setColor(col, 0x30000000);
-        NvgUtil.fillCircle(vg, col, knobX + knobR, knobY + knobR + 0.5f, knobR);
+        // Knob drop shadow
+        NvgUtil.setColor(col, 0x2A000000);
+        NvgUtil.fillCircle(vg, col, knobX + knobR + 0.25f, knobY + knobR + 0.75f, knobR);
 
         // Knob body
         NvgUtil.setColor(col, 0xFFFFFFFF);

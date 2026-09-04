@@ -17,7 +17,7 @@ import org.lwjgl.nanovg.NVGPaint;
 import java.util.*;
 
 /**
- * High-polish modern ClickGUI in Panel Mode matching the AtlasClient v2 aesthetic.
+ * High-polish modern ClickGUI in Panel Mode.
  * Built entirely with the declarative UIEntity architecture.
  * Features 2-column module cards, iOS-style switches, sidebar category rail,
  * integrated module settings inspector, live search, and resizable window.
@@ -79,6 +79,10 @@ public class PanelModeGui {
     // Animation states
     private final Map<String, Float> animMap = new HashMap<>();
 
+    // Sidebar hover tooltip (deferred so it paints on top of the content area)
+    private String sidebarTipText = null;
+    private float sidebarTipY = 0f;
+
     public PanelModeGui(ConfigPanel legacyEmbeddedConfig) {
         this.searchInput = new UITextInput("Search modules...").searchIcon(true);
         this.searchInput.onChange(this::onSearchQueryChanged);
@@ -87,14 +91,17 @@ public class PanelModeGui {
         this.moduleScrollContainer.layout(UIEntity.LayoutMode.GRID);
         this.moduleScrollContainer.gridCols(2);
         this.moduleScrollContainer.gap(10f, 8f);
+        this.moduleScrollContainer.padding(4f, 2f, 6f, 2f);
 
         this.settingsScrollContainer = new UIScrollContainer();
         this.settingsScrollContainer.layout(UIEntity.LayoutMode.COLUMN);
         this.settingsScrollContainer.gap(0f, 6f);
+        this.settingsScrollContainer.padding(4f, 2f, 6f, 2f);
 
         this.configScrollContainer = new UIScrollContainer();
         this.configScrollContainer.layout(UIEntity.LayoutMode.COLUMN);
         this.configScrollContainer.gap(0f, 8f);
+        this.configScrollContainer.padding(4f, 2f, 6f, 2f);
 
         this.newConfigInput = new UITextInput("New config name...");
     }
@@ -319,7 +326,11 @@ public class PanelModeGui {
         // 3. Main Content Area
         renderContent(vg, col, paint, mouseX, mouseY, accentColor, hoveredDescriptionOut);
 
-        // 4. Resize Grip (bottom-right)
+        // 4. Floating sidebar tooltip — painted LAST so it always sits on top of
+        //    the search bar / grid / settings instead of being covered by them.
+        renderSidebarTooltip(vg, col);
+
+        // 5. Resize Grip (bottom-right)
         renderResizeHandle(vg, col, mouseX, mouseY);
     }
 
@@ -340,7 +351,7 @@ public class PanelModeGui {
 
         // Client Title
         NvgUtil.setColor(col, 0xFFFFFFFF);
-        NvgUtil.drawText(vg, col, "AtlasClient v2", x + 44f, y + 12f, 11.5f, NvgUtil.ALIGN_LEFT_TOP);
+        NvgUtil.drawText(vg, col, "RESPECT", x + 44f, y + 13f, 11.5f, NvgUtil.ALIGN_LEFT_TOP);
 
         // Right side buttons: Windows Mode switch + Close button
         float closeX = x + width - 26f;
@@ -437,23 +448,40 @@ public class PanelModeGui {
             }
         }
 
-        // Sidebar Hover Tooltip
+        // Sidebar Hover Tooltip (deferred to renderSidebarTooltip so it stays on top)
         if (hoveredTooltip != null) {
-            float tipTextW = NvgUtil.textWidth(vg, hoveredTooltip, 9.5f);
-            float tipW = tipTextW + 14f;
-            float tipH = 20f;
-            float tipX = x + SIDEBAR_W + 8f;
-            float tipY = tooltipY - tipH * 0.5f;
-
-            NvgUtil.drawShadow(vg, col, tipX, tipY, tipW, tipH, 4f, 0x60000000);
-            NvgUtil.setColor(col, 0xFA1E1C2C);
-            NvgUtil.fillRounded(vg, col, tipX, tipY, tipW, tipH, 4f);
-            NvgUtil.setColor(col, 0x20FFFFFF);
-            NvgUtil.strokeRounded(vg, col, tipX - 0.5f, tipY - 0.5f, tipW + 1f, tipH + 1f, 4f, 1f);
-
-            NvgUtil.setColor(col, 0xFFFFFFFF);
-            NvgUtil.drawText(vg, col, hoveredTooltip, tipX + 7f, tipY + 4.5f, 9.5f, NvgUtil.ALIGN_LEFT_TOP);
+            this.sidebarTipText = hoveredTooltip;
+            this.sidebarTipY = tooltipY;
+        } else if (this.sidebarTipText != null) {
+            this.sidebarTipText = null;
         }
+    }
+
+    private void renderSidebarTooltip(long vg, NVGColor col) {
+        String tipText = this.sidebarTipText;
+        if (tipText == null) return;
+
+        float tipTextW = NvgUtil.textWidth(vg, tipText, 9.5f);
+        float tipW = tipTextW + 14f;
+        float tipH = 20f;
+        float tipX = x + SIDEBAR_W + 8f;
+        float tipY = sidebarTipY - tipH * 0.5f;
+
+        // Keep the tooltip fully inside the window vertically.
+        float sidebarBottom = y + height;
+        if (tipY < y + HEADER_H) tipY = y + HEADER_H;
+        if (tipY + tipH > sidebarBottom) tipY = sidebarBottom - tipH;
+        // And keep it from poking past the right edge of the window.
+        if (tipX + tipW > x + width - 4f) tipX = x + width - tipW - 4f;
+
+        NvgUtil.drawShadow(vg, col, tipX, tipY, tipW, tipH, 4f, 0x60000000);
+        NvgUtil.setColor(col, 0xFA1E1C2C);
+        NvgUtil.fillRounded(vg, col, tipX, tipY, tipW, tipH, 4f);
+        NvgUtil.setColor(col, 0x20FFFFFF);
+        NvgUtil.strokeRounded(vg, col, tipX - 0.5f, tipY - 0.5f, tipW + 1f, tipH + 1f, 4f, 1f);
+
+        NvgUtil.setColor(col, 0xFFFFFFFF);
+        NvgUtil.drawText(vg, col, tipText, tipX + 7f, tipY + 4.5f, 9.5f, NvgUtil.ALIGN_LEFT_TOP);
     }
 
     private void renderContent(long vg, NVGColor col, NVGPaint paint, float mouseX, float mouseY, int accentColor, String[] hoveredDescOut) {
@@ -538,10 +566,10 @@ public class PanelModeGui {
             NvgUtil.setColor(col, 0xFFFFFFFF);
             NvgUtil.drawText(vg, col, cat.getDisplayName(), contentX, listTop + 2f, 12.5f, NvgUtil.ALIGN_LEFT_TOP);
 
-            // Module count badge
+            // Module count badge (right edge of the grid, aligned with the cards)
             String counterText = cards.size() + " modules • " + enabledCount + " active";
             NvgUtil.setColor(col, 0x70FFFFFF);
-            NvgUtil.drawText(vg, col, counterText, contentX + width - SIDEBAR_W - 40f, listTop + 4f, 9.0f, NvgUtil.ALIGN_RIGHT_TOP);
+            NvgUtil.drawText(vg, col, counterText, contentX + contentW - 6f, listTop + 4f, 9.0f, NvgUtil.ALIGN_RIGHT_TOP);
 
             // Scroll container holding 2-column cards
             float gridY = listTop + 22f;
@@ -552,15 +580,33 @@ public class PanelModeGui {
         }
     }
 
-    private void renderResizeHandle(long vg, NVGColor col, float mouseX, float mouseY) {
-        float gripX = x + width - 12f;
-        float gripY = y + height - 12f;
-        boolean gripHover = mouseX >= gripX - 4f && mouseX <= gripX + 10f && mouseY >= gripY - 4f && mouseY <= gripY + 10f;
-        int dotCol = (gripHover || resizing) ? 0xFFFFFFFF : 0x40FFFFFF;
+    private static final float RESIZE_HIT = 16f;
 
-        NvgUtil.fillCircle(vg, col, gripX + 6f, gripY + 6f, 1.2f);
-        NvgUtil.fillCircle(vg, col, gripX + 2f, gripY + 6f, 1.2f);
-        NvgUtil.fillCircle(vg, col, gripX + 6f, gripY + 2f, 1.2f);
+    private boolean isInResizeGrip(float mx, float my) {
+        return mx >= x + width - RESIZE_HIT && mx <= x + width && my >= y + height - RESIZE_HIT && my <= y + height;
+    }
+
+    private void renderResizeHandle(long vg, NVGColor col, float mouseX, float mouseY) {
+        boolean gripHover = isInResizeGrip(mouseX, mouseY) || resizing;
+
+        // Hover / active affordance so the grab corner is actually discoverable
+        float hl = RESIZE_HIT;
+        if (gripHover) {
+            NvgUtil.setColor(col, 0x14FFFFFF);
+            NvgUtil.fillRounded(vg, col, x + width - hl, y + height - hl, hl, hl, 4f);
+            NvgUtil.setColor(col, 0x24FFFFFF);
+            NvgUtil.strokeRounded(vg, col, x + width - hl - 0.5f, y + height - hl - 0.5f, hl + 1f, hl + 1f, 4f, 1f);
+        }
+
+        int dotCol = gripHover ? 0xE8FFFFFF : 0x50FFFFFF;
+        NvgUtil.setColor(col, dotCol);
+
+        float dotR = gripHover ? 1.6f : 1.2f;
+        float ox = x + width - 12f;
+        float oy = y + height - 12f;
+        NvgUtil.fillCircle(vg, col, ox + 6f, oy + 6f, dotR);
+        NvgUtil.fillCircle(vg, col, ox + 2f, oy + 6f, dotR);
+        NvgUtil.fillCircle(vg, col, ox + 6f, oy + 2f, dotR);
     }
 
     public int getX() {
@@ -589,9 +635,7 @@ public class PanelModeGui {
         int btn = event.buttonInfo().button();
 
         // 1. Check Resize Handle click
-        float gripX = x + width - 14f;
-        float gripY = y + height - 14f;
-        if (mx >= gripX && mx <= x + width && my >= gripY && my <= y + height && btn == 0) {
+        if (isInResizeGrip(mx, my) && btn == 0) {
             resizing = true;
             resizeStartW = width;
             resizeStartH = height;

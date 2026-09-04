@@ -45,6 +45,8 @@ public final class UISettingFactory {
 
             UIText label = new UIText(bs.getName()).size(9.5f).color(0xFFF1F5F9);
             label.fillWidth(true);
+            label.fillHeight(true);
+            label.centerY();
 
             UISwitch sw = new UISwitch(bs.getValue());
             sw.onToggle(val -> bs.setValue(val));

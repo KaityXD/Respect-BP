@@ -331,16 +331,49 @@ public class UIEntity {
                 }
             }
             case ROW -> {
+                // Flex-row semantics: fixed-size children stack from the left,
+                // fill-parent-width children absorb all leftover space (keeps
+                // switches/buttons anchored to the right edge), and fixed-height
+                // children are vertically centered inside the row.
+                float innerW = width - padLeft - padRight;
+                float innerH = height - padTop - padBottom;
+                int visCount = 0;
+                int fillerCount = 0;
+                float fixedSpan = 0f;
+                float fillerMargins = 0f;
                 for (UIEntity child : children) {
                     if (!child.visible) continue;
-                    curX += child.marginLeft;
-                    child.x = curX;
-                    child.y = curY + child.marginTop;
-                    if (child.fillParentHeight) {
-                        child.height = Math.max(0, height - padTop - padBottom - child.marginTop - child.marginBottom);
+                    visCount++;
+                    if (child.fillParentWidth) {
+                        fillerCount++;
+                        fillerMargins += child.marginLeft + child.marginRight;
+                    } else {
+                        fixedSpan += child.width + child.marginLeft + child.marginRight;
                     }
+                }
+                float gapTotal = gapX * Math.max(0, visCount - 1);
+                float fillW = fillerCount > 0
+                        ? Math.max(0f, (innerW - fixedSpan - fillerMargins - gapTotal) / fillerCount)
+                        : 0f;
+
+                float rowX = x + padLeft;
+                for (UIEntity child : children) {
+                    if (!child.visible) continue;
+                    rowX += child.marginLeft;
+                    if (child.fillParentWidth) {
+                        child.width = fillW;
+                    }
+                    child.x = rowX;
+                    float childY = y + padTop + child.marginTop;
+                    if (child.fillParentHeight) {
+                        child.height = Math.max(0f, innerH - child.marginTop - child.marginBottom);
+                    } else if (child.height > 0) {
+                        childY = y + padTop + child.marginTop
+                                + Math.max(0f, (innerH - child.height - child.marginTop - child.marginBottom) * 0.5f);
+                    }
+                    child.y = childY;
                     child.layout();
-                    curX += child.width + child.marginRight + gapX;
+                    rowX += child.width + child.marginRight + gapX;
                 }
             }
             case GRID -> {

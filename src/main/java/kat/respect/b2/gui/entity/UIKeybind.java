@@ -42,7 +42,11 @@ public class UIKeybind extends UIEntity {
         return keyCode;
     }
 
-    private String getKeyName() {
+    public String getKeyName() {
+        return getKeyName(this.keyCode);
+    }
+
+    public static String getKeyName(int keyCode) {
         if (keyCode == GLFW.GLFW_KEY_UNKNOWN || keyCode == 0) return "None";
         String name = GLFW.glfwGetKeyName(keyCode, 0);
         if (name != null && !name.isEmpty()) return name.toUpperCase();
