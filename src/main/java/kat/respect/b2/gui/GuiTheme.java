@@ -84,51 +84,51 @@ public final class GuiTheme {
      * bright purple accent. This is the look the whole GUI is designed around.
      */
     public static final GuiTheme PURPLE = new GuiTheme(
-            0xFF9D6BFF, 0xFFFFFFFF, 0xFFB79CFF,
-            0xE8171026, 0x00000000, 0x14FFFFFF, 0x0FFFFFFF,
-            0xC80F0B19, 0xFFA99BC4, 0x30FFFFFF, 0x22FFFFFF,
-            0x14FFFFFF, 0x1EFFFFFF, 0x30FFFFFF,
-            0x0FFFFFFF, 0x2EFFFFFF);
+            0xFF8B5CF6, 0xFFFFFFFF, 0xFF7C3AED,
+            0xF6110F1E, 0x00000000, 0x16FFFFFF, 0x12FFFFFF,
+            0xF80B0A14, 0xFF8E8D9F, 0xFF282638, 0xFF222033,
+            0xFF161524, 0xFF1E1C2E, 0x20FFFFFF,
+            0xFF181628, 0x2EFFFFFF);
 
     /** Neutral dark glass with a red accent. */
     public static final GuiTheme CLASSIC = new GuiTheme(
             0xFFE8444F, 0xFFFFFFFF, 0xFFFF6B74,
-            0xE8121214, 0x00000000, 0x14FFFFFF, 0x0FFFFFFF,
-            0xC80C0C0E, 0xFF9A9AA6, 0x30FFFFFF, 0x22FFFFFF,
-            0x14FFFFFF, 0x1EFFFFFF, 0x30FFFFFF,
-            0x0FFFFFFF, 0x2EFFFFFF);
+            0xF6121216, 0x00000000, 0x16FFFFFF, 0x12FFFFFF,
+            0xF80B0B0E, 0xFF8E8E9B, 0xFF282630, 0xFF22202A,
+            0xFF161520, 0xFF1E1C2A, 0x20FFFFFF,
+            0xFF181624, 0x2EFFFFFF);
 
     /** Deep navy glass with a light-blue accent. */
     public static final GuiTheme MIDNIGHT = new GuiTheme(
             0xFF5B8DEF, 0xFFFFFFFF, 0xFF8FB4FF,
-            0xE80D1426, 0x00000000, 0x14FFFFFF, 0x0FFFFFFF,
-            0xC80B101C, 0xFF8A93A7, 0x30FFFFFF, 0x22FFFFFF,
-            0x14FFFFFF, 0x1EFFFFFF, 0x30FFFFFF,
-            0x0FFFFFFF, 0x2EFFFFFF);
+            0xF60D1222, 0x00000000, 0x16FFFFFF, 0x12FFFFFF,
+            0xF8090D18, 0xFF8791A6, 0xFF202638, 0xFF1B2233,
+            0xFF121828, 0xFF182236, 0x20FFFFFF,
+            0xFF141C30, 0x2EFFFFFF);
 
     /** Warm charcoal glass with a crimson accent. */
     public static final GuiTheme CRIMSON = new GuiTheme(
             0xFFE2364C, 0xFFFFFFFF, 0xFFFF6B7E,
-            0xE81C0F12, 0x00000000, 0x14FFFFFF, 0x0FFFFFFF,
-            0xC8160C0E, 0xFFA98E92, 0x30FFFFFF, 0x22FFFFFF,
-            0x14FFFFFF, 0x1EFFFFFF, 0x30FFFFFF,
-            0x0FFFFFFF, 0x2EFFFFFF);
+            0xF6180E12, 0x00000000, 0x16FFFFFF, 0x12FFFFFF,
+            0xF8120B0E, 0xFFA48B90, 0xFF342228, 0xFF2C1D22,
+            0xFF201418, 0xFF2A1A20, 0x20FFFFFF,
+            0xFF22161A, 0x2EFFFFFF);
 
     /** Dark teal glass with a cyan accent. */
     public static final GuiTheme CYAN = new GuiTheme(
             0xFF2CC9B8, 0xFFFFFFFF, 0xFF5FE0D2,
-            0xE80B161C, 0x00000000, 0x14FFFFFF, 0x0FFFFFFF,
-            0xC8091216, 0xFF8CA4A7, 0x30FFFFFF, 0x22FFFFFF,
-            0x14FFFFFF, 0x1EFFFFFF, 0x30FFFFFF,
-            0x0FFFFFFF, 0x2EFFFFFF);
+            0xF60A141A, 0x00000000, 0x16FFFFFF, 0x12FFFFFF,
+            0xF8070F14, 0xFF829CA2, 0xFF1E2E34, 0xFF1A282E,
+            0xFF122026, 0xFF182A32, 0x20FFFFFF,
+            0xFF142228, 0x2EFFFFFF);
 
     /** User colors (Header/Font/Accent Colour settings) on the Purple base. */
     private static final GuiTheme CUSTOM = new GuiTheme(
-            0xFF9D6BFF, 0xFFFFFFFF, 0xFFB79CFF,
-            0xE8171026, 0x00000000, 0x14FFFFFF, 0x0FFFFFFF,
-            0xC80F0B19, 0xFFA99BC4, 0x30FFFFFF, 0x22FFFFFF,
-            0x14FFFFFF, 0x1EFFFFFF, 0x30FFFFFF,
-            0x0FFFFFFF, 0x2EFFFFFF);
+            0xFF8B5CF6, 0xFFFFFFFF, 0xFF7C3AED,
+            0xF6110F1E, 0x00000000, 0x16FFFFFF, 0x12FFFFFF,
+            0xF80B0A14, 0xFF8E8D9F, 0xFF282638, 0xFF222033,
+            0xFF161524, 0xFF1E1C2E, 0x20FFFFFF,
+            0xFF181628, 0x2EFFFFFF);
 
     public static GuiTheme current() {
         GuiTheme theme;

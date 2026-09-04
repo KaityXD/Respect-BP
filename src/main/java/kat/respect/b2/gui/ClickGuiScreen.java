@@ -258,7 +258,9 @@ public class ClickGuiScreen extends Screen {
         int fontColor = getFontColor();
         int accentColor = getAccentColor();
 
-        renderSearchBar(vg, col, w);
+        if (!isPanelMode()) {
+            renderSearchBar(vg, col, w);
+        }
 
         if (isPanelMode()) {
             panelMode.renderNanoVG(vg, col, paint, mX, mY, headerColor, fontColor, accentColor, descOut, w, h);
@@ -425,7 +427,7 @@ public class ClickGuiScreen extends Screen {
         MouseButtonEvent scaled = scaledEvent(event);
 
         // Search bar owns clicks in its box; any click elsewhere unfocuses it.
-        if (isInsideSearchBar((float) scaled.x(), (float) scaled.y())) {
+        if (!isPanelMode() && isInsideSearchBar((float) scaled.x(), (float) scaled.y())) {
             searchFocused = true;
             return true;
         }

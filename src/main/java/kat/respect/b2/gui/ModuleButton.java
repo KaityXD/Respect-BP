@@ -145,19 +145,42 @@ public class ModuleButton {
         float fontSize = rowH >= 18 ? 10.5f : (rowH >= 16 ? 10.0f : 9.5f);
         float textOffsetY = (rowH - fontSize) / 2f - 0.5f;
 
-        // Module text: smooth blend from dim grey into the accent colour while enabled.
-        int idleText = hovered ? (fontColor | 0xFF000000) : theme.dimText;
-        int textCol = NvgUtil.lerpColor(idleText, accentColor | 0xFF000000, enableAnim);
+        // Module text: smooth blend into accent color when enabled
+        int idleText = hovered ? 0xFFFFFFFF : theme.dimText;
+        int activeText = NvgUtil.brighten(accentColor | 0xFF000000, 0.2f);
+        int textCol = NvgUtil.lerpColor(idleText, activeText, enableAnim);
         NvgUtil.setColor(col, textCol);
         NvgUtil.drawText(vg, col, module.getName(), x + 9f, y + textOffsetY, fontSize, NvgUtil.ALIGN_LEFT_TOP);
 
-        // Chevron hint on the right when the module has settings.
+        // Sleek mini toggle switch on right
+        float swW = 18f;
+        float swH = 10f;
+        float swX = x + width - swW - (!settingComponents.isEmpty() ? 15f : 6f);
+        float swY = y + (rowH - swH) * 0.5f;
+        float swR = swH * 0.5f;
+
+        int trackColor = NvgUtil.lerpColor(0xFF252336, accentColor | 0xFF000000, enableAnim);
+        NvgUtil.setColor(col, trackColor);
+        NvgUtil.fillRounded(vg, col, swX, swY, swW, swH, swR);
+
+        float knobPad = 1.2f;
+        float knobD = swH - knobPad * 2f;
+        float minKnobX = swX + knobPad;
+        float maxKnobX = swX + swW - knobD - knobPad;
+        float knobX = minKnobX + (maxKnobX - minKnobX) * enableAnim;
+        float knobY = swY + knobPad;
+        float knobR = knobD * 0.5f;
+
+        NvgUtil.setColor(col, 0xFFFFFFFF);
+        NvgUtil.fillCircle(vg, col, knobX + knobR, knobY + knobR, knobR);
+
+        // Chevron hint on the far right when the module has settings
         if (!settingComponents.isEmpty()) {
-            NvgUtil.setColor(col, enabled ? (accentColor | 0xFF000000) : NvgUtil.darken(theme.dimText, 0.2f));
+            NvgUtil.setColor(col, enabled ? (accentColor | 0xFF000000) : 0x70FFFFFF);
             if (expanded) {
-                NvgUtil.drawChevronDown(vg, col, x + width - 9f, y + rowH / 2f, 3f);
+                NvgUtil.drawChevronDown(vg, col, x + width - 7f, y + rowH * 0.5f, 2.5f);
             } else {
-                NvgUtil.drawChevronRight(vg, col, x + width - 8f, y + rowH / 2f, 3f);
+                NvgUtil.drawChevronRight(vg, col, x + width - 7f, y + rowH * 0.5f, 2.5f);
             }
         }
 

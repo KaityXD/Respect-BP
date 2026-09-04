@@ -40,11 +40,25 @@ public class ModeComponent extends SettingComponent {
 
         // Name (indented left) - Font color
         NvgUtil.setColor(col, fontColor | 0xFF000000);
-        NvgUtil.drawText(vg, col, name, x + 10f, y + 2.0f, 9.0f, NvgUtil.ALIGN_LEFT_TOP);
+        NvgUtil.drawText(vg, col, name, x + 10f, y + 2.5f, 9.0f, NvgUtil.ALIGN_LEFT_TOP);
 
-        // Value text (right-aligned in Accent color)
+        // Value text (inside sleek rounded pill on right)
+        float textW = NvgUtil.textWidth(vg, modeVal, 8.5f);
+        float pillW = Math.max(36f, textW + 14f);
+        float pillH = 12f;
+        float pillX = x + width - pillW - 8f;
+        float pillY = y + (height - pillH) * 0.5f;
+
+        NvgUtil.setColor(col, 0xFF222033);
+        NvgUtil.fillRounded(vg, col, pillX, pillY, pillW, pillH, 3f);
+        NvgUtil.setColor(col, 0x18FFFFFF);
+        NvgUtil.strokeRounded(vg, col, pillX - 0.5f, pillY - 0.5f, pillW + 1f, pillH + 1f, 3f, 1f);
+
         NvgUtil.setColor(col, accentColor | 0xFF000000);
-        NvgUtil.drawText(vg, col, modeVal, x + width - 8f, y + 2.0f, 9.0f, NvgUtil.ALIGN_RIGHT_TOP);
+        NvgUtil.drawText(vg, col, modeVal, pillX + 4f, pillY + 1.5f, 8.5f, NvgUtil.ALIGN_LEFT_TOP);
+
+        NvgUtil.setColor(col, 0x60FFFFFF);
+        NvgUtil.drawChevronDown(vg, col, pillX + pillW - 5f, pillY + pillH * 0.5f, 2f);
     }
 
     @Override

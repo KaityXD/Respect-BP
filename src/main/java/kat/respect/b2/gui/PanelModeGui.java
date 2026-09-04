@@ -1,40 +1,33 @@
 package kat.respect.b2.gui;
 
+import kat.respect.b2.bridge.ClickGuiSettings;
+import kat.respect.b2.config.ConfigManager;
+import kat.respect.b2.gui.entity.*;
 import kat.respect.b2.module.Category;
 import kat.respect.b2.module.Module;
 import kat.respect.b2.module.ModuleManager;
-import kat.respect.b2.bridge.ClickGuiSettings;
+import kat.respect.b2.util.NotificationManager;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import org.lwjgl.nanovg.NVGColor;
 import org.lwjgl.nanovg.NVGPaint;
-import org.lwjgl.nanovg.NanoVG;
 
-import java.util.ArrayList;
-import java.util.EnumMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 
 /**
- * Panel mode: the whole ClickGUI lives inside one master panel — a category
- * sidebar on the left (plus a Config entry) and the module/settings content
- * on the right. The header drags the panel around and has a button to jump
- * back to Window mode.
- *
- * Layout: the sidebar entries stretch to fill the full height (two-line
- * entries: name + meta), the content area has a category header with a
- * description, and the scrolling list fades out at the bottom edge instead of
- * being cut off mid-row.
+ * High-polish modern ClickGUI in Panel Mode matching the AtlasClient v2 aesthetic.
+ * Built entirely with the declarative UIEntity architecture.
+ * Features 2-column module cards, iOS-style switches, sidebar category rail,
+ * integrated module settings inspector, live search, and resizable window.
  */
 public class PanelModeGui {
-    private static final int SIDEBAR_W = 104;
-    private static final int CONTENT_W = 300;
-    private static final int HEADER_H = 22;
-    private static final int SIDEBAR_PAD = 12;
-    private static final int CONTENT_HEADER_H = 38;
-    private static final int LIST_FADE_H = 22;
-    private static final int MAX_PANEL_H = 400;
+
+    private static final float SIDEBAR_W = 54f;
+    private static final float HEADER_H = 38f;
+    private static final float MIN_PANEL_W = 520f;
+    private static final float MIN_PANEL_H = 340f;
 
     private static final Category[] CATEGORIES = {
             Category.COMBAT,
@@ -46,65 +39,536 @@ public class PanelModeGui {
     };
     private static final int CONFIG_INDEX = CATEGORIES.length;
 
-    /** Shared colors for the list bottom-fade gradient. */
-    private static final NVGColor FADE_TOP_C = NVGColor.calloc();
-    private static final NVGColor FADE_BOTTOM_C = NVGColor.calloc();
-
-    private final Map<Category, List<ModuleButton>> moduleButtons = new EnumMap<>(Category.class);
-    private final Map<Category, List<ModuleButton>> allModuleButtons = new EnumMap<>(Category.class);
-    private final Map<Category, String> counterTags = new EnumMap<>(Category.class);
-    private final ConfigPanel embeddedConfig;
-
-    private int x = 50;
-    private int y = 50;
+    // Window geometry
+    private float x = 100f;
+    private float y = 60f;
+    private float width = 670f;
+    private float height = 430f;
     private boolean initialized = false;
+
+    // Window dragging & resizing
     private boolean dragging = false;
-    private float dragOffsetX;
-    private float dragOffsetY;
+    private float dragOffsetX = 0f;
+    private float dragOffsetY = 0f;
+    private boolean resizing = false;
+    private float resizeStartW = 0f;
+    private float resizeStartH = 0f;
+    private float resizeStartMouseX = 0f;
+    private float resizeStartMouseY = 0f;
 
-    private int selectedIndex = 0;
-    private int scrollOffset = 0;
+    // Navigation state
+    private int selectedCategoryIndex = 0;
+    private Module inspectingModule = null;
 
-    private float lastScreenW = 1f;
-    private float lastScreenH = 1f;
+    // Search
+    private final UITextInput searchInput;
 
-    public PanelModeGui(ConfigPanel embeddedConfig) {
-        this.embeddedConfig = embeddedConfig;
+    // Scroll containers
+    private final UIScrollContainer moduleScrollContainer;
+    private final UIScrollContainer settingsScrollContainer;
+    private final UIScrollContainer configScrollContainer;
+
+    // Config creation input
+    private final UITextInput newConfigInput;
+
+    // Entities cache
+    private final Map<Category, List<UIModuleCard>> categoryCards = new EnumMap<>(Category.class);
+    private final Map<Category, List<UIModuleCard>> filteredCards = new EnumMap<>(Category.class);
+    private boolean needsRebuild = true;
+
+    // Animation states
+    private final Map<String, Float> animMap = new HashMap<>();
+
+    public PanelModeGui(ConfigPanel legacyEmbeddedConfig) {
+        this.searchInput = new UITextInput("Search modules...").searchIcon(true);
+        this.searchInput.onChange(this::onSearchQueryChanged);
+
+        this.moduleScrollContainer = new UIScrollContainer();
+        this.moduleScrollContainer.layout(UIEntity.LayoutMode.GRID);
+        this.moduleScrollContainer.gridCols(2);
+        this.moduleScrollContainer.gap(10f, 8f);
+
+        this.settingsScrollContainer = new UIScrollContainer();
+        this.settingsScrollContainer.layout(UIEntity.LayoutMode.COLUMN);
+        this.settingsScrollContainer.gap(0f, 6f);
+
+        this.configScrollContainer = new UIScrollContainer();
+        this.configScrollContainer.layout(UIEntity.LayoutMode.COLUMN);
+        this.configScrollContainer.gap(0f, 8f);
+
+        this.newConfigInput = new UITextInput("New config name...");
+    }
+
+    private float anim(String key, float target, float speed) {
+        float current = animMap.getOrDefault(key, target);
+        float dt = ClickGuiScreen.lastDt;
+        float factor = 1.0f - (float) Math.exp(-speed * dt);
+        current += (target - current) * factor;
+        if (Math.abs(target - current) < 0.001f) current = target;
+        animMap.put(key, current);
+        return current;
+    }
+
+    public void resetPosition() {
+        this.initialized = false;
+        this.inspectingModule = null;
+        this.selectedCategoryIndex = 0;
+        this.moduleScrollContainer.resetScroll();
+    }
+
+    public void applySearchFilter(String query) {
+        searchInput.setText(query);
+        onSearchQueryChanged(query);
+    }
+
+    private void onSearchQueryChanged(String query) {
+        String q = query == null ? "" : query.trim().toLowerCase();
+        for (Category cat : CATEGORIES) {
+            List<UIModuleCard> all = categoryCards.getOrDefault(cat, Collections.emptyList());
+            List<UIModuleCard> matching = new ArrayList<>();
+            for (UIModuleCard card : all) {
+                Module m = card.getModule();
+                if (q.isEmpty() || m.getName().toLowerCase().contains(q) || m.getDescription().toLowerCase().contains(q)) {
+                    matching.add(card);
+                }
+            }
+            filteredCards.put(cat, matching);
+        }
+        rebuildActiveView();
+    }
+
+    private void rebuildCards() {
+        categoryCards.clear();
+        filteredCards.clear();
+
         for (Category cat : CATEGORIES) {
             List<Module> mods = ModuleManager.INSTANCE.getByCategory(cat);
-            List<ModuleButton> buttons = new ArrayList<>(mods.size());
+            List<UIModuleCard> cards = new ArrayList<>();
             for (Module mod : mods) {
-                buttons.add(new ModuleButton(mod));
+                UIModuleCard card = new UIModuleCard(mod);
+                card.onOpenSettings(m -> {
+                    this.inspectingModule = m;
+                    rebuildSettingsView();
+                });
+                cards.add(card);
             }
-            allModuleButtons.put(cat, buttons);
-            moduleButtons.put(cat, new ArrayList<>(buttons));
-            counterTags.put(cat, "[0/0]");
+            categoryCards.put(cat, cards);
+            filteredCards.put(cat, new ArrayList<>(cards));
+        }
+
+        needsRebuild = false;
+        rebuildActiveView();
+    }
+
+    private void rebuildActiveView() {
+        moduleScrollContainer.clear();
+        if (isConfigSelected()) {
+            rebuildConfigView();
+            return;
+        }
+
+        if (inspectingModule != null) {
+            rebuildSettingsView();
+            return;
+        }
+
+        Category cat = CATEGORIES[selectedCategoryIndex];
+        List<UIModuleCard> cards = filteredCards.getOrDefault(cat, Collections.emptyList());
+        for (UIModuleCard card : cards) {
+            moduleScrollContainer.add(card);
+        }
+        moduleScrollContainer.resetScroll();
+    }
+
+    private void rebuildSettingsView() {
+        settingsScrollContainer.clear();
+        if (inspectingModule == null) return;
+
+        List<UIEntity> settingEntities = UISettingFactory.createEntitiesForModule(inspectingModule);
+        for (UIEntity ent : settingEntities) {
+            settingsScrollContainer.add(ent);
+        }
+        settingsScrollContainer.resetScroll();
+    }
+
+    private void rebuildConfigView() {
+        configScrollContainer.clear();
+        List<String> configs = ConfigManager.getInstance().listConfigs();
+
+        for (String cfgName : configs) {
+            UIContainer card = UIContainer.row(8f);
+            card.fillWidth(true);
+            card.size(0, 38f);
+            card.radius(6f);
+            card.bg(0xFF181628);
+            card.border(0x18FFFFFF, 1f);
+            card.padding(6f, 12f);
+
+            UIText title = new UIText(cfgName).size(10.5f).color(0xFFFFFFFF);
+            title.fillWidth(true);
+            card.add(title);
+
+            // Load Button
+            UIButton loadBtn = new UIButton("Load").fontSize(9f).textColor(0xFFFFFFFF);
+            loadBtn.size(46f, 22f);
+            loadBtn.bg(0xFF2B2648);
+            loadBtn.onClick(e -> {
+                boolean ok = ConfigManager.getInstance().loadConfig(cfgName);
+                if (ok) {
+                    NotificationManager.push("Config", "Loaded '" + cfgName + "'", NotificationManager.Type.SUCCESS);
+                    needsRebuild = true;
+                } else {
+                    NotificationManager.push("Config", "Failed to load '" + cfgName + "'", NotificationManager.Type.ERROR);
+                }
+            });
+            card.add(loadBtn);
+
+            // Save / Overwrite Button
+            UIButton saveBtn = new UIButton("Save").fontSize(9f).textColor(0xFFFFFFFF);
+            saveBtn.size(46f, 22f);
+            saveBtn.bg(0xFF222033);
+            saveBtn.onClick(e -> {
+                ConfigManager.getInstance().saveConfig(cfgName);
+                NotificationManager.push("Config", "Saved to '" + cfgName + "'", NotificationManager.Type.INFO);
+            });
+            card.add(saveBtn);
+
+            // Delete Button
+            UIButton delBtn = new UIButton("Del").fontSize(9f).textColor(0xFFEF4444);
+            delBtn.size(38f, 22f);
+            delBtn.bg(0xFF261820);
+            delBtn.onClick(e -> {
+                ConfigManager.getInstance().deleteConfig(cfgName);
+                NotificationManager.push("Config", "Deleted '" + cfgName + "'", NotificationManager.Type.WARNING);
+                rebuildConfigView();
+            });
+            card.add(delBtn);
+
+            configScrollContainer.add(card);
         }
     }
 
-    /** Filters the module lists by name/description (case-insensitive). Empty query shows everything. */
-    public void applySearchFilter(String query) {
-        String q = query == null ? "" : query.trim().toLowerCase();
-        for (Category cat : CATEGORIES) {
-            List<ModuleButton> filtered = new ArrayList<>();
-            for (ModuleButton b : allModuleButtons.get(cat)) {
-                if (q.isEmpty() || b.getModule().getName().toLowerCase().contains(q)
-                        || b.getModule().getDescription().toLowerCase().contains(q)) {
-                    filtered.add(b);
-                }
-            }
-            moduleButtons.put(cat, filtered);
+    private boolean isConfigSelected() {
+        return selectedCategoryIndex >= CATEGORIES.length;
+    }
+
+    private void clampWindow(float screenW, float screenH) {
+        width = Math.max(MIN_PANEL_W, Math.min(screenW - 16f, width));
+        height = Math.max(MIN_PANEL_H, Math.min(screenH - 16f, height));
+
+        if (x < 8f) x = 8f;
+        if (y < ClickGuiScreen.PANELS_TOP) y = ClickGuiScreen.PANELS_TOP;
+        if (x + width > screenW - 8f) x = Math.max(8f, screenW - width - 8f);
+        if (y + height > screenH - 8f) y = Math.max(ClickGuiScreen.PANELS_TOP, screenH - height - 8f);
+    }
+
+    // --- Main Render Pass ------------------------------------------------------
+
+    public void renderNanoVG(long vg, NVGColor col, NVGPaint paint, float mouseX, float mouseY,
+                             int headerColor, int fontColor, int accentColor,
+                             String[] hoveredDescriptionOut, float screenW, float screenH) {
+
+        if (!initialized) {
+            this.width = Math.min(670f, screenW - 30f);
+            this.height = Math.min(430f, screenH - 50f);
+            this.x = (screenW - width) * 0.5f;
+            this.y = (screenH - height) * 0.5f;
+            this.initialized = true;
+            rebuildCards();
         }
-        updateCounterTags();
-        scrollOffset = 0;
+
+        if (needsRebuild) {
+            rebuildCards();
+        }
+
+        // Handle window drag
+        if (dragging) {
+            x = mouseX - dragOffsetX;
+            y = mouseY - dragOffsetY;
+        }
+
+        // Handle window resize
+        if (resizing) {
+            float dw = mouseX - resizeStartMouseX;
+            float dh = mouseY - resizeStartMouseY;
+            width = Math.max(MIN_PANEL_W, resizeStartW + dw);
+            height = Math.max(MIN_PANEL_H, resizeStartH + dh);
+        }
+
+        clampWindow(screenW, screenH);
+
+        // Window Outer Drop Shadow
+        NvgUtil.drawShadow(vg, col, x, y, width, height, 12f, 0x80000000);
+
+        // Window Glass Base
+        GuiTheme theme = GuiTheme.current();
+        int winBg = 0xF8110F1D;
+        NvgUtil.setColor(col, winBg);
+        NvgUtil.fillRounded(vg, col, x, y, width, height, 12f);
+
+        // Window 1px Hairline Border
+        NvgUtil.setColor(col, 0x18FFFFFF);
+        NvgUtil.strokeRounded(vg, col, x - 0.5f, y - 0.5f, width + 1f, height + 1f, 12f, 1.0f);
+
+        // 1. Header Bar
+        renderHeader(vg, col, paint, mouseX, mouseY, accentColor);
+
+        // 2. Left Sidebar (Category Rail)
+        renderSidebar(vg, col, paint, mouseX, mouseY, accentColor, hoveredDescriptionOut);
+
+        // 3. Main Content Area
+        renderContent(vg, col, paint, mouseX, mouseY, accentColor, hoveredDescriptionOut);
+
+        // 4. Resize Grip (bottom-right)
+        renderResizeHandle(vg, col, mouseX, mouseY);
+    }
+
+    private void renderHeader(long vg, NVGColor col, NVGPaint paint, float mouseX, float mouseY, int accentColor) {
+        // Header background separator
+        NvgUtil.setColor(col, 0x12FFFFFF);
+        NvgUtil.drawLine(vg, col, x, y + HEADER_H, x + width, y + HEADER_H, 1.0f);
+
+        // Monogram Logo badge: stylized rounded square with "R"
+        float logoX = x + 14f;
+        float logoY = y + 8f;
+        float logoS = 22f;
+        NvgUtil.setColor(col, accentColor | 0xFF000000);
+        NvgUtil.fillRounded(vg, col, logoX, logoY, logoS, logoS, 5.5f);
+
+        NvgUtil.setColor(col, 0xFFFFFFFF);
+        NvgUtil.drawText(vg, col, "R", logoX + logoS * 0.5f, logoY + 4.5f, 12f, NvgUtil.ALIGN_CENTER_TOP);
+
+        // Client Title
+        NvgUtil.setColor(col, 0xFFFFFFFF);
+        NvgUtil.drawText(vg, col, "AtlasClient v2", x + 44f, y + 12f, 11.5f, NvgUtil.ALIGN_LEFT_TOP);
+
+        // Right side buttons: Windows Mode switch + Close button
+        float closeX = x + width - 26f;
+        float closeY = y + HEADER_H * 0.5f;
+        boolean closeHover = mouseX >= closeX - 10f && mouseX <= closeX + 10f && mouseY >= closeY - 10f && mouseY <= closeY + 10f;
+        float closeHoverP = anim("closeHover", closeHover ? 1.0f : 0.0f, 14.0f);
+
+        if (closeHoverP > 0.01f) {
+            NvgUtil.setColor(col, 0xFFEF4444, closeHoverP * 0.25f);
+            NvgUtil.fillCircle(vg, col, closeX, closeY, 9f);
+        }
+        int closeCol = NvgUtil.lerpColor(0x80FFFFFF, 0xFFEF4444, closeHoverP);
+        UIIcon.drawClose(vg, col, closeX, closeY, 9f, closeCol);
+
+        // Mode switch icon button
+        float modeX = closeX - 26f;
+        float modeY = closeY;
+        boolean modeHover = mouseX >= modeX - 10f && mouseX <= modeX + 10f && mouseY >= modeY - 10f && mouseY <= modeY + 10f;
+        float modeHoverP = anim("modeHover", modeHover ? 1.0f : 0.0f, 14.0f);
+
+        if (modeHoverP > 0.01f) {
+            NvgUtil.setColor(col, 0x20FFFFFF, modeHoverP);
+            NvgUtil.fillCircle(vg, col, modeX, modeY, 9f);
+        }
+        int modeCol = NvgUtil.lerpColor(0x80FFFFFF, 0xFFFFFFFF, modeHoverP);
+        UIIcon.drawInterface(vg, col, modeX, modeY, 11f, modeCol);
+    }
+
+    private void renderSidebar(long vg, NVGColor col, NVGPaint paint, float mouseX, float mouseY, int accentColor, String[] hoveredDescOut) {
+        float sidebarY = y + HEADER_H;
+        float sidebarH = height - HEADER_H;
+
+        // Sidebar background
+        NvgUtil.setColor(col, 0xF80B0A14);
+        NvgUtil.fillRoundedVarying(vg, col, x, sidebarY, SIDEBAR_W, sidebarH, 0f, 0f, 0f, 12f);
+
+        // Vertical divider
+        NvgUtil.setColor(col, 0x12FFFFFF);
+        NvgUtil.drawLine(vg, col, x + SIDEBAR_W, sidebarY, x + SIDEBAR_W, y + height, 1.0f);
+
+        // Category Icon Buttons
+        int totalItems = CATEGORIES.length + 1;
+        float iconSize = 34f;
+        float gap = 6f;
+        float startY = sidebarY + 12f;
+
+        String hoveredTooltip = null;
+        float tooltipY = 0f;
+
+        for (int i = 0; i < totalItems; i++) {
+            float itemX = x + (SIDEBAR_W - iconSize) * 0.5f;
+            float itemY = startY + i * (iconSize + gap);
+            boolean selected = (i == selectedCategoryIndex);
+            boolean itemHover = mouseX >= itemX && mouseX <= itemX + iconSize && mouseY >= itemY && mouseY <= itemY + iconSize;
+
+            String animKey = "catHover_" + i;
+            float hoverP = anim(animKey, (itemHover || selected) ? 1.0f : 0.0f, 16.0f);
+
+            // Active / Hover background pill
+            if (selected) {
+                NvgUtil.setColor(col, accentColor | 0xFF000000);
+                NvgUtil.fillRounded(vg, col, itemX, itemY, iconSize, iconSize, 8.5f);
+                // Subtle glow outline
+                NvgUtil.setColor(col, 0x40FFFFFF);
+                NvgUtil.strokeRounded(vg, col, itemX - 0.5f, itemY - 0.5f, iconSize + 1f, iconSize + 1f, 8.5f, 1.0f);
+            } else if (hoverP > 0.01f) {
+                NvgUtil.setColor(col, 0x15FFFFFF, hoverP);
+                NvgUtil.fillRounded(vg, col, itemX, itemY, iconSize, iconSize, 8.5f);
+            }
+
+            // Draw category icon
+            int iconCol = selected ? 0xFFFFFFFF : NvgUtil.lerpColor(0xFF7A798C, 0xFFFFFFFF, hoverP);
+            float iconCx = itemX + iconSize * 0.5f;
+            float iconCy = itemY + iconSize * 0.5f;
+            float s = 14f;
+
+            if (i < CATEGORIES.length) {
+                Category cat = CATEGORIES[i];
+                switch (cat) {
+                    case COMBAT -> UIIcon.drawSword(vg, col, iconCx, iconCy, s, iconCol);
+                    case MOVEMENT -> UIIcon.drawMovement(vg, col, iconCx, iconCy, s, iconCol);
+                    case RENDER -> UIIcon.drawEye(vg, col, iconCx, iconCy, s, iconCol);
+                    case WORLD -> UIIcon.drawCube(vg, col, iconCx, iconCy, s, iconCol);
+                    case MISC -> UIIcon.drawSliders(vg, col, iconCx, iconCy, s, iconCol);
+                    case INTERFACE -> UIIcon.drawInterface(vg, col, iconCx, iconCy, s, iconCol);
+                }
+            } else {
+                UIIcon.drawFolder(vg, col, iconCx, iconCy, s, iconCol);
+            }
+
+            if (itemHover) {
+                hoveredTooltip = (i < CATEGORIES.length) ? CATEGORIES[i].getDisplayName() : "Config";
+                tooltipY = itemY + iconSize * 0.5f;
+            }
+        }
+
+        // Sidebar Hover Tooltip
+        if (hoveredTooltip != null) {
+            float tipTextW = NvgUtil.textWidth(vg, hoveredTooltip, 9.5f);
+            float tipW = tipTextW + 14f;
+            float tipH = 20f;
+            float tipX = x + SIDEBAR_W + 8f;
+            float tipY = tooltipY - tipH * 0.5f;
+
+            NvgUtil.drawShadow(vg, col, tipX, tipY, tipW, tipH, 4f, 0x60000000);
+            NvgUtil.setColor(col, 0xFA1E1C2C);
+            NvgUtil.fillRounded(vg, col, tipX, tipY, tipW, tipH, 4f);
+            NvgUtil.setColor(col, 0x20FFFFFF);
+            NvgUtil.strokeRounded(vg, col, tipX - 0.5f, tipY - 0.5f, tipW + 1f, tipH + 1f, 4f, 1f);
+
+            NvgUtil.setColor(col, 0xFFFFFFFF);
+            NvgUtil.drawText(vg, col, hoveredTooltip, tipX + 7f, tipY + 4.5f, 9.5f, NvgUtil.ALIGN_LEFT_TOP);
+        }
+    }
+
+    private void renderContent(long vg, NVGColor col, NVGPaint paint, float mouseX, float mouseY, int accentColor, String[] hoveredDescOut) {
+        float contentX = x + SIDEBAR_W + 16f;
+        float contentY = y + HEADER_H + 14f;
+        float contentW = width - SIDEBAR_W - 32f;
+        float contentH = height - HEADER_H - 24f;
+
+        // 1. Search Bar at top
+        searchInput.pos(contentX, contentY);
+        searchInput.size(contentW, 32f);
+        searchInput.render(vg, col, paint, mouseX, mouseY);
+
+        float listTop = contentY + 32f + 14f;
+
+        // 2. Category Title Header / Breadcrumbs
+        if (inspectingModule != null) {
+            // Back Button (< Back to Category)
+            float backBtnW = 60f;
+            float backBtnH = 20f;
+            boolean backHover = mouseX >= contentX && mouseX <= contentX + backBtnW && mouseY >= listTop && mouseY <= listTop + backBtnH;
+            int backCol = backHover ? 0xFFFFFFFF : 0x88FFFFFF;
+
+            NvgUtil.setColor(col, backCol);
+            NvgUtil.drawChevronRight(vg, col, contentX + 4f, listTop + 10f, -3f);
+            NvgUtil.drawText(vg, col, "Back", contentX + 14f, listTop + 4f, 10f, NvgUtil.ALIGN_LEFT_TOP);
+
+            // Module Title
+            NvgUtil.setColor(col, accentColor | 0xFF000000);
+            NvgUtil.drawText(vg, col, inspectingModule.getName(), contentX + 68f, listTop + 3.5f, 12f, NvgUtil.ALIGN_LEFT_TOP);
+
+            // Settings scroll container
+            float settingsY = listTop + 26f;
+            float settingsH = height - (settingsY - y) - 14f;
+            settingsScrollContainer.bounds(contentX, settingsY, contentW, settingsH);
+            settingsScrollContainer.layout();
+            settingsScrollContainer.render(vg, col, paint, mouseX, mouseY);
+
+        } else if (isConfigSelected()) {
+            // Config Management View
+            NvgUtil.setColor(col, 0xFFFFFFFF);
+            NvgUtil.drawText(vg, col, "Config Profiles", contentX, listTop + 2f, 12.5f, NvgUtil.ALIGN_LEFT_TOP);
+
+            // New Config row
+            float cfgInputY = listTop + 20f;
+            float btnW = 58f;
+            newConfigInput.bounds(contentX, cfgInputY, contentW - btnW - 8f, 28f);
+            newConfigInput.render(vg, col, paint, mouseX, mouseY);
+
+            UIButton saveNewBtn = new UIButton("Create").fontSize(9.5f);
+            saveNewBtn.bounds(contentX + contentW - btnW, cfgInputY, btnW, 28f);
+            saveNewBtn.bg(accentColor | 0xFF000000);
+            saveNewBtn.onClick(e -> {
+                String name = newConfigInput.getText().trim();
+                if (!name.isEmpty()) {
+                    ConfigManager.getInstance().saveConfig(name);
+                    NotificationManager.push("Config", "Created profile '" + name + "'", NotificationManager.Type.SUCCESS);
+                    newConfigInput.setText("");
+                    rebuildConfigView();
+                }
+            });
+            saveNewBtn.render(vg, col, paint, mouseX, mouseY);
+
+            // Config list container
+            float cfgListY = cfgInputY + 36f;
+            float cfgListH = height - (cfgListY - y) - 14f;
+            configScrollContainer.bounds(contentX, cfgListY, contentW, cfgListH);
+            configScrollContainer.layout();
+            configScrollContainer.render(vg, col, paint, mouseX, mouseY);
+
+        } else {
+            // Category Module Grid View
+            Category cat = CATEGORIES[selectedCategoryIndex];
+            List<UIModuleCard> cards = filteredCards.getOrDefault(cat, Collections.emptyList());
+
+            int enabledCount = 0;
+            for (UIModuleCard c : cards) {
+                if (c.getModule().isEnabled()) enabledCount++;
+            }
+
+            // Category Title
+            NvgUtil.setColor(col, 0xFFFFFFFF);
+            NvgUtil.drawText(vg, col, cat.getDisplayName(), contentX, listTop + 2f, 12.5f, NvgUtil.ALIGN_LEFT_TOP);
+
+            // Module count badge
+            String counterText = cards.size() + " modules • " + enabledCount + " active";
+            NvgUtil.setColor(col, 0x70FFFFFF);
+            NvgUtil.drawText(vg, col, counterText, contentX + width - SIDEBAR_W - 40f, listTop + 4f, 9.0f, NvgUtil.ALIGN_RIGHT_TOP);
+
+            // Scroll container holding 2-column cards
+            float gridY = listTop + 22f;
+            float gridH = height - (gridY - y) - 14f;
+            moduleScrollContainer.bounds(contentX, gridY, contentW, gridH);
+            moduleScrollContainer.layout();
+            moduleScrollContainer.render(vg, col, paint, mouseX, mouseY);
+        }
+    }
+
+    private void renderResizeHandle(long vg, NVGColor col, float mouseX, float mouseY) {
+        float gripX = x + width - 12f;
+        float gripY = y + height - 12f;
+        boolean gripHover = mouseX >= gripX - 4f && mouseX <= gripX + 10f && mouseY >= gripY - 4f && mouseY <= gripY + 10f;
+        int dotCol = (gripHover || resizing) ? 0xFFFFFFFF : 0x40FFFFFF;
+
+        NvgUtil.fillCircle(vg, col, gripX + 6f, gripY + 6f, 1.2f);
+        NvgUtil.fillCircle(vg, col, gripX + 2f, gripY + 6f, 1.2f);
+        NvgUtil.fillCircle(vg, col, gripX + 6f, gripY + 2f, 1.2f);
     }
 
     public int getX() {
-        return x;
+        return (int) x;
     }
 
     public int getY() {
-        return y;
+        return (int) y;
     }
 
     public void setPosition(int x, int y) {
@@ -113,404 +577,156 @@ public class PanelModeGui {
         this.initialized = true;
     }
 
-    /** Re-center the panel on the next render (used by Reset Positions). */
-    public void resetPosition() {
-        initialized = false;
-        scrollOffset = 0;
-        selectedIndex = 0;
-    }
-
-    private int panelWidth() {
-        return SIDEBAR_W + CONTENT_W;
-    }
-
-    private int panelHeight() {
-        return (int) Math.min(MAX_PANEL_H, Math.max(HEADER_H + 60, lastScreenH - 40));
-    }
-
-    private void clampPosition(float screenW, float screenH) {
-        if (x < 4) x = 4;
-        if (y < ClickGuiScreen.PANELS_TOP) y = ClickGuiScreen.PANELS_TOP;
-        if (x > screenW - panelWidth() - 4) x = Math.max(4, (int) (screenW - panelWidth() - 4));
-        if (y > screenH - HEADER_H - 4) y = Math.max(ClickGuiScreen.PANELS_TOP, (int) (screenH - HEADER_H - 4));
-    }
-
-    private boolean isHeaderHovered(int mouseX, int mouseY) {
-        return mouseX >= x && mouseX <= x + panelWidth() && mouseY >= y && mouseY <= y + HEADER_H;
-    }
-
-    private void updateCounterTags() {
-        for (Category cat : CATEGORIES) {
-            List<ModuleButton> buttons = moduleButtons.get(cat);
-            int enabled = 0;
-            for (ModuleButton b : buttons) {
-                if (b.getModule().isEnabled()) enabled++;
-            }
-            counterTags.put(cat, "[" + enabled + "/" + buttons.size() + "]");
-        }
-    }
-
-    private int totalContentHeight(Category cat) {
-        int h = 0;
-        for (ModuleButton b : moduleButtons.get(cat)) {
-            h += b.getHeight();
-        }
-        return h;
-    }
-
-    private boolean configSelected() {
-        return selectedIndex >= CATEGORIES.length;
-    }
-
-    // ---- rendering ------------------------------------------------------------
-
-    public void renderNanoVG(long vg, NVGColor col, NVGPaint paint, float mouseX, float mouseY,
-                             int headerColor, int fontColor, int accentColor,
-                             String[] hoveredDescriptionOut, float screenW, float screenH) {
-        lastScreenW = screenW;
-        lastScreenH = screenH;
-
-        if (!initialized) {
-            setPosition((int) (screenW - panelWidth()) / 2, (int) (screenH - panelHeight()) / 2 - 20);
-        }
-
-        if (dragging) {
-            x = (int) (mouseX - dragOffsetX);
-            y = (int) (mouseY - dragOffsetY);
-        }
-        clampPosition(screenW, screenH);
-        updateCounterTags();
-
-        int panelW = panelWidth();
-        int panelH = panelHeight();
-        float contentH = panelH - HEADER_H;
-        boolean headerHovered = isHeaderHovered((int) mouseX, (int) mouseY);
-
-        NvgUtil.drawShadow(vg, col, x, y, panelW, panelH, GuiTheme.radius(), 0xFF000000);
-
-        // Body + hairline border
-        GuiTheme theme = GuiTheme.current();
-        float radius = GuiTheme.radius();
-        NvgUtil.setColor(col, theme.panelBg);
-        NvgUtil.fillRounded(vg, col, x, y, panelW, panelH, radius);
-        NvgUtil.setColor(col, GuiTheme.BORDER);
-        NvgUtil.strokeRounded(vg, col, x - 0.5f, y - 0.5f, panelW + 1f, panelH + 1f, radius, 1f);
-
-        // Header: translucent accent tint + accent underline
-        NvgUtil.setColor(col, NvgUtil.withAlpha(headerColor, headerHovered ? 0x74 : 0x50));
-        NvgUtil.fillRoundedTop(vg, col, x, y, panelW, HEADER_H, radius);
-        NvgUtil.setColor(col, accentColor | 0xFF000000);
-        NvgUtil.fillRect(vg, col, x + 1f, y + HEADER_H - 1.5f, panelW - 2f, 1.5f);
-
-        // Title + enabled counter
-        NvgUtil.setColor(col, fontColor | 0xFF000000);
-        NvgUtil.drawText(vg, col, "RESPECT", x + 8f, y + 5.5f, 11f, NvgUtil.ALIGN_LEFT_TOP);
-
-        int totalEnabled = 0;
-        for (Category cat : CATEGORIES) {
-            for (ModuleButton b : moduleButtons.get(cat)) {
-                if (b.getModule().isEnabled()) totalEnabled++;
-            }
-        }
-        float titleW = NvgUtil.textWidth(vg, "RESPECT", 11f);
-        NvgUtil.setColor(col, theme.dimText);
-        NvgUtil.drawText(vg, col, totalEnabled + " enabled", x + 13f + titleW, y + 6.5f, 9f, NvgUtil.ALIGN_LEFT_TOP);
-
-        // Mode toggle button (back to Window mode)
-        renderModeButton(vg, col, mouseX, mouseY, headerHovered ? fontColor | 0xFF000000 : theme.dimText, hoveredDescriptionOut);
-
-        // Sidebar
-        float sidebarY = y + HEADER_H;
-        NvgUtil.setColor(col, theme.sidebarBg);
-        NvgUtil.fillRect(vg, col, x, sidebarY, SIDEBAR_W, contentH);
-
-        // "CATEGORIES" section label
-        NvgUtil.setColor(col, NvgUtil.darken(theme.dimText, 0.15f));
-        NvgUtil.drawText(vg, col, "CATEGORIES", x + 10f, sidebarY + 7f, 8f, NvgUtil.ALIGN_LEFT_TOP);
-
-        // Entries stretch to fill the sidebar height, two lines each.
-        int entryCount = CATEGORIES.length + 1;
-        float entriesTop = sidebarY + 20f;
-        float entriesBottom = y + panelH - 8f;
-        float entryH = (entriesBottom - entriesTop) / entryCount;
-
-        for (int i = 0; i < entryCount; i++) {
-            float ey = entriesTop + i * entryH;
-            boolean selected = i == selectedIndex;
-            boolean hovered = mouseX >= x && mouseX <= x + SIDEBAR_W && mouseY >= ey && mouseY <= ey + entryH;
-
-            if (selected) {
-                NvgUtil.setColor(col, NvgUtil.withAlpha(accentColor, 0x22));
-                NvgUtil.fillRounded(vg, col, x + 3f, ey + 2f, SIDEBAR_W - 6f, entryH - 4f, radius);
-                NvgUtil.setColor(col, accentColor | 0xFF000000);
-                NvgUtil.fillRect(vg, col, x + 3f, ey + 5f, 2f, entryH - 10f);
-            } else if (hovered) {
-                NvgUtil.setColor(col, theme.rowHover);
-                NvgUtil.fillRounded(vg, col, x + 3f, ey + 2f, SIDEBAR_W - 6f, entryH - 4f, radius);
-            }
-
-            boolean isConfig = i >= CATEGORIES.length;
-            String label = isConfig ? "Config" : CATEGORIES[i].getDisplayName();
-            int textColor = selected ? (fontColor | 0xFF000000) : (hovered ? NvgUtil.brighten(theme.dimText, 0.35f) : theme.dimText);
-            NvgUtil.setColor(col, textColor);
-            NvgUtil.drawText(vg, col, label, x + 10f, ey + 5f, 10f, NvgUtil.ALIGN_LEFT_TOP);
-
-            String meta = entryMeta(i);
-            NvgUtil.setColor(col, selected ? NvgUtil.brighten(theme.dimText, 0.2f) : NvgUtil.darken(theme.dimText, 0.15f));
-            NvgUtil.drawText(vg, col, meta, x + 10f, ey + 18f, 8f, NvgUtil.ALIGN_LEFT_TOP);
-
-            if (hovered) {
-                hoveredDescriptionOut[0] = isConfig
-                        ? "Manage configs"
-                        : "Browse " + CATEGORIES[i].getDisplayName() + " modules";
-            }
-        }
-
-        // Separator between sidebar and content
-        NvgUtil.setColor(col, theme.rowHover);
-        NvgUtil.fillRect(vg, col, x + SIDEBAR_W, sidebarY, 1f, contentH);
-
-        // Content
-        float contentX = x + SIDEBAR_W;
-        float contentY = sidebarY;
-        float listTop = contentY + CONTENT_HEADER_H;
-        float listH = contentH - CONTENT_HEADER_H;
-
-        if (!configSelected()) {
-            // Category header: name + description + divider
-            Category cat = CATEGORIES[selectedIndex];
-            NvgUtil.setColor(col, fontColor | 0xFF000000);
-            NvgUtil.drawText(vg, col, cat.getDisplayName(), contentX + 10f, contentY + 6f, 11.5f, NvgUtil.ALIGN_LEFT_TOP);
-
-            NvgUtil.setColor(col, theme.dimText);
-            NvgUtil.drawText(vg, col, categoryDescription(cat), contentX + 10f, contentY + 21f, 8f, NvgUtil.ALIGN_LEFT_TOP);
-
-            NvgUtil.setColor(col, NvgUtil.withAlpha(accentColor, 0x44));
-            NvgUtil.fillRect(vg, col, contentX + 10f, contentY + CONTENT_HEADER_H - 1.5f, CONTENT_W - 20f, 1f);
-
-            NvgUtil.save(vg);
-            NvgUtil.intersectScissor(vg, contentX, listTop, CONTENT_W, listH);
-
-            float curY = listTop + scrollOffset;
-            List<ModuleButton> buttons = moduleButtons.get(cat);
-            for (ModuleButton b : buttons) {
-                int bh = b.getHeight();
-                b.renderNanoVG(vg, col, paint, mouseX, mouseY, (int) contentX, (int) curY, CONTENT_W, fontColor, accentColor);
-                if (b.isHeaderHovered((int) mouseX, (int) mouseY, (int) contentX, (int) curY, CONTENT_W)) {
-                    hoveredDescriptionOut[0] = b.getModule().getDescription();
-                }
-                curY += bh;
-            }
-
-            NvgUtil.restore(vg);
-
-            // Bottom fade so clipped rows melt into the panel instead of being cut.
-            int fadeTop = (int) (listTop + listH - LIST_FADE_H);
-            NvgUtil.setColor(FADE_TOP_C, NvgUtil.withAlpha(theme.panelBg, 0x00));
-            NvgUtil.setColor(FADE_BOTTOM_C, theme.panelBg);
-            NvgUtil.fillGradient(vg, paint, FADE_TOP_C, FADE_BOTTOM_C,
-                    (int) contentX, fadeTop, CONTENT_W, LIST_FADE_H, 0f, true);        } else {
-            embeddedConfig.setEmbedded(true, (int) (contentH - CONTENT_HEADER_H));
-            embeddedConfig.setX((int) contentX);
-            embeddedConfig.setY((int) (contentY + CONTENT_HEADER_H));
-            embeddedConfig.setWidth(CONTENT_W);
-            embeddedConfig.renderNanoVG(vg, col, paint, mouseX, mouseY, headerColor, fontColor, accentColor, hoveredDescriptionOut, screenW, screenH);
-        }
-    }
-
-    private String entryMeta(int index) {
-        if (index >= CATEGORIES.length) {
-            return "Save / load";
-        }
-        Category cat = CATEGORIES[index];
-        List<ModuleButton> buttons = moduleButtons.get(cat);
-        int enabled = 0;
-        for (ModuleButton b : buttons) {
-            if (b.getModule().isEnabled()) enabled++;
-        }
-        if (ClickGuiSettings.showCounters.getValue()) {
-            return counterTags.get(cat);
-        }
-        return enabled + " enabled";
-    }
-
-    private String categoryDescription(Category cat) {
-        return switch (cat) {
-            case COMBAT -> "Attack, defense and combat utility";
-            case MOVEMENT -> "Speed, mobility and movement tricks";
-            case RENDER -> "Visuals, esp and world rendering";
-            case WORLD -> "World and block interaction";
-            case MISC -> "Utility and quality-of-life";
-            case INTERFACE -> "HUD, clicks and client interface";
-            default -> "Modules";
-        };
-    }
-
-    private void renderModeButton(long vg, NVGColor col, float mouseX, float mouseY, int iconColor, String[] hoveredDescriptionOut) {
-        float iconX = x + panelWidth() - 26f;
-        float iconY = y + 4f;
-        boolean hovered = mouseX >= iconX && mouseX <= iconX + 18f && mouseY >= iconY && mouseY <= iconY + 14f;
-
-        if (hovered) {
-            NvgUtil.setColor(col, GuiTheme.current().rowHover);
-            NvgUtil.fillRounded(vg, col, iconX, iconY, 18f, 14f, GuiTheme.radius());
-            hoveredDescriptionOut[0] = "Switch to Window mode";
-        }
-
-        // Little window glyph: outlined square with a title bar line
-        NvgUtil.setColor(col, iconColor);
-        if (vg <= 0) {
-            NvgUtil.strokeRect(vg, col, iconX + 4f, iconY + 3.5f, 10f, 7f, 1f);
-            NvgUtil.fillRect(vg, col, iconX + 4f, iconY + 5.5f, 10f, 1f);
-            return;
-        }
-        NanoVG.nvgBeginPath(vg);
-        NanoVG.nvgRect(vg, iconX + 4f, iconY + 3.5f, 10f, 7f);
-        NanoVG.nvgMoveTo(vg, iconX + 4f, iconY + 5.5f);
-        NanoVG.nvgLineTo(vg, iconX + 14f, iconY + 5.5f);
-        NanoVG.nvgStrokeColor(vg, col);
-        NanoVG.nvgStrokeWidth(vg, 1f);
-        NanoVG.nvgStroke(vg);
-    }
-
-    // ---- input ------------------------------------------------------------------
+    // --- Input Handling --------------------------------------------------------
 
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-        int mouseX = (int) event.x();
-        int mouseY = (int) event.y();
-        int btn = event.buttonInfo().button();
-        int panelH = panelHeight();
+        return mouseClicked(event);
+    }
 
-        // Mode toggle button
-        float iconX = x + panelWidth() - 26f;
-        float iconY = y + 4f;
-        if (btn == 0 && mouseX >= iconX && mouseX <= iconX + 18f && mouseY >= iconY && mouseY <= iconY + 14f) {
-            ClickGuiSettings.mode.setValue("Windows");
+    public boolean mouseClicked(MouseButtonEvent event) {
+        float mx = (float) event.x();
+        float my = (float) event.y();
+        int btn = event.buttonInfo().button();
+
+        // 1. Check Resize Handle click
+        float gripX = x + width - 14f;
+        float gripY = y + height - 14f;
+        if (mx >= gripX && mx <= x + width && my >= gripY && my <= y + height && btn == 0) {
+            resizing = true;
+            resizeStartW = width;
+            resizeStartH = height;
+            resizeStartMouseX = mx;
+            resizeStartMouseY = my;
             return true;
         }
 
-        // Header -> drag
-        if (isHeaderHovered(mouseX, mouseY)) {
+        // 2. Check Header click (Close button, Mode switch, Window drag)
+        if (my >= y && my <= y + HEADER_H && mx >= x && mx <= x + width) {
+            float closeX = x + width - 26f;
+            float closeY = y + HEADER_H * 0.5f;
+            if (mx >= closeX - 10f && mx <= closeX + 10f && my >= closeY - 10f && my <= closeY + 10f && btn == 0) {
+                Minecraft.getInstance().setScreen(null);
+                return true;
+            }
+
+            float modeX = closeX - 26f;
+            float modeY = closeY;
+            if (mx >= modeX - 10f && mx <= modeX + 10f && my >= modeY - 10f && my <= modeY + 10f && btn == 0) {
+                ClickGuiSettings.mode.setValue("Windows");
+                return true;
+            }
+
             if (btn == 0) {
                 dragging = true;
-                dragOffsetX = mouseX - x;
-                dragOffsetY = mouseY - y;
+                dragOffsetX = mx - x;
+                dragOffsetY = my - y;
                 return true;
             }
         }
 
-        // Sidebar -> select entry
+        // 3. Check Sidebar category clicks
         float sidebarY = y + HEADER_H;
-        int entryCount = CATEGORIES.length + 1;
-        float entriesTop = sidebarY + 20f;
-        float entryH = (y + panelH - 8f - entriesTop) / entryCount;
-        if (mouseX >= x && mouseX <= x + SIDEBAR_W && mouseY >= entriesTop && mouseY <= entriesTop + entryCount * entryH) {
-            int idx = (int) ((mouseY - entriesTop) / entryH);
-            if (btn == 0 && idx >= 0 && idx <= CONFIG_INDEX) {
-                if (idx != selectedIndex) {
-                    selectedIndex = idx;
-                    scrollOffset = 0;
+        if (mx >= x && mx <= x + SIDEBAR_W && my >= sidebarY && my <= y + height && btn == 0) {
+            int totalItems = CATEGORIES.length + 1;
+            float iconSize = 34f;
+            float gap = 6f;
+            float startY = sidebarY + 12f;
+
+            for (int i = 0; i < totalItems; i++) {
+                float itemX = x + (SIDEBAR_W - iconSize) * 0.5f;
+                float itemY = startY + i * (iconSize + gap);
+                if (mx >= itemX && mx <= itemX + iconSize && my >= itemY && my <= itemY + iconSize) {
+                    selectedCategoryIndex = i;
+                    inspectingModule = null;
+                    rebuildActiveView();
+                    return true;
                 }
+            }
+            return true;
+        }
+
+        // 4. Check Search input
+        if (searchInput.mouseClicked(event)) {
+            return true;
+        }
+
+        // 5. Check Back button in Settings inspection
+        if (inspectingModule != null) {
+            float contentX = x + SIDEBAR_W + 16f;
+            float listTop = y + HEADER_H + 14f + 32f + 14f;
+            if (mx >= contentX && mx <= contentX + 60f && my >= listTop && my <= listTop + 20f && btn == 0) {
+                inspectingModule = null;
+                rebuildActiveView();
+                return true;
+            }
+
+            if (settingsScrollContainer.mouseClicked(event)) {
+                return true;
+            }
+        } else if (isConfigSelected()) {
+            if (newConfigInput.mouseClicked(event)) return true;
+            if (configScrollContainer.mouseClicked(event)) return true;
+        } else {
+            // Category Module Grid
+            if (moduleScrollContainer.mouseClicked(event)) {
                 return true;
             }
         }
 
-        // Content
-        float contentX = x + SIDEBAR_W;
-        float contentY = sidebarY;
-        if (!configSelected()) {
-            float listTop = contentY + CONTENT_HEADER_H;
-            float curY = listTop + scrollOffset;
-            float visibleBottom = lastScreenH - 4f;
-            List<ModuleButton> buttons = moduleButtons.get(CATEGORIES[selectedIndex]);
-            for (ModuleButton b : buttons) {
-                int bh = b.getHeight();
-                if (curY >= visibleBottom) break;
-                if (b.mouseClicked(event, (int) contentX, (int) curY, CONTENT_W, visibleBottom)) return true;
-                curY += bh;
-            }
-            return false;
-        } else {
-            return embeddedConfig.mouseClicked(event, false);
-        }
+        return mx >= x && mx <= x + width && my >= y && my <= y + height;
     }
 
-    public void mouseReleased(MouseButtonEvent event) {
+    public boolean mouseReleased(MouseButtonEvent event) {
         dragging = false;
-        if (!configSelected()) {
-            float contentY = y + HEADER_H;
-            float listTop = contentY + CONTENT_HEADER_H;
-            float curY = listTop + scrollOffset;
-            List<ModuleButton> buttons = moduleButtons.get(CATEGORIES[selectedIndex]);
-            for (ModuleButton b : buttons) {
-                int bh = b.getHeight();
-                b.mouseReleased(event, (int) (x + SIDEBAR_W), (int) curY, CONTENT_W);
-                curY += bh;
-            }
+        resizing = false;
+
+        searchInput.mouseReleased(event);
+        if (inspectingModule != null) {
+            settingsScrollContainer.mouseReleased(event);
+        } else if (isConfigSelected()) {
+            newConfigInput.mouseReleased(event);
+            configScrollContainer.mouseReleased(event);
         } else {
-            embeddedConfig.mouseReleased(event);
+            moduleScrollContainer.mouseReleased(event);
         }
+        return false;
     }
 
     public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
-        if (dragging) {
-            x += dragX;
-            y += dragY;
-            return true;
-        }
-        if (!configSelected()) {
-            float contentY = y + HEADER_H;
-            float listTop = contentY + CONTENT_HEADER_H;
-            float curY = listTop + scrollOffset;
-            List<ModuleButton> buttons = moduleButtons.get(CATEGORIES[selectedIndex]);
-            for (ModuleButton b : buttons) {
-                int bh = b.getHeight();
-                if (b.mouseDragged(event, (int) (x + SIDEBAR_W), (int) curY, CONTENT_W, dragX, dragY)) return true;
-                curY += bh;
-            }
-            return false;
+        if (inspectingModule != null) {
+            return settingsScrollContainer.mouseDragged(event, dragX, dragY);
+        } else if (isConfigSelected()) {
+            return configScrollContainer.mouseDragged(event, dragX, dragY);
         } else {
-            return embeddedConfig.mouseDragged(event, dragX, dragY);
+            return moduleScrollContainer.mouseDragged(event, dragX, dragY);
         }
     }
 
-    public boolean mouseScrolled(int mouseX, int mouseY, double scrollAmount, double speedMultiplier) {
-        float contentX = x + SIDEBAR_W;
-        float contentY = y + HEADER_H;
-        float listTop = contentY + CONTENT_HEADER_H;
-        int contentH = panelHeight() - HEADER_H - CONTENT_HEADER_H;
-        if (mouseX < contentX || mouseX > contentX + CONTENT_W || mouseY < listTop || mouseY > listTop + contentH) {
-            return false;
-        }
+    public boolean mouseScrolled(double mouseX, double mouseY, double amount, double speed) {
+        return mouseScrolled(mouseX, mouseY, amount);
+    }
 
-        if (!configSelected()) {
-            int total = totalContentHeight(CATEGORIES[selectedIndex]);
-            int maxScroll = Math.max(0, total - contentH);
-            scrollOffset += (int) (scrollAmount * 15 * speedMultiplier);
-            if (scrollOffset > 0) scrollOffset = 0;
-            if (scrollOffset < -maxScroll) scrollOffset = -maxScroll;
-            return true;
+    public boolean mouseScrolled(double mouseX, double mouseY, double amount) {
+        if (inspectingModule != null) {
+            return settingsScrollContainer.mouseScrolled(mouseX, mouseY, amount);
+        } else if (isConfigSelected()) {
+            return configScrollContainer.mouseScrolled(mouseX, mouseY, amount);
+        } else {
+            return moduleScrollContainer.mouseScrolled(mouseX, mouseY, amount);
         }
-        return embeddedConfig.mouseScrolled(mouseX, mouseY, scrollAmount, speedMultiplier);
     }
 
     public boolean keyPressed(KeyEvent event) {
-        if (!configSelected()) {
-            for (ModuleButton b : moduleButtons.get(CATEGORIES[selectedIndex])) {
-                if (b.keyPressed(event)) return true;
-            }
-            return false;
-        }
-        return embeddedConfig.keyPressed(event);
+        if (searchInput.keyPressed(event)) return true;
+        if (isConfigSelected() && newConfigInput.keyPressed(event)) return true;
+        if (inspectingModule != null && settingsScrollContainer.keyPressed(event)) return true;
+        return false;
     }
 
     public boolean charTyped(CharacterEvent event) {
-        if (!configSelected()) {
-            for (ModuleButton b : moduleButtons.get(CATEGORIES[selectedIndex])) {
-                if (b.charTyped(event)) return true;
-            }
-            return false;
-        }
-        return embeddedConfig.charTyped(event);
+        if (searchInput.charTyped(event)) return true;
+        if (isConfigSelected() && newConfigInput.charTyped(event)) return true;
+        if (inspectingModule != null && settingsScrollContainer.charTyped(event)) return true;
+        return false;
     }
 }

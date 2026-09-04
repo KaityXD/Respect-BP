@@ -140,6 +140,11 @@ public final class NvgUtil {
         fillRounded(vg, SHARED, x, y, w, h, r);
     }
 
+    public static void strokeRect(long vg, float x, float y, float w, float h, float lineW, int argb) {
+        setColor(SHARED, argb);
+        strokeRect(vg, SHARED, x, y, w, h, lineW);
+    }
+
     public static void strokeRounded(long vg, float x, float y, float w, float h, float r, float lineW, int argb) {
         setColor(SHARED, argb);
         strokeRounded(vg, SHARED, x, y, w, h, r, lineW);
@@ -229,6 +234,44 @@ public final class NvgUtil {
         }
     }
 
+    public static void fillRoundedTop(long vg, float x, float y, float w, float h, float r, int argb) {
+        setColor(SHARED, argb);
+        fillRoundedTop(vg, SHARED, x, y, w, h, r);
+    }
+
+    public static void fillRoundedBottom(long vg, NVGColor c, float x, float y, float w, float h, float r) {
+        if (w <= 0 || h <= 0) return;
+        if (Renderer2D.isNanoVGActive() && vg > 0) {
+            NanoVG.nvgBeginPath(vg);
+            if (r > 0f) {
+                NanoVG.nvgRoundedRectVarying(vg, x, y, w, h, 0f, 0f, r, r);
+            } else {
+                NanoVG.nvgRect(vg, x, y, w, h);
+            }
+            NanoVG.nvgFillColor(vg, c);
+            NanoVG.nvgFill(vg);
+        } else {
+            Renderer2D.getBlaze3D().fillRoundedVarying(x, y, w, h, 0f, 0f, r, r, toArgb(c));
+        }
+    }
+
+    public static void fillRoundedBottom(long vg, float x, float y, float w, float h, float r, int argb) {
+        setColor(SHARED, argb);
+        fillRoundedBottom(vg, SHARED, x, y, w, h, r);
+    }
+
+    public static void fillRoundedVarying(long vg, NVGColor c, float x, float y, float w, float h, float tl, float tr, float br, float bl) {
+        if (w <= 0 || h <= 0) return;
+        if (Renderer2D.isNanoVGActive() && vg > 0) {
+            NanoVG.nvgBeginPath(vg);
+            NanoVG.nvgRoundedRectVarying(vg, x, y, w, h, tl, tr, br, bl);
+            NanoVG.nvgFillColor(vg, c);
+            NanoVG.nvgFill(vg);
+        } else {
+            Renderer2D.getBlaze3D().fillRoundedVarying(x, y, w, h, tl, tr, br, bl, toArgb(c));
+        }
+    }
+
     public static void fillCircle(long vg, NVGColor c, float cx, float cy, float r) {
         if (r <= 0) return;
         if (Renderer2D.isNanoVGActive() && vg > 0) {
@@ -239,6 +282,51 @@ public final class NvgUtil {
         } else {
             Renderer2D.getBlaze3D().fillCircle(cx, cy, r, toArgb(c));
         }
+    }
+
+    public static void strokeCircle(long vg, NVGColor c, float cx, float cy, float r, float lineW) {
+        if (r <= 0) return;
+        if (Renderer2D.isNanoVGActive() && vg > 0) {
+            NanoVG.nvgBeginPath(vg);
+            NanoVG.nvgCircle(vg, cx, cy, r);
+            NanoVG.nvgStrokeColor(vg, c);
+            NanoVG.nvgStrokeWidth(vg, lineW);
+            NanoVG.nvgStroke(vg);
+        } else {
+            Renderer2D.getBlaze3D().strokeRounded(cx - r, cy - r, r * 2, r * 2, r, lineW, toArgb(c));
+        }
+    }
+
+    public static void strokeCircle(long vg, float cx, float cy, float r, float lineW, int argb) {
+        setColor(SHARED, argb);
+        strokeCircle(vg, SHARED, cx, cy, r, lineW);
+    }
+
+    public static void drawLine(long vg, NVGColor c, float x1, float y1, float x2, float y2, float lineW) {
+        if (Renderer2D.isNanoVGActive() && vg > 0) {
+            NanoVG.nvgBeginPath(vg);
+            NanoVG.nvgMoveTo(vg, x1, y1);
+            NanoVG.nvgLineTo(vg, x2, y2);
+            NanoVG.nvgStrokeColor(vg, c);
+            NanoVG.nvgStrokeWidth(vg, lineW);
+            NanoVG.nvgStroke(vg);
+        } else {
+            float dx = x2 - x1;
+            float dy = y2 - y1;
+            float len = (float) Math.hypot(dx, dy);
+            if (len > 0) {
+                float minX = Math.min(x1, x2);
+                float minY = Math.min(y1, y2);
+                float w = Math.max(Math.abs(dx), lineW);
+                float h = Math.max(Math.abs(dy), lineW);
+                Renderer2D.getBlaze3D().fillRect(minX, minY, w, h, toArgb(c));
+            }
+        }
+    }
+
+    public static void drawLine(long vg, float x1, float y1, float x2, float y2, float lineW, int argb) {
+        setColor(SHARED, argb);
+        drawLine(vg, SHARED, x1, y1, x2, y2, lineW);
     }
 
     /** Linear blend between two packed ARGB colors (t 0..1). */

@@ -25,6 +25,7 @@ public final class RespectB2 {
         // framework-only systems first (no modules required)
         KeybindManager.INSTANCE.hashCode();    // force keybind init (subscribes to bus)
         kat.respect.b2.command.CommandManager.INSTANCE.init();
+        kat.respect.b2.gui.notification.NotificationRenderer.init();
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             kat.respect.b2.config.ConfigManager.getInstance().saveDefault();
         }));

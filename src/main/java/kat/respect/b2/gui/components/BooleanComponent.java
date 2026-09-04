@@ -24,6 +24,8 @@ public class BooleanComponent extends SettingComponent {
         return 15;
     }
 
+    private float animProgress = 0f;
+
     @Override
     public void renderNanoVG(long vg, NVGColor col, NVGPaint paint, float mouseX, float mouseY, int fontColor, int accentColor) {
         boolean hovered = isHovered(mouseX, mouseY);
@@ -38,23 +40,38 @@ public class BooleanComponent extends SettingComponent {
 
         // Name (indented) - Font color for text
         NvgUtil.setColor(col, enabled ? (accentColor | 0xFF000000) : (fontColor | 0xFF000000));
-        NvgUtil.drawText(vg, col, bs.getName(), x + 10f, y + 2.0f, 9.0f, NvgUtil.ALIGN_LEFT_TOP);
+        NvgUtil.drawText(vg, col, bs.getName(), x + 10f, y + 2.5f, 9.0f, NvgUtil.ALIGN_LEFT_TOP);
 
-        // Sharp toggle box - accent fill + white check when enabled
-        float boxW = 9f;
-        float boxH = 9f;
-        float boxX = x + width - boxW - 10f;
-        float boxY = y + (height - boxH) / 2f;
+        // Modern animated pill toggle switch
+        float swW = 20f;
+        float swH = 11f;
+        float swX = x + width - swW - 8f;
+        float swY = y + (height - swH) * 0.5f;
+        float swR = swH * 0.5f;
 
-        if (enabled) {
-            NvgUtil.setColor(col, accentColor | 0xFF000000);
-            NvgUtil.fillRect(vg, col, boxX, boxY, boxW, boxH);
-            NvgUtil.setColor(col, 0xFFFFFFFF);
-            NvgUtil.fillRect(vg, col, boxX + 2f, boxY + 2f, 5f, 5f);
-        } else {
-            NvgUtil.setColor(col, hovered ? 0x66FFFFFF : GuiTheme.current().boxBg);
-            NvgUtil.strokeRect(vg, col, boxX, boxY, boxW, boxH, 1f);
-        }
+        float dt = kat.respect.b2.gui.ClickGuiScreen.lastDt;
+        float target = enabled ? 1.0f : 0.0f;
+        animProgress += (target - animProgress) * (1.0f - (float) Math.exp(-16.0 * dt));
+        if (Math.abs(target - animProgress) < 0.002f) animProgress = target;
+
+        int trackColor = NvgUtil.lerpColor(0xFF282638, accentColor | 0xFF000000, animProgress);
+        NvgUtil.setColor(col, trackColor);
+        NvgUtil.fillRounded(vg, col, swX, swY, swW, swH, swR);
+
+        int borderCol = NvgUtil.lerpColor(0x20FFFFFF, NvgUtil.withAlpha(accentColor | 0xFF000000, 0x88), animProgress);
+        NvgUtil.setColor(col, borderCol);
+        NvgUtil.strokeRounded(vg, col, swX - 0.5f, swY - 0.5f, swW + 1f, swH + 1f, swR, 1.0f);
+
+        float knobPad = 1.5f;
+        float knobD = swH - knobPad * 2f;
+        float minKnobX = swX + knobPad;
+        float maxKnobX = swX + swW - knobD - knobPad;
+        float knobX = minKnobX + (maxKnobX - minKnobX) * animProgress;
+        float knobY = swY + knobPad;
+        float knobR = knobD * 0.5f;
+
+        NvgUtil.setColor(col, 0xFFFFFFFF);
+        NvgUtil.fillCircle(vg, col, knobX + knobR, knobY + knobR, knobR);
     }
 
     @Override

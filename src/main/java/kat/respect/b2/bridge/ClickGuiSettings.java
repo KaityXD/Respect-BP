@@ -9,7 +9,7 @@ package kat.respect.b2.bridge;
 public final class ClickGuiSettings {
 
     public static final kat.respect.b2.module.setting.ModeSetting mode =
-            new kat.respect.b2.module.setting.ModeSetting("Mode", "Controls the GUI layout style", "Windows", "Windows", "Panel");
+            new kat.respect.b2.module.setting.ModeSetting("Mode", "Controls the GUI layout style", "Panel", "Panel", "Windows");
     public static final kat.respect.b2.module.setting.ModeSetting renderEngine =
             new kat.respect.b2.module.setting.ModeSetting("Render Engine", "Controls whether the ClickGUI renders with NanoVG (OpenGL) or Blaze3D (Vulkan/Mobile)", "Auto", "Auto", "NanoVG (GL)", "Blaze3D (Vulkan)");
     public static final kat.respect.b2.module.setting.ModeSetting theme =
@@ -17,7 +17,7 @@ public final class ClickGuiSettings {
     public static final kat.respect.b2.module.setting.ModeSetting background =
             new kat.respect.b2.module.setting.ModeSetting("Background", "Dim", "Dim", "Blur", "None");
     public static final kat.respect.b2.module.setting.ModeSetting corners =
-            new kat.respect.b2.module.setting.ModeSetting("Corners", "Sharp", "Sharp", "Rounded");
+            new kat.respect.b2.module.setting.ModeSetting("Corners", "Rounded", "Rounded", "Sharp");
     public static final kat.respect.b2.module.setting.NumberSetting transparency =
             new kat.respect.b2.module.setting.NumberSetting("Transparency", "How see-through the panels are", 0.4, 1.0, 1.0, 0.05);
     public static final kat.respect.b2.module.setting.ModeSetting headerHeight =

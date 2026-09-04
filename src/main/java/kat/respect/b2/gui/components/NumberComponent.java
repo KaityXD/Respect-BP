@@ -43,31 +43,39 @@ public class NumberComponent extends SettingComponent {
         NvgUtil.setColor(col, accentColor | 0xFF000000);
         NvgUtil.drawText(vg, col, valStr, x + width - 8f, y + 2.0f, 9.0f, NvgUtil.ALIGN_RIGHT_TOP);
 
-        // Track line
+        // Modern rounded track bar
         float trackX = x + 10f;
         float trackW = width - 20f;
-        float trackY = y + 13f;
-        float trackH = 2f;
+        float trackY = y + 12.5f;
+        float trackH = 3.5f;
+        float trackR = 1.75f;
 
         double min = ns.getMin();
         double max = ns.getMax();
         double val = ns.getValue();
         double pct = Math.max(0.0, Math.min(1.0, (val - min) / (max - min)));
-        float fillW = (float) Math.max(1.0, trackW * pct);
+        float fillW = (float) Math.max(0.0, trackW * pct);
 
-        NvgUtil.setColor(col, GuiTheme.current().sliderTrack);
-        NvgUtil.fillRect(vg, col, trackX, trackY, trackW, trackH);
+        NvgUtil.setColor(col, 0xFF222033);
+        NvgUtil.fillRounded(vg, col, trackX, trackY, trackW, trackH, trackR);
 
+        if (fillW > 0) {
+            NvgUtil.setColor(col, accentColor | 0xFF000000);
+            NvgUtil.fillRounded(vg, col, trackX, trackY, fillW, trackH, trackR);
+        }
+
+        // Circular knob with shadow
+        float knobCx = trackX + fillW;
+        float knobCy = trackY + trackH * 0.5f;
+        float knobR = (hovered || dragging) ? 5.0f : 4.0f;
+
+        NvgUtil.setColor(col, 0x40000000);
+        NvgUtil.fillCircle(vg, col, knobCx, knobCy + 0.5f, knobR);
+
+        NvgUtil.setColor(col, 0xFFFFFFFF);
+        NvgUtil.fillCircle(vg, col, knobCx, knobCy, knobR);
         NvgUtil.setColor(col, accentColor | 0xFF000000);
-        NvgUtil.fillRect(vg, col, trackX, trackY, fillW, trackH);
-
-        // Thumb handle
-        float handleW = 4f;
-        float handleH = 4f;
-        float handleX = trackX + fillW - handleW / 2f;
-        float handleY = trackY + trackH / 2f - handleH / 2f;
-        NvgUtil.setColor(col, fontColor | 0xFF000000);
-        NvgUtil.fillRect(vg, col, handleX, handleY, handleW, handleH);
+        NvgUtil.fillCircle(vg, col, knobCx, knobCy, knobR * 0.45f);
     }
 
     private void updateValue(float mouseX) {

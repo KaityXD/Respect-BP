@@ -40,12 +40,26 @@ public class KeyComponent extends SettingComponent {
         }
 
         NvgUtil.setColor(col, fontColor | 0xFF000000);
-        NvgUtil.drawText(vg, col, ks.getName(), x + 10f, y + 2.0f, 9.0f, NvgUtil.ALIGN_LEFT_TOP);
+        NvgUtil.drawText(vg, col, ks.getName(), x + 10f, y + 2.5f, 9.0f, NvgUtil.ALIGN_LEFT_TOP);
 
         String keyStr = listening ? "Listening..." : ks.getKeyName();
-        int valColor = listening ? 0xFFFFDD55 : (accentColor | 0xFF000000);
+        float textW = NvgUtil.textWidth(vg, keyStr, 8.5f);
+        float pillW = Math.max(34f, textW + 10f);
+        float pillH = 12f;
+        float pillX = x + width - pillW - 8f;
+        float pillY = y + (height - pillH) * 0.5f;
+
+        int pillBg = listening ? 0xFF352B4D : 0xFF222033;
+        NvgUtil.setColor(col, pillBg);
+        NvgUtil.fillRounded(vg, col, pillX, pillY, pillW, pillH, 3f);
+
+        int borderCol = listening ? (accentColor | 0xFF000000) : 0x18FFFFFF;
+        NvgUtil.setColor(col, borderCol);
+        NvgUtil.strokeRounded(vg, col, pillX - 0.5f, pillY - 0.5f, pillW + 1f, pillH + 1f, 3f, 1f);
+
+        int valColor = listening ? 0xFFFCD34D : (accentColor | 0xFF000000);
         NvgUtil.setColor(col, valColor);
-        NvgUtil.drawText(vg, col, keyStr, x + width - 8f, y + 2.0f, 9.0f, NvgUtil.ALIGN_RIGHT_TOP);
+        NvgUtil.drawText(vg, col, keyStr, pillX + pillW * 0.5f, pillY + 1.5f, 8.5f, NvgUtil.ALIGN_CENTER_TOP);
     }
 
     public static void cancelCurrentListening() {

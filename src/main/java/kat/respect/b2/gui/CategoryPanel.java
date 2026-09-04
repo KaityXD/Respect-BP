@@ -197,21 +197,41 @@ public class CategoryPanel {
         float fontSize = headerH >= 22 ? 11.0f : (headerH >= 18 ? 10.2f : 9.5f);
         float textOffsetY = (headerH - fontSize) / 2f - 0.5f;
 
+        // Category Icon
+        float iconCx = x + 12f;
+        float iconCy = y + headerH * 0.5f;
+        int iconCol = fontColor | 0xFF000000;
+        switch (category) {
+            case COMBAT -> kat.respect.b2.gui.entity.UIIcon.drawSword(vg, col, iconCx, iconCy, 11f, iconCol);
+            case MOVEMENT -> kat.respect.b2.gui.entity.UIIcon.drawMovement(vg, col, iconCx, iconCy, 11f, iconCol);
+            case RENDER -> kat.respect.b2.gui.entity.UIIcon.drawEye(vg, col, iconCx, iconCy, 11f, iconCol);
+            case WORLD -> kat.respect.b2.gui.entity.UIIcon.drawCube(vg, col, iconCx, iconCy, 11f, iconCol);
+            case MISC -> kat.respect.b2.gui.entity.UIIcon.drawSliders(vg, col, iconCx, iconCy, 11f, iconCol);
+            case INTERFACE -> kat.respect.b2.gui.entity.UIIcon.drawInterface(vg, col, iconCx, iconCy, 11f, iconCol);
+        }
+
         // Header Title (Left-aligned, Font Color)
         NvgUtil.setColor(col, fontColor | 0xFF000000);
-        NvgUtil.drawText(vg, col, titleText, x + 7f, y + textOffsetY, fontSize, NvgUtil.ALIGN_LEFT_TOP);
+        NvgUtil.drawText(vg, col, titleText, x + 24f, y + textOffsetY, fontSize, NvgUtil.ALIGN_LEFT_TOP);
 
-        // Toggleable Module Counter Tag [Count] (Right-aligned, cached string)
+        // Toggleable Module Counter Tag + Chevron
         if (ClickGuiSettings.showCounters.getValue()) {
+            float tagW = NvgUtil.textWidth(vg, cachedCounterTag, fontSize - 1f) + 8f;
+            float tagH = 12f;
+            float tagX = x + width - tagW - 16f;
+            float tagY = y + (headerH - tagH) * 0.5f;
+
+            NvgUtil.setColor(col, 0x18FFFFFF);
+            NvgUtil.fillRounded(vg, col, tagX, tagY, tagW, tagH, 3f);
             NvgUtil.setColor(col, theme.dimText);
-            NvgUtil.drawText(vg, col, cachedCounterTag, x + width - 7f, y + textOffsetY, fontSize - 0.5f, NvgUtil.ALIGN_RIGHT_TOP);
+            NvgUtil.drawText(vg, col, cachedCounterTag, tagX + tagW * 0.5f, tagY + 1.5f, fontSize - 1f, NvgUtil.ALIGN_CENTER_TOP);
+        }
+
+        NvgUtil.setColor(col, theme.dimText);
+        if (collapsed) {
+            NvgUtil.drawChevronRight(vg, col, x + width - 7f, y + headerH / 2f, 3f);
         } else {
-            NvgUtil.setColor(col, theme.dimText);
-            if (collapsed) {
-                NvgUtil.drawChevronRight(vg, col, x + width - 8f, y + headerH / 2f, 3.5f);
-            } else {
-                NvgUtil.drawChevronDown(vg, col, x + width - 8f, y + headerH / 2f, 3.5f);
-            }
+            NvgUtil.drawChevronDown(vg, col, x + width - 7f, y + headerH / 2f, 3f);
         }
 
         // Module buttons rendering
