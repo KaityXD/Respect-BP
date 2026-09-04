@@ -23,7 +23,7 @@ public final class HoverTotem extends Module {
     private int clock;
 
     public HoverTotem() {
-        super("HoverTotem", "Equips a totem in your totem and offhand slots if a totem is hovered", Category.MISC);
+        super("HoverTotem", "Transfers hovered GUI totems into offhand and hotbar slots via calibrated window click transactions that prevent anti-cheat inventory spam violations", Category.MISC);
         addSettings(delay, hotbar, slot, autoSwitch);
     }
 

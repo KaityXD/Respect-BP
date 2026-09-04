@@ -28,7 +28,7 @@ public final class CrystalOptimizer extends Module {
     private final LoopOptimizerMode loopMode = new LoopOptimizerMode(loopDelay);
 
     public CrystalOptimizer() {
-        super("CrystalOptimizer", "Optimizes crystal placement and removal", Category.COMBAT);
+        super("CrystalOptimizer", "Optimizes crystal combat through client-side entity desync elimination, packet-level fast breaks, and server transaction-synchronized placement loops", Category.COMBAT);
 
         chance.setVisibility(() -> "Walksy".equals(mode.getValue()));
         fastBreak.setVisibility(() -> "Walksy".equals(mode.getValue()));

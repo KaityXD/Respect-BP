@@ -9,7 +9,7 @@ import org.lwjgl.glfw.GLFW;
 public final class ClickGUI extends Module {
 
     public ClickGUI() {
-        super("ClickGUI", "Opens the customizable ClickGUI interface", Category.INTERFACE, GLFW.GLFW_KEY_RIGHT_SHIFT);
+        super("ClickGUI", "Initializes the hardware-accelerated NanoVG interactive dashboard for runtime module configuration, visual theme styling, and anti-cheat parameter tuning", Category.INTERFACE, GLFW.GLFW_KEY_RIGHT_SHIFT);
         ClickGuiSettings.addTo(this);
     }
 

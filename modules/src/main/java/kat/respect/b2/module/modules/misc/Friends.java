@@ -18,7 +18,7 @@ public class Friends extends Module {
     private final KeySetting friendKey = new KeySetting("Friend Key", GLFW.GLFW_MOUSE_BUTTON_MIDDLE);
 
     public Friends() {
-        super("Friends", "Click players in world to whitelist/friend them from all combat modules.", Category.MISC);
+        super("Friends", "Maintains a persistent client-side targeting whitelist via raycast selection, excluding trusted players from all combat attack and rotation calculations", Category.MISC);
         addSettings(friendKey);
         setEnabled(true);
     }

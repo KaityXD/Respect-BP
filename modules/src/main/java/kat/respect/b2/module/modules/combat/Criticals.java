@@ -38,7 +38,7 @@ public final class Criticals extends Module {
     private static final Minecraft mc = Minecraft.getInstance();
 
     public Criticals() {
-        super("Criticals", "Automatically lands critical hits on every attack.", Category.COMBAT);
+        super("Criticals", "Forces critical strike damage on every hit by spoofing airborne on-ground state packets or timing jump trajectories to deceive anti-cheat fall checks", Category.COMBAT);
         enemyRange.setVisibility(() -> onlyWithEnemy.getValue());
         addSettings(mode, onlyWithEnemy, enemyRange);
     }

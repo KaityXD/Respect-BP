@@ -61,7 +61,7 @@ public class TriggerBot extends Module {
     private long releaseAt = 0L;
 
     public TriggerBot() {
-        super("TriggerBot", "Automatically attacks entities under your crosshair", Category.COMBAT);
+        super("TriggerBot", "Anti-cheat compliant crosshair trigger macro simulating humanized reaction intervals, raycast line-of-sight validation, and attack cooldowns to bypass GrimAC raytracing and Vulcan heuristics", Category.COMBAT);
         critOnly.setVisibility(prioritizeCrit::getValue);
         holdTime.setVisibility(legitClick::getValue);
         addSettings(cps, reactionDelay, cooldown, prioritizeCrit, critOnly, legitClick, holdTime, weaponOnly, blockCheck, targetsMobs, sameTarget);

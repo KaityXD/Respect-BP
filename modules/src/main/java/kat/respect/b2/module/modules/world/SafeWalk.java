@@ -31,7 +31,7 @@ public class SafeWalk extends Module {
     private boolean isSneaking = false;
 
     public SafeWalk() {
-        super("SafeWalk", "Automatically crouches at block edges to prevent falling off", Category.WORLD);
+        super("SafeWalk", "Calculates terrain collision boundaries to dynamically inject authentic sneak states at ledge edges, ensuring 100% server physics compliance without tripping scaffold checks", Category.WORLD);
         minPitch.setVisibility(pitchCheck::getValue);
         addSettings(blocksOnly, backwardsOnly, pitchCheck, minPitch, edgeDistance);
     }

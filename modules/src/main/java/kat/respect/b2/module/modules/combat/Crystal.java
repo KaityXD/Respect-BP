@@ -129,7 +129,7 @@ public final class Crystal extends Module {
     private boolean externalDriver = false;
 
     public Crystal() {
-        super("Crystal", "auto crystal goes brrrr", Category.COMBAT);
+        super("Crystal", "High-speed End Crystal combat engine with ping-synchronized placement pacing, anti-weakness slot management, and click-simulation pipelines designed to bypass GrimAC interact checks", Category.COMBAT);
         addSettings(
             mode,
             activateKey,

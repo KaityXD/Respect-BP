@@ -35,7 +35,7 @@ public final class AutoPotRefill extends Module {
     private final TimerUtil refillTimer = new TimerUtil();
 
     public AutoPotRefill() {
-        super("AutoPotRefill", "Automatically refills your hotbar with potions from the inventory screen", Category.COMBAT);
+        super("AutoPotRefill", "Restocks combat potions from the inventory into the hotbar using delay-randomized window click transactions that bypass inventory-desync and click-rate checks", Category.COMBAT);
         addSettings(mode, refillBuffPotions, delay);
     }
 

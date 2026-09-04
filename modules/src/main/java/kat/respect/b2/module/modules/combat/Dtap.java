@@ -100,7 +100,7 @@ public final class Dtap extends Module {
     private boolean crystalSelected;
 
     public Dtap() {
-        super("Dtap", "rawr auto hit-crystal / Dtap macro", Category.COMBAT);
+        super("Dtap", "GrimAC-compliant Double Tap macro synchronizing sword attacks, hotbar slot switching, and crystal detonation within single-tick windows without triggering action-order flags", Category.COMBAT);
         addSettings(
             activateKey,
             checkPlace,

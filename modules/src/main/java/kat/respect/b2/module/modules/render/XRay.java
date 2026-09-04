@@ -45,7 +45,7 @@ public class XRay extends Module implements kat.respect.b2.bridge.XRayBridge.Hoo
     private double lastGamma = 1.0;
 
     public XRay() {
-        super("XRay", "See through walls. Ores and listed blocks stay visible", Category.RENDER);
+        super("XRay", "Modifies client-side block face culling masks and occlusion pipelines to locate concealed ores without dispatching suspicious block interaction packets to server anti-xray systems", Category.RENDER);
         wire(coal, iron, copper, gold, redstone, lapis, diamond, emerald, debris, netherGold, quartz, gilded, rawBlocks);
         custom.onChange(s -> rebuild());
         addSettings(coal, iron, copper, gold, redstone, lapis, diamond, emerald, debris,

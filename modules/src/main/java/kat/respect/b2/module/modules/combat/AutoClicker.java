@@ -54,7 +54,7 @@ public final class AutoClicker extends Module {
     private long lastFinishBreak = 0;
 
     public AutoClicker() {
-        super("AutoClicker", "Automatically clicks while holding the mouse buttons.", Category.COMBAT);
+        super("AutoClicker", "Simulates randomized human click intervals and authentic mouse hold behaviors to bypass statistical click-pattern analysis, kurtosis tests, and auto-clicker heuristic checks", Category.COMBAT);
         addSettings(attackEnabled, attackCps, objective, requireWeapon, requiresNoInput, delayOnBroken,
                 useEnabled, useCps, onlyBlock);
     }

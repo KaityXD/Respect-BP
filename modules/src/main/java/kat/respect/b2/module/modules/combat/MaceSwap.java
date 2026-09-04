@@ -41,7 +41,7 @@ public class MaceSwap extends Module {
     private int slamRestoreSlot = -1;    // deferred slot restore (never change slots twice in a tick)
 
     public MaceSwap() {
-        super("MaceSwap", "Swaps to Mace or Axe when attacking to apply Breach/Density or disable shields", Category.COMBAT);
+        super("MaceSwap", "Applies Breach, Density, or shield breaks by executing tick-deferred weapon swaps that adhere to strict anti-cheat packet rate limits and slot-transaction discipline", Category.COMBAT);
         stunSlamDelay.setVisibility(() -> stunSlam.getValue());
         addSettings(requireSword, restoreDelay, prioritizeShield, breachOnGround, densityThreshold, stunSlam, stunSlamDelay);
     }

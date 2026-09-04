@@ -40,7 +40,7 @@ public final class TargetStrafe extends Module {
     private int direction = 1;
 
     public TargetStrafe() {
-        super("TargetStrafe", "Strafes around a locked target while moving.", Category.MOVEMENT);
+        super("TargetStrafe", "Orbits around combat targets via dynamic tangential movement vectors and collision avoidance to exploit opponent blind spots while preserving movement packet validity", Category.MOVEMENT);
         addSettings(range, followRange, controlDirection, requireKillAura, checkCollision);
     }
 

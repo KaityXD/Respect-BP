@@ -40,7 +40,7 @@ public final class AutoInventoryTotem extends Module {
     private boolean wasSilent = false;
 
     public AutoInventoryTotem() {
-        super("AutoInventoryTotem", "Automatically equips a totem in your offhand and main hand if empty", Category.MISC);
+        super("AutoInventoryTotem", "Replenishes offhand and hotbar Totems of Undying from internal inventory slots using transaction-paced container packets and silent window state spoofing", Category.MISC);
         silent.setVisibility(() -> autoOpen.getValue());
         addSettings(mode, delay, hotbar, totemSlot, autoSwitch, forceTotem, autoOpen, silent, stayOpenFor);
     }

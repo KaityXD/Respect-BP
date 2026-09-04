@@ -87,7 +87,7 @@ public final class AimAssist extends Module {
     private float frameDt = 0.05f;
 
     public AimAssist() {
-        super("AimAssist", "Smoothly aims at targets with anti-cheat safe GCD clamping", Category.COMBAT);
+        super("AimAssist", "Bypasses Polar, GrimAC, and Vulcan rotation heuristics using genuine hardware-sensitivity GCD quantization, dynamic mouse delta curves, and anti-pull micro-jitter", Category.COMBAT);
 
         // Kaity mode setting visibilities
         horizontalSpeed.setVisibility(() -> mode.getValue() == Mode.KAITY);

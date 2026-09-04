@@ -54,7 +54,7 @@ public final class Freeze extends Module {
     private boolean stationarySending = false;
 
     public Freeze() {
-        super("Freeze", "Freezes you in place without the server knowing.", Category.MOVEMENT);
+        super("Freeze", "Suspends client-side position updates and controls outbound movement packet transmission to freeze in mid-air while suppressing server-side movement desync flags", Category.MOVEMENT);
         cancelPong.setVisibility(() -> mode.getValue() == Mode.STATIONARY);
         addSettings(mode, disableOnFlag, cancelPong);
     }

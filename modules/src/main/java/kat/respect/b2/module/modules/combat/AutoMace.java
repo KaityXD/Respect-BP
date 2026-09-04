@@ -131,7 +131,7 @@ public class AutoMace extends Module {
     private long recoverStartMs;
 
     public AutoMace() {
-        super("AutoMace", "Automatically attacks with mace when falling (Starware Master)", Category.COMBAT);
+        super("AutoMace", "Precision mace smash combat engine incorporating kinematic fall trajectory tracking, kinetic velocity compensation, and anti-cheat rotation smoothing for Elytra and dive mechanics", Category.COMBAT);
 
         rocketLoop.setVisibility(() -> autoRocket.getValue());
         rocketTargetRange.setVisibility(() -> autoRocket.getValue());

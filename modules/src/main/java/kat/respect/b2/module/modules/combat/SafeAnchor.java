@@ -66,7 +66,7 @@ public class SafeAnchor extends Module {
     private BlockPos protectionBlockPos = null;
 
     public SafeAnchor() {
-        super("SafeAnchor", "GrimAC-bypassing safe anchor macro with Vape-ported rotation engine", Category.COMBAT);
+        super("SafeAnchor", "GrimAC-bypassing safe anchor combat macro utilizing a Vape-ported adaptive rotation engine and tick-synchronized blast-mitigation placement", Category.COMBAT);
         blatant.setVisibility(() -> mode.getValue() == Mode.SILENT);
         rotationSpeed.setVisibility(() -> mode.getValue() == Mode.CAMERA);
         addSettings(triggerKey, mode, blatant, switchDelay, totemSlot, range, rotationSpeed, protectSelf, checkLoot);

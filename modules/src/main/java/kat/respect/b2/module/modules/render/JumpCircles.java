@@ -62,7 +62,7 @@ public class JumpCircles extends Module {
     }
 
     public JumpCircles() {
-        super("JumpCircles", "Draws expanding glassmorphic shapes when you jump", Category.RENDER);
+        super("JumpCircles", "Visualizes jump origins with expanding glassmorphic 3D world-space rings calculated via parametric sine-cosine matrices and cubic easing shaders", Category.RENDER);
         addSettings(mode, color, maxRadius, duration, outline, filled, glow, vibrant);
     }
 

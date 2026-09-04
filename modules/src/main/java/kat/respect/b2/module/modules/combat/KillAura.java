@@ -82,7 +82,7 @@ public class KillAura extends Module {
     private long nextAttackDelayMs = 0L;
 
     public KillAura() {
-        super("KillAura", "kill-aura", Category.COMBAT);
+        super("KillAura", "Advanced combat engine featuring ML-based heuristic rotations, raycast vector prediction, GCD smoothing, and protocol-level autoblock bypasses for GrimAC, Vulcan, and NCP", Category.COMBAT);
         addSettings(
                 attackMode, minCps, maxCps,
                 targetPriority, range, lookRange, wallRange,

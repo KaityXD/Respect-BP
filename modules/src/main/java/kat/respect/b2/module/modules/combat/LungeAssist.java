@@ -30,7 +30,7 @@ public final class LungeAssist extends Module {
     private int switchBackTick = 0;
 
     public LungeAssist() {
-        super("LungeAssist", "Trigger key attacks and switches to your lunge spear in the same tick, then switches back", Category.COMBAT);
+        super("LungeAssist", "Executes instant spear lunge strikes with tick-bounded slot swapping and automated hotbar restoration engineered to bypass server-side interaction timing checks", Category.COMBAT);
         addSettings(triggerKey, switchBack);
     }
 

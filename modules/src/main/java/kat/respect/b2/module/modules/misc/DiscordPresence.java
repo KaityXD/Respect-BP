@@ -12,7 +12,7 @@ public class DiscordPresence extends Module {
     private long startTimestamp;
 
     public DiscordPresence() {
-        super("DiscordRPC", "Shows your Respect Client activity on Discord", Category.MISC);
+        super("DiscordRPC", "Broadcasts real-time client status, server endpoint telemetry, and elapsed in-game combat session timestamps through Discord Rich Presence IPC pipes", Category.MISC);
         addSettings(showServerIp, showElapsedTime);
     }
 

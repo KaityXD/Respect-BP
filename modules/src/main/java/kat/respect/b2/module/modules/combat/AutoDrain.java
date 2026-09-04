@@ -104,7 +104,7 @@ public class AutoDrain extends Module {
     private int aimTicks = 0;
 
     public AutoDrain() {
-        super("AutoDrain", "Removes opponent water: picks it up with an empty bucket, or fills it with a block / cobweb if no bucket", Category.COMBAT);
+        super("AutoDrain", "Neutralizes enemy defensive water flows via bucket retrieval or solid block replacement using packet-settled silent rotations that bypass GrimAC interact-order checks", Category.COMBAT);
         addSettings(range, fov, aimSpeed, thruWall, enemyOnly, autoSwitch, swapBack, ignoreOwn, cooldown, renderTarget, fallback, webOnEnemies, fallbackBlock);
     }
 

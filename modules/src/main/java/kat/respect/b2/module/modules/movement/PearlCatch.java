@@ -126,7 +126,7 @@ public final class PearlCatch extends Module {
     private boolean hasThrowSolution = false;
 
     public PearlCatch() {
-        super("PearlCatch", "Automatically catches ender pearls thrown by the player.", Category.MOVEMENT);
+        super("PearlCatch", "Intercepts thrown ender pearls in mid-air via Newtonian ballistic trajectory simulation and silent aim interpolation, bypassing physics desync detection", Category.MOVEMENT);
         silentAim.setVisibility(() -> autoAim.getValue());
         addSettings(autoAim, aimMath, pearlAim, silentAim, highDelay, predictionTicks, switchBack,
                 highActivateKey, lowActivateKey, instantActivateKey);

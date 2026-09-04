@@ -73,7 +73,7 @@ public final class Velocity extends Module {
     private boolean isFallDamage = false;
 
     public Velocity() {
-        super("Velocity", "Reduces or cancels incoming knockback.", Category.COMBAT);
+        super("Velocity", "Mitigates or cancels incoming knockback impulses through packet modification, transaction confirmation buffering, and simulation-aligned velocity spoofing", Category.COMBAT);
         addSettings(mode, horizontal, vertical, motionHorizontal, motionVertical, chance, filter,
                 onlyMove, transactionBuffer, considerExplosion, jumpChance, trigger, hitsUntilJump, ticksUntilJump);
         applyVisibility();

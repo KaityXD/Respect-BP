@@ -117,7 +117,7 @@ public final class Backtrack extends Module {
     private int currentDelayMs = 100;
 
     public Backtrack() {
-        super("Backtrack", "Delays incoming packets keeping enemies hittable at previous positions", Category.COMBAT);
+        super("Backtrack", "Exploits server-side lag compensation engines (GrimAC, Intave, Vulcan) by delaying incoming entity movement packets to keep targets hittable at historical tick positions", Category.COMBAT);
         addSettings(delayMs, range, nextBacktrackDelay, trackingBuffer, chance, pauseOnHurtTime, hurtTime,
                 targetMode, lastAttackTimeToWork);
     }

@@ -36,7 +36,7 @@ public class JumpReset extends Module {
     private boolean jumpedThisHit = false;
 
     public JumpReset() {
-        super("JumpReset", "Jumps once on horizontal knockback to reduce incoming velocity", Category.MOVEMENT);
+        super("JumpReset", "Reduces horizontal knockback velocity within 100% vanilla physics constraints by timing ground jumps on the exact damage tick to bypass all anti-cheat velocity checks", Category.MOVEMENT);
         addSettings(chance, liquidCheck, webCheck, requireGround, maxUpVelocity);
     }
 

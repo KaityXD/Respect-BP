@@ -75,7 +75,7 @@ public final class InvItems extends Module {
     private boolean usedThisSwap = false;
 
     public InvItems() {
-        super("InvItems", "Moves an item from the inventory into a hotbar slot", Category.MISC);
+        super("InvItems", "Transfers designated items from internal storage directly to hotbar slots on demand via server-synchronized container click packets with automatic swap-back", Category.MISC);
 
         customItem.setVisibility(() -> item.getValue() == ItemChoice.CUSTOM);
 

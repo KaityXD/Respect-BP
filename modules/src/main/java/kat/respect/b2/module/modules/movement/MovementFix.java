@@ -52,7 +52,7 @@ public class MovementFix extends Module implements kat.respect.b2.bridge.Movemen
             "Keeps sprint alive when SILENT rewrites forward into a strafe.", true);
 
     public MovementFix() {
-        super("MovementFix", "Corrects movement while rotations are spoofed.", Category.MOVEMENT);
+        super("MovementFix", "Recomputes movement input vectors relative to silent server-side rotations to prevent GrimAC and Matrix strafe-direction simulation desync flags", Category.MOVEMENT);
         sprintFix.setVisibility(() -> moveCorrection.getValue() == Mode.SILENT);
         addSettings(moveCorrection, sprintFix);
         instance = this;

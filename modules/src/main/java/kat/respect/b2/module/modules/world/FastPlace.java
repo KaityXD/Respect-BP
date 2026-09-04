@@ -40,7 +40,7 @@ public class FastPlace extends Module {
     private static final Minecraft mc = Minecraft.getInstance();
 
     public FastPlace() {
-        super("FastPlace", "Reduces or eliminates delay when placing blocks or using items", Category.WORLD);
+        super("FastPlace", "Overrides client-side item usage and block placement tick limiters, dispatching use-item packets at maximum throughput within anti-cheat interaction thresholds", Category.WORLD);
 
         blocks.setVisibility(() -> mode.getValue() == Mode.CUSTOM);
         crystals.setVisibility(() -> mode.getValue() == Mode.CUSTOM);

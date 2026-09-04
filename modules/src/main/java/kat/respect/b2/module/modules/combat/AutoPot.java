@@ -46,7 +46,7 @@ public final class AutoPot extends Module {
     private final SmoothRotation smoothRotation = new SmoothRotation();
 
     public AutoPot() {
-        super("AutoPot", "Intelligent potion usage: heals with instant health splashes and auto-buffs speed/strength", Category.COMBAT);
+        super("AutoPot", "Automatically deploys splash health and buff potions using pitch-compensated rotation spoofing and slot restoration calibrated to bypass GrimAC interact checks", Category.COMBAT);
         aimMode.setVisibility(() -> throwPot.getValue());
         rotationSpeed.setVisibility(() -> aimMode.getValue() == AimMode.CAMERA);
         throwDelay.setVisibility(() -> throwPot.getValue());

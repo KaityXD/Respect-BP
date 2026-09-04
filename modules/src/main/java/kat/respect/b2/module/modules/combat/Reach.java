@@ -51,7 +51,7 @@ public class Reach extends Module implements kat.respect.b2.bridge.ReachBridge.H
     private final Map<Integer, EntityPositionState> entityStates = new HashMap<>();
 
     public Reach() {
-        super("Reach", "Extends attack reach", Category.COMBAT);
+        super("Reach", "Extends server-validated hit distance using probability-based packet reach expansion and misplace positioning algorithms to circumvent server-side box raycast checks", Category.COMBAT);
         disadvantage.setVisibility(() -> misplace.getValue());
         addSettings(range, chance, chanceMode, misplace, disadvantage, verticalCheck, onlyWhileSprinting, disableInWater);
         kat.respect.b2.bridge.ReachBridge.register(this);
