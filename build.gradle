@@ -216,7 +216,15 @@ tasks.register('obfuscate', JavaExec) {
             '-outjars', obfJar.get().asFile.absolutePath,
     ]
     configurations.runtimeClasspath.each { f -> proguardArgs += ['-libraryjars', f.absolutePath] }
-    new File(System.getProperty('java.home'), 'jmods').eachFile { f -> proguardArgs += ['-libraryjars', f.absolutePath] }
+    def jmodsDir = new File(System.getProperty('java.home'), 'jmods')
+    if (!jmodsDir.isDirectory()) {
+        throw new GradleException(
+            "Cannot configure ':obfuscate': no jmods directory at ${jmodsDir}. " +
+            "The PrismLauncher-bundled Java is a stripped runtime without jmods, which ProGuard needs. " +
+            "Use a full JDK 25 instead, e.g. JAVA_HOME=\$HOME/.local/share/jdks/jdk-25.0.4.1+1 " +
+            "(Microsoft build, has jmods). Current java.home=${System.getProperty('java.home')}")
+    }
+    jmodsDir.eachFile { f -> proguardArgs += ['-libraryjars', f.absolutePath] }
     args proguardArgs
 }
 

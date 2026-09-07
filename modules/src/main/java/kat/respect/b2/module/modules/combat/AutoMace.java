@@ -1,6 +1,7 @@
 package kat.respect.b2.module.modules.combat;
 
 import kat.respect.b2.event.EventHandler;
+import kat.respect.b2.event.events.KineticHitEvent;
 import kat.respect.b2.event.events.MotionEvent;
 import kat.respect.b2.mixin.IMinecraftAccessor;
 import kat.respect.b2.module.Category;
@@ -14,6 +15,7 @@ import kat.respect.b2.util.PacketUtils;
 import kat.respect.b2.util.RotationHandler;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.tags.ItemTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
@@ -79,6 +81,8 @@ public class AutoMace extends Module {
     private final BooleanSetting retrySlam = new BooleanSetting("Retry Slam", "Re-attack the target shortly after a mace hit while still falling (mid-air slam combos)", true);
     private final NumberSetting retryDelay = new NumberSetting("Retry Delay", "Delay (ms) after a mace hit before retrying", 250.0, 0.0, 1000.0, 25.0);
 
+    private final BooleanSetting spearDtap = new BooleanSetting("Spear Mace Dtap", "While you hold right click to charge a spear, wait for the server-confirmed spear damage tick, then swap to the best mace and attack in the same tick on the next tick", false);
+
     private double fallStartY = -1;
     private boolean isFalling = false;
     private boolean maceHit = false;
@@ -95,6 +99,17 @@ public class AutoMace extends Module {
     private boolean wasTargetingLastFrame = false;
     private long currentReactionDelay = 0L;
     private long lastAttackTime = 0L;
+
+    // Spear Mace Dtap state. The spear charge is the player's own manual attack; this
+    // module only watches for the server-confirmed damage tick and fires the mace
+    // follow-up exactly one tick later. Guard window eats the feedback of our own
+    // mace smash (the mace is a kinetic weapon too, same entity event) — a fresh
+    // spear charge takes ~10 ticks, so it can never produce a legit hit this fast.
+    private static final long DTAP_SELF_FEEDBACK_GUARD_MS = 300L;
+    private boolean dtapArmed = false;
+    private int dtapOriginalSlot = -1;
+    private int dtapSwapBackTick = 0;
+    private long dtapNoArmUntil = 0L;
 
     private final MLRotationEngine mlEngine = new MLRotationEngine();
 
@@ -148,7 +163,7 @@ public class AutoMace extends Module {
         rocketPathfind.setVisibility(() -> autoRocket.getValue());
         rocketRecover.setVisibility(() -> autoRocket.getValue());
 
-        addSettings(mode, range, aimRange, fov, sameTarget, aimMode, targetPointMode, aimSpeed, checkFalling, minFallDistance, densityThreshold, autoRocket, rocketLoop, rocketTargetRange, rocketAttackRange, rocketSnapFov, rocketHeightAboveTarget, rocketFireworkDelay, rocketDropDelay, rocketAttackDelay, rocketReequipDelay, rocketGlideDelay, rocketAimOffset, rocketJuice, rocketPathfind, rocketRecover, shieldMode, fastStunSlam, stunSlamDelay, directPackets, reactionDelay, drainClicks, targetPlayers, targetMobs, autoSwitch, stayOnMace, swapBackOnHit, retrySlam, retryDelay);
+        addSettings(mode, range, aimRange, fov, sameTarget, aimMode, targetPointMode, aimSpeed, checkFalling, minFallDistance, densityThreshold, autoRocket, rocketLoop, rocketTargetRange, rocketAttackRange, rocketSnapFov, rocketHeightAboveTarget, rocketFireworkDelay, rocketDropDelay, rocketAttackDelay, rocketReequipDelay, rocketGlideDelay, rocketAimOffset, rocketJuice, rocketPathfind, rocketRecover, shieldMode, fastStunSlam, stunSlamDelay, directPackets, reactionDelay, drainClicks, targetPlayers, targetMobs, autoSwitch, stayOnMace, swapBackOnHit, retrySlam, retryDelay, spearDtap);
     }
 
     @Override
@@ -161,6 +176,10 @@ public class AutoMace extends Module {
         lastMaceHitTime = 0L;
         swapBackAt = 0L;
         mlEngine.reset();
+        dtapArmed = false;
+        dtapOriginalSlot = -1;
+        dtapSwapBackTick = 0;
+        dtapNoArmUntil = 0L;
     }
 
     @Override
@@ -168,6 +187,13 @@ public class AutoMace extends Module {
         if (!stayOnMace.getValue() && savedSlot != -1 && mc.player != null) {
             PacketUtils.setSelectedSlot(savedSlot);
         }
+        if (dtapSwapBackTick > 0 && dtapOriginalSlot != -1 && mc.player != null) {
+            PacketUtils.setSelectedSlot(dtapOriginalSlot);
+        }
+        dtapArmed = false;
+        dtapOriginalSlot = -1;
+        dtapSwapBackTick = 0;
+        dtapNoArmUntil = 0L;
         resetDive(true);
         resetFall();
         lastMaceHitTime = 0L;
@@ -201,6 +227,23 @@ public class AutoMace extends Module {
             PacketUtils.setSelectedSlot(savedSlot);
             savedSlot = -1;
             swapBackAt = 0L;
+        }
+
+        // ---- Spear Dtap ----
+        // The mace hit happened one tick ago, restore the spear (or whatever slot the
+        // player held) so holding right click can re-charge for the next strike.
+        if (dtapSwapBackTick > 0) {
+            dtapSwapBackTick--;
+            if (dtapSwapBackTick == 0 && dtapOriginalSlot != -1) {
+                PacketUtils.setSelectedSlot(dtapOriginalSlot);
+                dtapOriginalSlot = -1;
+            }
+        }
+        // The spear's damage tick was confirmed by the server; swap to the best mace
+        // and attack in this same tick (the follow-up "second pop").
+        if (dtapArmed) {
+            dtapArmed = false;
+            executeDtapMace();
         }
 
         if (autoRocket.getValue()) {
@@ -324,6 +367,60 @@ public class AutoMace extends Module {
                 handleMaceAttack(target, fallDist);
             }
         }
+    }
+
+    /**
+     * Server-confirmed kinetic strike landed on us: mace smash or spear charge hit.
+     * Only the spear one arms the dtap — the player must be holding a spear so their
+     * charge strike is what got confirmed. The feedback arrives one round-trip after
+     * the hit, so the armed follow-up runs on the next client tick via onMotion.
+     */
+    @EventHandler
+    public void onKineticHit(KineticHitEvent event) {
+        if (!spearDtap.getValue()) return;
+        if (mc.player == null || mc.level == null || mc.gameMode == null) return;
+        if (dtapArmed || dtapSwapBackTick > 0) return;
+        // The dive engine / fall-slam owns its own mace hits — never double react.
+        if (diveState != DIVE_IDLE || maceHit || slamState != 0) return;
+        // Eat the feedback of our own previous mace follow-up (mace is a kinetic
+        // weapon and broadcasts the same event). A re-charge takes ~10 ticks so a
+        // spear hit can never legitimately arrive inside this window.
+        if (System.currentTimeMillis() < dtapNoArmUntil) return;
+        boolean holdsSpear = mc.player.getMainHandItem().is(ItemTags.SPEARS)
+                || mc.player.getOffhandItem().is(ItemTags.SPEARS);
+        if (!holdsSpear) return;
+
+        dtapOriginalSlot = PacketUtils.getSelectedSlot();
+        dtapArmed = true;
+    }
+
+    private void executeDtapMace() {
+        if (mc.player == null || mc.level == null || mc.gameMode == null || dtapOriginalSlot == -1) {
+            dtapOriginalSlot = -1;
+            return;
+        }
+        int maceSlot = findDtapMaceSlot();
+        if (maceSlot == -1) return;
+        Entity target = findDtapTarget();
+        if (target == null) return;
+
+        PacketUtils.setSelectedSlot(maceSlot);
+        executeAttack(target);
+        dtapNoArmUntil = System.currentTimeMillis() + DTAP_SELF_FEEDBACK_GUARD_MS;
+        dtapSwapBackTick = 1;
+    }
+
+    private int findDtapMaceSlot() {
+        boolean useDensity = mc.player.fallDistance >= densityThreshold.getValue().floatValue();
+        int primary = useDensity ? findEnchantedMaceSlot("density") : findEnchantedMaceSlot("breach");
+        int secondary = useDensity ? findEnchantedMaceSlot("breach") : findEnchantedMaceSlot("density");
+        return primary != -1 ? primary : (secondary != -1 ? secondary : findAnyMaceSlot());
+    }
+
+    private Entity findDtapTarget() {
+        Entity cross = mc.crosshairPickEntity;
+        if (isValidTarget(cross)) return cross;
+        return findOptimalTarget();
     }
 
     private float[] applyGCDMouseFix(float currentYaw, float currentPitch, float targetYaw, float targetPitch) {

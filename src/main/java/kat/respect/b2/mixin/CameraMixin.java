@@ -22,6 +22,9 @@ public abstract class CameraMixin {
     @Shadow
     protected abstract void setRotation(float yRot, float xRot);
 
+    @Shadow
+    protected abstract void setPosition(double x, double y, double z);
+
     // ordinal 0: minecart branch, ordinal 1: regular branch — same call, different instruction.
     @Inject(method = "alignWithEntity", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/Camera;setRotation(FF)V", ordinal = 0, shift = At.Shift.AFTER))
@@ -37,6 +40,26 @@ public abstract class CameraMixin {
 
     private void applyFreeLook() {
         FreeLookBridge.onFrame();
+        float yaw = FreeLookBridge.getCameraYaw();
+        float pitch = FreeLookBridge.getCameraPitch();
+        if (!Float.isNaN(yaw) && !Float.isNaN(pitch)) {
+            setRotation(yaw, pitch);
+        }
+    }
+
+    /**
+     * FreeCam: after the vanilla camera settled on the entity, snap it to the
+     * detached position (and re-apply the freecam rotation) so no entity-relative
+     * orbit or clip adjustment can fight it.
+     */
+    @Inject(method = "alignWithEntity", at = @At("TAIL"))
+    private void respectB2$freeCamPosition(CallbackInfo ci) {
+        if (!FreeLookBridge.overridesPosition()) return;
+        double x = FreeLookBridge.getCameraX();
+        double y = FreeLookBridge.getCameraY();
+        double z = FreeLookBridge.getCameraZ();
+        if (Double.isNaN(x) || Double.isNaN(y) || Double.isNaN(z)) return;
+        setPosition(x, y, z);
         float yaw = FreeLookBridge.getCameraYaw();
         float pitch = FreeLookBridge.getCameraPitch();
         if (!Float.isNaN(yaw) && !Float.isNaN(pitch)) {
