@@ -4,6 +4,7 @@ import kat.respect.b2.module.Category;
 import kat.respect.b2.module.Module;
 import kat.respect.b2.module.ModuleManager;
 import kat.respect.b2.bridge.ClickGuiSettings;
+import kat.respect.b2.render.Renderer2D;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -176,7 +177,7 @@ public class CategoryPanel {
         float radius = GuiTheme.radius();
 
         NvgUtil.drawShadow(vg, col, x, y, width, panelH, radius, 0x80000000);
-        if (ClickGuiSettings.mode.isMode("Glass") || ClickGuiSettings.background.isMode("Liquid Glass")) {
+        if (Renderer2D.isEchoActive() || ClickGuiSettings.mode.isMode("Glass") || ClickGuiSettings.background.isMode("Liquid Glass")) {
             NvgUtil.liquidGlass(vg, x, y, width, panelH, radius, 0x3814141E, 14.0f);
         } else {
             NvgUtil.setColor(col, theme.panelBg);

@@ -1,6 +1,7 @@
 package kat.respect.b2.gui;
 
 import kat.respect.b2.bridge.ClickGuiSettings;
+import kat.respect.b2.render.Renderer2D;
 import kat.respect.b2.config.ConfigManager;
 import kat.respect.b2.gui.entity.*;
 import kat.respect.b2.module.Category;
@@ -315,7 +316,7 @@ public class PanelModeGui {
 
         GuiTheme theme = GuiTheme.current();
         int winBg = 0xF8110F1D;
-        if (ClickGuiSettings.mode.isMode("Glass") || ClickGuiSettings.background.isMode("Liquid Glass")) {
+        if (Renderer2D.isEchoActive() || ClickGuiSettings.mode.isMode("Glass") || ClickGuiSettings.background.isMode("Liquid Glass")) {
             NvgUtil.liquidGlass(vg, x, y, width, height, 12f, 0x40110F1D, 16.0f);
         } else {
             NvgUtil.setColor(col, winBg);

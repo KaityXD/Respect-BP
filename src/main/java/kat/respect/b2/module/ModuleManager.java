@@ -66,6 +66,19 @@ public final class ModuleManager {
 
     public void onStateChanged(Module module) {
         rebuildSnapshots();
+        if (module != null && kat.respect.b2.bridge.NotificationSettings.moduleToggles.getValue()) {
+            if ("Notifications".equalsIgnoreCase(module.getName()) || "ClickGUI".equalsIgnoreCase(module.getName())) {
+                return;
+            }
+            long duration = (long) (kat.respect.b2.bridge.NotificationSettings.duration.getValue() * 1000L);
+            if (module.isEnabled()) {
+                kat.respect.b2.util.NotificationManager.push(module.getName(), "Module enabled",
+                        kat.respect.b2.util.NotificationManager.Type.SUCCESS, duration);
+            } else {
+                kat.respect.b2.util.NotificationManager.push(module.getName(), "Module disabled",
+                        kat.respect.b2.util.NotificationManager.Type.ERROR, duration);
+            }
+        }
     }
 
     private void rebuildSnapshots() {
