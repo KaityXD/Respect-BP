@@ -140,6 +140,12 @@ public class UIModuleCard extends UIEntity {
 
         if (contains(mx, my)) {
             if (btn == 0) {
+                if ("ClickGUI".equalsIgnoreCase(module.getName())) {
+                    if (openSettingsListener != null) {
+                        openSettingsListener.accept(module);
+                    }
+                    return true;
+                }
                 module.toggle();
                 return true;
             } else if (btn == 1) {

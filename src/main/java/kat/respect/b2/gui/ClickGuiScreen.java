@@ -380,6 +380,23 @@ public class ClickGuiScreen extends Screen {
             NvgUtil.setColor(col, searchQuery.isEmpty() ? NvgUtil.darken(theme.dimText, 0.2f) : (getFontColor() | 0xFF000000));
         }
         NvgUtil.drawText(vg, col, shown, barX + 7f, textY, 9.5f, NvgUtil.ALIGN_LEFT_TOP);
+
+        // Settings button in Windows mode
+        float btnX = barX + SEARCH_BAR_W + 6f;
+        float btnW = 68f;
+        NvgUtil.setColor(col, theme.textboxBg);
+        NvgUtil.fillRounded(vg, col, btnX, barY, btnW, SEARCH_BAR_H, r);
+        NvgUtil.setColor(col, theme.textboxBorder);
+        NvgUtil.strokeRounded(vg, col, btnX - 0.5f, barY - 0.5f, btnW + 1f, SEARCH_BAR_H + 1f, r, 1f);
+        kat.respect.b2.gui.entity.UIIcon.drawGear(vg, col, btnX + 10f, barY + SEARCH_BAR_H * 0.5f, 9f, getFontColor() | 0xFF000000);
+        NvgUtil.setColor(col, getFontColor() | 0xFF000000);
+        NvgUtil.drawText(vg, col, "Settings", btnX + 19f, textY, 9.0f, NvgUtil.ALIGN_LEFT_TOP);
+    }
+
+    private boolean isInsideSettingsBtn(float mouseX, float mouseY) {
+        float barX = lastScaleW / 2f - SEARCH_BAR_W / 2f;
+        float btnX = barX + SEARCH_BAR_W + 6f;
+        return mouseX >= btnX && mouseX <= btnX + 68f && mouseY >= 5f && mouseY <= 5f + SEARCH_BAR_H;
     }
 
     private boolean isInsideSearchBar(float mouseX, float mouseY) {
@@ -437,6 +454,12 @@ public class ClickGuiScreen extends Screen {
             return true;
         }
         searchFocused = false;
+
+        if (!isPanelMode() && isInsideSettingsBtn((float) scaled.x(), (float) scaled.y())) {
+            ClickGuiSettings.mode.setValue("Panel");
+            panelMode.openGuiSettings();
+            return true;
+        }
 
         float newLockedScale = Math.max(0.7f, Math.min(1.3f, ClickGuiSettings.scale.getValue().floatValue()));
         isDraggingAny = true;

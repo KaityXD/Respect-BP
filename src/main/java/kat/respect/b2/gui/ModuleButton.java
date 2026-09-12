@@ -204,6 +204,10 @@ public class ModuleButton {
 
         if (isHeaderHovered(mouseX, mouseY, x, y, width)) {
             if (btn == 0) {
+                if ("ClickGUI".equalsIgnoreCase(module.getName())) {
+                    expanded = !expanded;
+                    return true;
+                }
                 module.toggle();
                 return true;
             } else if (btn == 1) {

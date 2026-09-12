@@ -3,15 +3,15 @@ package kat.respect.b2.bridge;
 public final class ClickGuiSettings {
 
     public static final kat.respect.b2.module.setting.ModeSetting mode =
-            new kat.respect.b2.module.setting.ModeSetting("Mode", "Controls the GUI layout style", "Panel", "Panel", "Windows", "Glass");
+            new kat.respect.b2.module.setting.ModeSetting("Mode", "Controls the GUI layout style", "Panel", java.util.List.of("Panel", "Windows", "Glass"));
     public static final kat.respect.b2.module.setting.ModeSetting renderEngine =
-            new kat.respect.b2.module.setting.ModeSetting("Render Engine", "Controls whether the ClickGUI renders with NanoVG (OpenGL), Blaze3D (Vulkan), or Echo (Custom Shaders)", "Auto", "Auto", "NanoVG (GL)", "Blaze3D (Vulkan)", "Echo (Shaders)");
+            new kat.respect.b2.module.setting.ModeSetting("Render Engine", "Controls whether ClickGUI renders with Echo shaders, NanoVG, or Blaze3D", "Auto", java.util.List.of("Auto", "Echo (Shaders)", "NanoVG (GL)", "Blaze3D (Vulkan)"));
     public static final kat.respect.b2.module.setting.ModeSetting theme =
-            new kat.respect.b2.module.setting.ModeSetting("Theme", "Purple", "Purple", "Classic", "Midnight", "Crimson", "Cyan", "Custom");
+            new kat.respect.b2.module.setting.ModeSetting("Theme", "GUI color theme", "Purple", java.util.List.of("Purple", "Classic", "Midnight", "Crimson", "Cyan", "Custom"));
     public static final kat.respect.b2.module.setting.ModeSetting background =
-            new kat.respect.b2.module.setting.ModeSetting("Background", "Dim", "Dim", "Blur", "Liquid Glass", "None");
+            new kat.respect.b2.module.setting.ModeSetting("Background", "Background effect behind ClickGUI", "Dim", java.util.List.of("Dim", "Blur", "Liquid Glass", "None"));
     public static final kat.respect.b2.module.setting.ModeSetting corners =
-            new kat.respect.b2.module.setting.ModeSetting("Corners", "Rounded", "Rounded", "Sharp");
+            new kat.respect.b2.module.setting.ModeSetting("Corners", "Panel corner rounding", "Rounded", java.util.List.of("Rounded", "Sharp"));
     public static final kat.respect.b2.module.setting.NumberSetting transparency =
             new kat.respect.b2.module.setting.NumberSetting("Transparency", "How see-through the panels are", 0.4, 1.0, 1.0, 0.05);
     public static final kat.respect.b2.module.setting.ModeSetting headerHeight =
@@ -60,6 +60,12 @@ public final class ClickGuiSettings {
     }
 
     private ClickGuiSettings() {
+    }
+
+    public static java.util.List<kat.respect.b2.module.setting.Setting<?>> getAllSettings() {
+        return java.util.List.of(mode, renderEngine, theme, background, corners, transparency, headerHeight, moduleHeight, showCounters,
+                scrollSpeed, descriptions, pauseGame, renderImages, imageBackground, imageOpacity,
+                clientColour, fontColour, accentColour, drawn, scale, resetPositions);
     }
 
     public static void addTo(kat.respect.b2.module.Module module) {

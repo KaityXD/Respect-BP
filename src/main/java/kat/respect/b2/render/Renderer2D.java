@@ -19,8 +19,11 @@ public final class Renderer2D {
             return true;
         }
         try {
-            if (ClickGuiSettings.renderEngine != null && ClickGuiSettings.renderEngine.isMode("Echo (Shaders)")) {
-                return true;
+            if (ClickGuiSettings.renderEngine != null) {
+                String val = ClickGuiSettings.renderEngine.getValue();
+                if ("Echo (Shaders)".equalsIgnoreCase(val) || "Echo".equalsIgnoreCase(val) || "Shaders".equalsIgnoreCase(val)) {
+                    return true;
+                }
             }
         } catch (Throwable ignored) {}
         return false;

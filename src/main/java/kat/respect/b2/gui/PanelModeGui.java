@@ -32,6 +32,7 @@ public class PanelModeGui {
             Category.INTERFACE
     };
     private static final int CONFIG_INDEX = CATEGORIES.length;
+    private static final int GUI_SETTINGS_INDEX = CATEGORIES.length + 1;
 
     private float x = 100f;
     private float y = 60f;
@@ -108,6 +109,12 @@ public class PanelModeGui {
         this.moduleScrollContainer.resetScroll();
     }
 
+    public void openGuiSettings() {
+        this.selectedCategoryIndex = GUI_SETTINGS_INDEX;
+        this.inspectingModule = null;
+        rebuildActiveView();
+    }
+
     public void applySearchFilter(String query) {
         searchInput.setText(query);
         onSearchQueryChanged(query);
@@ -159,6 +166,11 @@ public class PanelModeGui {
             return;
         }
 
+        if (isGuiSettingsSelected()) {
+            rebuildGuiSettingsView();
+            return;
+        }
+
         if (inspectingModule != null) {
             rebuildSettingsView();
             return;
@@ -170,6 +182,19 @@ public class PanelModeGui {
             moduleScrollContainer.add(card);
         }
         moduleScrollContainer.resetScroll();
+    }
+
+    private void rebuildGuiSettingsView() {
+        settingsScrollContainer.clear();
+        for (kat.respect.b2.module.setting.Setting<?> s : ClickGuiSettings.getAllSettings()) {
+            UIEntity ent = UISettingFactory.createForSetting(s);
+            if (ent != null) {
+                ent.fillWidth(true);
+                ent.margin(3f);
+                settingsScrollContainer.add(ent);
+            }
+        }
+        settingsScrollContainer.resetScroll();
     }
 
     private void rebuildSettingsView() {
@@ -238,7 +263,11 @@ public class PanelModeGui {
     }
 
     private boolean isConfigSelected() {
-        return selectedCategoryIndex >= CATEGORIES.length;
+        return selectedCategoryIndex == CONFIG_INDEX;
+    }
+
+    private boolean isGuiSettingsSelected() {
+        return selectedCategoryIndex == GUI_SETTINGS_INDEX;
     }
 
     private void clampWindow(float screenW, float screenH) {
@@ -347,6 +376,18 @@ public class PanelModeGui {
         }
         int modeCol = NvgUtil.lerpColor(0x80FFFFFF, 0xFFFFFFFF, modeHoverP);
         UIIcon.drawInterface(vg, col, modeX, modeY, 11f, modeCol);
+
+        float gearX = modeX - 26f;
+        float gearY = closeY;
+        boolean gearHover = mouseX >= gearX - 10f && mouseX <= gearX + 10f && mouseY >= gearY - 10f && mouseY <= gearY + 10f;
+        float gearHoverP = anim("gearHover", (gearHover || isGuiSettingsSelected()) ? 1.0f : 0.0f, 14.0f);
+
+        if (gearHoverP > 0.01f) {
+            NvgUtil.setColor(col, 0x20FFFFFF, gearHoverP);
+            NvgUtil.fillCircle(vg, col, gearX, gearY, 9f);
+        }
+        int gearCol = NvgUtil.lerpColor(0x80FFFFFF, 0xFFFFFFFF, gearHoverP);
+        UIIcon.drawGear(vg, col, gearX, gearY, 11f, gearCol);
     }
 
     private void renderSidebar(long vg, NVGColor col, NVGPaint paint, float mouseX, float mouseY, int accentColor, String[] hoveredDescOut) {
@@ -359,7 +400,7 @@ public class PanelModeGui {
         NvgUtil.setColor(col, 0x12FFFFFF);
         NvgUtil.drawLine(vg, col, x + SIDEBAR_W, sidebarY, x + SIDEBAR_W, y + height, 1.0f);
 
-        int totalItems = CATEGORIES.length + 1;
+        int totalItems = CATEGORIES.length + 2;
         float iconSize = 34f;
         float gap = 6f;
         float startY = sidebarY + 12f;
@@ -381,7 +422,7 @@ public class PanelModeGui {
                 NvgUtil.fillRounded(vg, col, itemX, itemY, iconSize, iconSize, 8.5f);
 
                 NvgUtil.setColor(col, 0x40FFFFFF);
-                NvgUtil.strokeRounded(vg, col, itemX - 0.5f, itemY - 0.5f, iconSize + 1f, iconSize + 1f, 8.5f, 1.0f);
+                NvgUtil.strokeRounded(vg, col, itemX - 0.5f, itemY - 0.5f, iconSize + 1f, itemY - 0.5f + iconSize + 1f, 8.5f, 1.0f);
             } else if (hoverP > 0.01f) {
                 NvgUtil.setColor(col, 0x15FFFFFF, hoverP);
                 NvgUtil.fillRounded(vg, col, itemX, itemY, iconSize, iconSize, 8.5f);
@@ -402,12 +443,16 @@ public class PanelModeGui {
                     case MISC -> UIIcon.drawSliders(vg, col, iconCx, iconCy, s, iconCol);
                     case INTERFACE -> UIIcon.drawInterface(vg, col, iconCx, iconCy, s, iconCol);
                 }
-            } else {
+            } else if (i == CONFIG_INDEX) {
                 UIIcon.drawFolder(vg, col, iconCx, iconCy, s, iconCol);
+            } else {
+                UIIcon.drawGear(vg, col, iconCx, iconCy, s, iconCol);
             }
 
             if (itemHover) {
-                hoveredTooltip = (i < CATEGORIES.length) ? CATEGORIES[i].getDisplayName() : "Config";
+                hoveredTooltip = (i < CATEGORIES.length)
+                        ? CATEGORIES[i].getDisplayName()
+                        : ((i == CONFIG_INDEX) ? "Config" : "GUI Settings");
                 tooltipY = itemY + iconSize * 0.5f;
             }
         }
@@ -473,6 +518,20 @@ public class PanelModeGui {
             NvgUtil.drawText(vg, col, inspectingModule.getName(), contentX + 68f, listTop + 3.5f, 12f, NvgUtil.ALIGN_LEFT_TOP);
 
             float settingsY = listTop + 26f;
+            float settingsH = height - (settingsY - y) - 14f;
+            settingsScrollContainer.bounds(contentX, settingsY, contentW, settingsH);
+            settingsScrollContainer.layout();
+            settingsScrollContainer.render(vg, col, paint, mouseX, mouseY);
+
+        } else if (isGuiSettingsSelected()) {
+
+            NvgUtil.setColor(col, 0xFFFFFFFF);
+            NvgUtil.drawText(vg, col, "ClickGUI Settings", contentX, listTop + 2f, 12.5f, NvgUtil.ALIGN_LEFT_TOP);
+
+            NvgUtil.setColor(col, 0x70FFFFFF);
+            NvgUtil.drawText(vg, col, "Render Engine • Theme • Background • Layout", contentX + contentW - 6f, listTop + 4f, 9.0f, NvgUtil.ALIGN_RIGHT_TOP);
+
+            float settingsY = listTop + 22f;
             float settingsH = height - (settingsY - y) - 14f;
             settingsScrollContainer.bounds(contentX, settingsY, contentW, settingsH);
             settingsScrollContainer.layout();
@@ -608,6 +667,15 @@ public class PanelModeGui {
                 return true;
             }
 
+            float gearX = modeX - 26f;
+            float gearY = closeY;
+            if (mx >= gearX - 10f && mx <= gearX + 10f && my >= gearY - 10f && my <= gearY + 10f && btn == 0) {
+                selectedCategoryIndex = GUI_SETTINGS_INDEX;
+                inspectingModule = null;
+                rebuildActiveView();
+                return true;
+            }
+
             if (btn == 0) {
                 dragging = true;
                 dragOffsetX = mx - x;
@@ -618,7 +686,7 @@ public class PanelModeGui {
 
         float sidebarY = y + HEADER_H;
         if (mx >= x && mx <= x + SIDEBAR_W && my >= sidebarY && my <= y + height && btn == 0) {
-            int totalItems = CATEGORIES.length + 1;
+            int totalItems = CATEGORIES.length + 2;
             float iconSize = 34f;
             float gap = 6f;
             float startY = sidebarY + 12f;
@@ -652,6 +720,8 @@ public class PanelModeGui {
             if (settingsScrollContainer.mouseClicked(event)) {
                 return true;
             }
+        } else if (isGuiSettingsSelected()) {
+            if (settingsScrollContainer.mouseClicked(event)) return true;
         } else if (isConfigSelected()) {
             if (newConfigInput.mouseClicked(event)) return true;
             if (configScrollContainer.mouseClicked(event)) return true;
@@ -670,7 +740,7 @@ public class PanelModeGui {
         resizing = false;
 
         searchInput.mouseReleased(event);
-        if (inspectingModule != null) {
+        if (inspectingModule != null || isGuiSettingsSelected()) {
             settingsScrollContainer.mouseReleased(event);
         } else if (isConfigSelected()) {
             newConfigInput.mouseReleased(event);
@@ -682,7 +752,7 @@ public class PanelModeGui {
     }
 
     public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
-        if (inspectingModule != null) {
+        if (inspectingModule != null || isGuiSettingsSelected()) {
             return settingsScrollContainer.mouseDragged(event, dragX, dragY);
         } else if (isConfigSelected()) {
             return configScrollContainer.mouseDragged(event, dragX, dragY);
@@ -696,7 +766,7 @@ public class PanelModeGui {
     }
 
     public boolean mouseScrolled(double mouseX, double mouseY, double amount) {
-        if (inspectingModule != null) {
+        if (inspectingModule != null || isGuiSettingsSelected()) {
             return settingsScrollContainer.mouseScrolled(mouseX, mouseY, amount);
         } else if (isConfigSelected()) {
             return configScrollContainer.mouseScrolled(mouseX, mouseY, amount);
@@ -708,14 +778,14 @@ public class PanelModeGui {
     public boolean keyPressed(KeyEvent event) {
         if (searchInput.keyPressed(event)) return true;
         if (isConfigSelected() && newConfigInput.keyPressed(event)) return true;
-        if (inspectingModule != null && settingsScrollContainer.keyPressed(event)) return true;
+        if ((inspectingModule != null || isGuiSettingsSelected()) && settingsScrollContainer.keyPressed(event)) return true;
         return false;
     }
 
     public boolean charTyped(CharacterEvent event) {
         if (searchInput.charTyped(event)) return true;
         if (isConfigSelected() && newConfigInput.charTyped(event)) return true;
-        if (inspectingModule != null && settingsScrollContainer.charTyped(event)) return true;
+        if ((inspectingModule != null || isGuiSettingsSelected()) && settingsScrollContainer.charTyped(event)) return true;
         return false;
     }
 }

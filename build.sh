@@ -5,7 +5,10 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CONFIG="${ROOT}/server/config.json"
 JAR="${ROOT}/build/libs/respect-b2-b2.0.jar"
-PRISM_MODS="${HOME}/.var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher/instances/Respect B+/minecraft/mods"
+PRISM_MODS="${HOME}/.local/share/PrismLauncher/instances/26.1.2/minecraft/mods"
+if [[ ! -d "$PRISM_MODS" ]]; then
+    PRISM_MODS="${HOME}/.var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher/instances/Respect B+/minecraft/mods"
+fi
 
 MODE="prod"
 DEPLOY="false"
@@ -46,6 +49,7 @@ if [[ "$MODE" == "self-contained" ]]; then
     if [[ "$DEPLOY" == "true" ]]; then
         if [[ -d "$PRISM_MODS" ]]; then
             cp "$JAR" "${PRISM_MODS}/respect-b2-b2.0.jar"
+            [[ -f "${PRISM_MODS}/respect-b2-b2.0-obf.jar" ]] && cp "$JAR" "${PRISM_MODS}/respect-b2-b2.0-obf.jar"
             echo "==> deployed to ${PRISM_MODS}"
         else
             echo "warning: Prism instance not found at ${PRISM_MODS} — jar not deployed" >&2
@@ -116,6 +120,7 @@ JAR="${ROOT}/build/libs/respect-b2-b2.0-obf.jar"
 if [[ "$DEPLOY" == "true" ]]; then
     if [[ -d "$PRISM_MODS" ]]; then
         cp "$JAR" "${PRISM_MODS}/respect-b2-b2.0.jar"
+        [[ -f "${PRISM_MODS}/respect-b2-b2.0-obf.jar" ]] && cp "$JAR" "${PRISM_MODS}/respect-b2-b2.0-obf.jar"
         echo "==> deployed to ${PRISM_MODS}"
     else
         echo "warning: Prism instance not found at ${PRISM_MODS} — jar not deployed" >&2
