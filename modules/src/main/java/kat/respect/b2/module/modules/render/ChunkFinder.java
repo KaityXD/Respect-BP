@@ -55,7 +55,7 @@ public class ChunkFinder extends Module {
     private static final Minecraft mc = Minecraft.getInstance();
 
     public ChunkFinder() {
-        super("ChunkFinder", "Flags chunks containing fully-honeyed beehives and merges nearby ones into one marker", Category.RENDER);
+        super("ChunkFinder", "Finds chunks with beehives and honey", Category.RENDER);
         mergeRadius.onChange(v -> {
             dirty = true;
             lastMergeRadius = -1;

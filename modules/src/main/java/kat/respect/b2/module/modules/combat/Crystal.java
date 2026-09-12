@@ -55,7 +55,7 @@ public final class Crystal extends Module {
     private final MmcCrystalMode mmcMode = new MmcCrystalMode(this);
 
     public Crystal() {
-        super("Crystal", "High-speed End Crystal combat engine with ping-synchronized placement pacing, anti-weakness slot management, and click-simulation pipelines designed to bypass GrimAC interact checks", Category.COMBAT);
+        super("Crystal", "Places and explodes end crystals fast", Category.COMBAT);
         addSettings(
                 mode, activateKey, placeDelay, breakDelay, placeChance, breakChance,
                 stopOnKill, fakePunch, clickSimulation, damageTick, antiWeakness, particleChance

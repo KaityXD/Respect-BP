@@ -71,7 +71,7 @@ public class ShieldStun extends Module {
     private int mmcSwapBackTicks = 0;
 
     public ShieldStun() {
-        super("ShieldStun", "Anti-cheat compliant shield disable sequencer with GrimAC and MMC slot-switch discipline, unblock state tracking, and post-stun attack pacing", Category.COMBAT);
+        super("ShieldStun", "Breaks enemy shields with an axe automatically", Category.COMBAT);
 
         reactionDelay.setVisibility(() -> mode.getValue() == Mode.NORMAL);
         attackDelay.setVisibility(() -> mode.getValue() == Mode.NORMAL);

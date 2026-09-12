@@ -31,7 +31,7 @@ public final class Fly extends Module {
     private int kickTicks = 0;
 
     public Fly() {
-        super("Fly", "Enables sustained aerial flight through direct motion vector manipulation and periodic micro-fall packet pulses to bypass vanilla and anti-cheat floating checks", Category.MOVEMENT);
+        super("Fly", "Lets you fly around like in creative mode", Category.MOVEMENT);
         addSettings(mode, speed, verticalSpeed, antiKick);
     }
 

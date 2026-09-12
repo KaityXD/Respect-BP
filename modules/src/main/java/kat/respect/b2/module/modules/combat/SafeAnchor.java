@@ -37,7 +37,7 @@ public class SafeAnchor extends Module {
     private final ManualAssistMode manualAssistMode = new ManualAssistMode(this);
 
     public SafeAnchor() {
-        super("SafeAnchor", "GrimAC-bypassing safe anchor combat macro utilizing a Vape-ported adaptive rotation engine and tick-synchronized blast-mitigation placement", Category.COMBAT);
+        super("SafeAnchor", "Blows up respawn anchors without hurting yourself", Category.COMBAT);
         triggerKey.setVisibility(() -> mode.getValue() != Mode.MANUAL);
         manualActivateKey.setVisibility(() -> mode.getValue() == Mode.MANUAL);
         blatant.setVisibility(() -> mode.getValue() == Mode.SILENT);

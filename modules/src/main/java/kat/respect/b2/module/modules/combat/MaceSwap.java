@@ -43,7 +43,7 @@ public class MaceSwap extends Module {
     private int slamGraceTicks = 0;
 
     public MaceSwap() {
-        super("MaceSwap", "Applies Breach, Density, or shield breaks by executing tick-deferred weapon swaps that adhere to strict anti-cheat packet rate limits and slot-transaction discipline", Category.COMBAT);
+        super("MaceSwap", "Swaps to a mace at the perfect moment for max damage", Category.COMBAT);
         stunSlamDelay.setVisibility(() -> stunSlam.getValue());
         addSettings(requireSword, restoreDelay, prioritizeShield, breachOnGround, densityThreshold, stunSlam, stunSlamDelay);
     }

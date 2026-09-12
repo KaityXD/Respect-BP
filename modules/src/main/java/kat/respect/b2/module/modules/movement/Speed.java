@@ -26,7 +26,7 @@ public final class Speed extends Module {
     private static final Minecraft mc = Minecraft.getInstance();
 
     public Speed() {
-        super("Speed", "Amplifies horizontal movement velocity and optimizes ground-friction transitions using strafe algorithms and Y-Port packet timing tailored to evade movement prediction checks", Category.MOVEMENT);
+        super("Speed", "Makes you run and move much faster", Category.MOVEMENT);
         acceleration.setVisibility(() -> mode.getValue() == Mode.CUSTOM);
         strafeStrength.setVisibility(() -> mode.getValue() == Mode.CUSTOM);
         addSettings(mode, speed, acceleration, strafeStrength, onlyGround);

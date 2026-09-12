@@ -82,7 +82,7 @@ public class BlockESP extends Module {
     private static final Minecraft mc = Minecraft.getInstance();
 
     public BlockESP() {
-        super("BlockESP", "Scans the loaded world for chosen blocks and highlights them with world-space boxes", Category.RENDER);
+        super("BlockESP", "Highlights chosen blocks through walls", Category.RENDER);
         wire(coal, iron, copper, gold, redstone, lapis, diamond, emerald, debris, netherGold, quartz, gilded, rawBlocks);
         custom.onChange(s -> rebuild());
         addSettings(

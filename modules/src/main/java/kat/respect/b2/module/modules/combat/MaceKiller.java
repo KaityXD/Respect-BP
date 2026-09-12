@@ -56,7 +56,7 @@ public final class MaceKiller extends Module {
     };
 
     public MaceKiller() {
-        super("MaceKiller", "Makes the Mace powerful when swung — every attack becomes a huge spoofed-fall smash, can also bypass totem usage", Category.COMBAT);
+        super("MaceKiller", "Makes every mace hit do massive smash damage", Category.COMBAT);
         attacks.setVisibility(() -> attackSpam.getValue());
         increase.setVisibility(() -> attackSpam.getValue());
         offsetHorizontal.setVisibility(() -> useOffset.getValue());

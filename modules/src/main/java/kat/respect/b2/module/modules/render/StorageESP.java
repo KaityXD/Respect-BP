@@ -92,7 +92,7 @@ public class StorageESP extends Module {
     private static final Minecraft mc = Minecraft.getInstance();
 
     public StorageESP() {
-        super("StorageESP", "Highlights chests, barrels, shulkers, spawners and other storage blocks", Category.RENDER);
+        super("StorageESP", "Highlights chests and storage containers through walls", Category.RENDER);
         for (Kind kind : Kind.values()) {
             boolean defOn = kind != Kind.HOPPER && kind != Kind.FURNACE;
             kindToggles[kind.ordinal()] = new BooleanSetting(kind.display, "", defOn);

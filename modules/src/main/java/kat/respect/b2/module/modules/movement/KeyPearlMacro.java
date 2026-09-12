@@ -42,7 +42,7 @@ public final class KeyPearlMacro extends Module {
     private boolean restoreHitResultNextTick = false;
 
     public KeyPearlMacro() {
-        super("KeyPearlMacro", "Executes instant single-key ender pearl throws with hit-result preserving slot transitions and click-simulation packets to circumvent fast-use anti-cheat checks", Category.MOVEMENT);
+        super("KeyPearlMacro", "Throws an ender pearl with a single key press", Category.MOVEMENT);
         pearlDelay.setVisibility(() -> swapBack.getValue());
         addSettings(swapBack, pearlDelay, throwDelay, activateKey, clickSimulation);
     }

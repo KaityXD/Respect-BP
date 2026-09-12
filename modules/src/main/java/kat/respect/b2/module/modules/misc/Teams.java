@@ -15,7 +15,7 @@ public class Teams extends Module {
     private final BooleanSetting armorColor = new BooleanSetting("Armor Color", "Check leather armor helmet color", true);
 
     public Teams() {
-        super("Teams", "Filters friendly entities from all automated combat targeting pipelines via scoreboard alliances, nameplate text formatting, and armor-color heuristics", Category.MISC);
+        super("Teams", "Stops combat modules from attacking teammates", Category.MISC);
         addSettings(scoreboardTeam, nameColor, prefix, armorColor);
     }
 

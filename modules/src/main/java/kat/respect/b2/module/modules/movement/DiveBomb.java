@@ -57,7 +57,7 @@ public final class DiveBomb extends Module {
     private int swapRootSlot = -1;
 
     public DiveBomb() {
-        super("DiveBomb", "Launches player skyward via timed wind-charge detonation and ender pearl velocity stacking, utilizing silent pitch spoofing and transaction-spaced slot swaps", Category.MOVEMENT);
+        super("DiveBomb", "Shoots you high into the air with a wind charge and pearl", Category.MOVEMENT);
         addSettings(autoJump, silentAim, switchback, swapDelay, tickDelay, activateKey, instantActivateKey);
     }
 

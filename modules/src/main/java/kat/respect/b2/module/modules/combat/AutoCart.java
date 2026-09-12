@@ -59,7 +59,7 @@ public final class AutoCart extends Module {
     private BlockPos railPos = null;
 
     public AutoCart() {
-        super("AutoCart", "Automates TNT minecart combat deployment and flame-bow detonation using silent rotation targeting and tick-synchronized item interaction packets", Category.COMBAT);
+        super("AutoCart", "Places and blows up minecarts on enemies", Category.COMBAT);
         addSettings(triggerKey, range, fov, autoAim, chargeTicks, delay, swapBack);
     }
 

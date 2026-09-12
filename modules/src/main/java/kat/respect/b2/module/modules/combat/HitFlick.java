@@ -57,7 +57,7 @@ public class HitFlick extends Module {
     private float previousServerPitch;
 
     public HitFlick() {
-        super("HitFlick", "Buffers and redirects attack packets by 1 tick using rotation-spoof flicking to manipulate opponent knockback vectors while preventing rotation snap flags", Category.COMBAT);
+        super("HitFlick", "Quickly flicks your aim when hitting to change knockback", Category.COMBAT);
         yawOffset.setVisibility(() -> direction.getValue() != Direction.BACK);
         addSettings(supportKnockbackEnchant, direction, yawOffset);
     }

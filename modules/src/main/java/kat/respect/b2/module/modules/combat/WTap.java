@@ -49,7 +49,7 @@ public final class WTap extends Module {
     private int keyboardResetTicksRemaining = 0;
 
     public WTap() {
-        super("WTap", "Optimizes attack knockback vectors by injecting packet-level or key-driven sprint resets, fully synchronized with server transaction ticks to bypass sprint-state heuristics", Category.COMBAT);
+        super("WTap", "Resets your sprint when hitting to deal more knockback", Category.COMBAT);
         addSettings(tapType, mode, keyboardDelayRange, range, onlySprinting, onlyGround);
     }
 

@@ -109,7 +109,7 @@ public class ESP extends Module {
     private boolean announcedDraw = false;
 
     public ESP() {
-        super("ESP", "World-space highlights for players, mobs and tile entities", Category.RENDER);
+        super("ESP", "Shows players and mobs through walls", Category.RENDER);
         for (TileKind kind : TileKind.values()) {
             boolean defOn = kind != TileKind.HOPPER && kind != TileKind.DISPENSER;
             tileToggles[kind.ordinal()] = new BooleanSetting(kind.display, "", defOn);

@@ -56,7 +56,7 @@ public class FreeLook extends Module implements kat.respect.b2.bridge.FreeLookBr
     private long lastFollowMs = -1;
 
     public FreeLook() {
-        super("FreeLook", "Decouples client camera rendering from outbound player rotation packets, enabling 360-degree visual reconnaissance without triggering server-side head-snap or rotation flags", Category.RENDER);
+        super("FreeLook", "Lets you look around in third person without moving your head", Category.RENDER);
         activation.onChange(mode -> setHoldMode(mode.equals("Hold")));
         followSpeed.setVisibility(() -> playerControl.isMode("Smooth"));
         addSettings(activation, sensitivity, yaw, pitch, perspective, smoothReturn, returnSpeed,

@@ -76,7 +76,7 @@ public class KillAura extends Module {
     private final AuraTargetFinder targetFinder = new AuraTargetFinder(this);
 
     public KillAura() {
-        super("KillAura", "Advanced combat engine featuring ML-based heuristic rotations, raycast vector prediction, GCD smoothing, and protocol-level autoblock bypasses for GrimAC, Vulcan, and NCP", Category.COMBAT);
+        super("KillAura", "attack enemy that come close", Category.COMBAT);
         addSettings(
                 attackMode, minCps, maxCps,
                 targetPriority, range, lookRange, wallRange,

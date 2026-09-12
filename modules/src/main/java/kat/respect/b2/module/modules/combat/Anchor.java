@@ -68,7 +68,7 @@ public class Anchor extends Module {
     private final List<Player> deadPlayers = new ArrayList<>();
 
     public Anchor() {
-        super("Anchor", "Automated double-anchor combat sequencer featuring charge-explosion tick regulation, fire-clearing logic, and GrimAC-safe hotbar swap state machines", Category.COMBAT);
+        super("Anchor", "Automatically places and blows up respawn anchors", Category.COMBAT);
         addSettings(activation, activateKey, placeKey, switchDelay, glowstoneDelay, explodeDelay, totemSlot, fastMode, doubleAnchor, doubleAnchorCondition, doubleAnchorKey, doubleAnchorCount, switchBack, switchBackDelay, pauseOnKill, pauseTime);
     }
 

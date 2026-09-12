@@ -77,7 +77,7 @@ public final class XbowCart extends Module {
     private BlockPos firePos = null;
 
     public XbowCart() {
-        super("XbowCart", "Executes high-burst minecart combos via multi-stage rail placement, flint ignition, and crossbow release powered by an anti-cheat safe silent rotation engine", Category.COMBAT);
+        super("XbowCart", "Shoots minecarts with a crossbow for huge damage", Category.COMBAT);
         rotationSpeed.setVisibility(() -> mode.getValue() == Mode.CAMERA);
         addSettings(triggerKey, mode, rotationSpeed, autoLoad, cartType, doubleCart, ignite, delay, swapBack);
     }

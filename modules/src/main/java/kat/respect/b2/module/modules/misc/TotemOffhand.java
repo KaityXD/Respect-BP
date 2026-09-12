@@ -27,7 +27,7 @@ public final class TotemOffhand extends Module {
     private boolean active;
 
     public TotemOffhand() {
-        super("TotemOffhand", "Automates hotbar totem swaps to the offhand using tick-regulated player action packets and slot restores that satisfy GrimAC swap-frequency limitations", Category.MISC);
+        super("TotemOffhand", "Always keeps a totem in your offhand", Category.MISC);
         addSettings(switchDelay, equipDelay, switchBack);
     }
 

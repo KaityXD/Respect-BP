@@ -48,7 +48,7 @@ public final class PearlCatch extends Module {
     private final InstantPearlCatchMode instantMode = new InstantPearlCatchMode(this);
 
     public PearlCatch() {
-        super("PearlCatch", "Intercepts thrown ender pearls in mid-air via Newtonian ballistic trajectory simulation and silent aim interpolation, bypassing physics desync detection", Category.MOVEMENT);
+        super("PearlCatch", "Catches your own thrown ender pearl in mid-air", Category.MOVEMENT);
         silentAim.setVisibility(autoAim::getValue);
         addSettings(autoAim, aimMath, pearlAim, silentAim, highDelay, predictionTicks, switchBack,
                 highActivateKey, lowActivateKey, instantActivateKey);

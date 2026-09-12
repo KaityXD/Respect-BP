@@ -32,7 +32,7 @@ public final class TargetStrafe extends Module {
     private int direction = 1;
 
     public TargetStrafe() {
-        super("TargetStrafe", "Orbits around combat targets via dynamic tangential movement vectors and collision avoidance to exploit opponent blind spots while preserving movement packet validity", Category.MOVEMENT);
+        super("TargetStrafe", "Runs in circles around your enemy automatically", Category.MOVEMENT);
         addSettings(range, followRange, controlDirection, requireKillAura, checkCollision);
     }
 

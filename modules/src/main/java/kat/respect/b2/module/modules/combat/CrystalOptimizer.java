@@ -34,7 +34,7 @@ public final class CrystalOptimizer extends Module {
     private final LegitOptimizerMode legitMode = new LegitOptimizerMode(legitDelay, legitReach, antiDesync, humanize);
 
     public CrystalOptimizer() {
-        super("CrystalOptimizer", "Optimizes crystal combat through client-side entity desync elimination, packet-level fast breaks, and server transaction-synchronized placement loops", Category.COMBAT);
+        super("CrystalOptimizer", "Makes placing and breaking crystals feel faster", Category.COMBAT);
 
         chance.setVisibility(() -> "Walksy".equals(mode.getValue()));
         fastBreak.setVisibility(() -> "Walksy".equals(mode.getValue()));

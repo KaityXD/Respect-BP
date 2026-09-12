@@ -36,7 +36,7 @@ public class FreeCam extends Module implements FreeLookBridge.Hook {
     private static final Minecraft mc = Minecraft.getInstance();
 
     public FreeCam() {
-        super("FreeCam", "Flies a detached camera around the world while the body stays planted — movement and look are client-side only", Category.RENDER);
+        super("FreeCam", "Lets you look around freely outside your body", Category.RENDER);
         addSettings(speed, sensitivity, staySneaking);
         FreeLookBridge.register(this);
     }

@@ -39,7 +39,7 @@ public class KnockbackDelay extends Module {
     private float activeDelayMs = 0f;
 
     public KnockbackDelay() {
-        super("KnockbackDelay", "Buffers incoming server velocity packets in the Netty inbound pipeline to desynchronize knockback application without tripping transaction timeout checks", Category.COMBAT);
+        super("KnockbackDelay", "Delays knockback so you do not get pushed back immediately", Category.COMBAT);
         addSettings(chance, airDelay, groundDelay);
     }
 

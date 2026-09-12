@@ -51,7 +51,7 @@ public final class Notifications extends Module {
     private static final int SHADOW_LAYERS = 4;
 
     public Notifications() {
-        super("Notifications", "Dispatches hardware-accelerated vector UI toasts via NanoVG and Blaze3D rendering pipelines to display module state transitions and anti-cheat event alerts", Category.MISC);
+        super("Notifications", "Shows on-screen popups when modules turn on or off", Category.MISC);
         radius.setVisibility(() -> rounded.getValue());
         addSettings(position, duration, maxDisplay, width, rounded, radius, shadow, icon,
                 background, textColor, infoColor, successColor, warningColor, errorColor);

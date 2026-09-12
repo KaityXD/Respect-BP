@@ -45,7 +45,7 @@ public class StunWeb extends Module {
     private int postStunTicks = 0;
 
     public StunWeb() {
-        super("StunWeb", "Follows up axe shield disable events by deploying cobwebs at opponent feet, utilizing raycast verification and tick-synchronized slot switches to avoid GrimAC placement flags", Category.COMBAT);
+        super("StunWeb", "Places cobwebs at enemy feet after disabling their shield", Category.COMBAT);
         addSettings(range, aimSpeed, stunWindow, swapBack);
     }
 

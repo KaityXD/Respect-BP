@@ -59,7 +59,7 @@ public class AntiBot extends Module {
     private final Set<UUID> listedPlayerProfiles = new HashSet<>();
 
     public AntiBot() {
-        super("AntiBot", "Filters out server-side anti-cheat aura bots (Watchdog, Matrix, Shotbow, Intave) by analyzing tablist entries, latency packets, invalid velocity, and entity lifetime", Category.COMBAT);
+        super("AntiBot", "Ignores fake bots spawned by servers", Category.COMBAT);
         INSTANCE = this;
 
         addSettings(

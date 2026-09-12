@@ -24,7 +24,7 @@ public class Hitbox extends Module implements kat.respect.b2.bridge.HitboxBridge
     private static final Minecraft mc = Minecraft.getInstance();
 
     public Hitbox() {
-        super("Hitbox", "Expands target bounding box AABBs across customizable 3D vectors via raycast intercept hooks to guarantee hit-registration within anti-cheat expansion thresholds", Category.COMBAT);
+        super("Hitbox", "Makes enemy hitboxes bigger so they are easier to hit", Category.COMBAT);
         expandSize.setVisibility(() -> uniform.getValue());
         expandX.setVisibility(() -> !uniform.getValue());
         expandY.setVisibility(() -> !uniform.getValue());

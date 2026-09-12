@@ -103,7 +103,7 @@ public class StashFinder extends Module {
     private static final Minecraft mc = Minecraft.getInstance();
 
     public StashFinder() {
-        super("StashFinder", "Scans for rotated deepslate, pistons, shafts and other Donut SMP stash signals", Category.RENDER);
+        super("StashFinder", "Helps you find hidden bases and stashes", Category.RENDER);
         for (Kind kind : Kind.values()) {
             boolean defOn = kind != Kind.LIGHT && kind != Kind.PISTON_HEAD
                     && kind != Kind.COBBLED_DEEPSLATE && kind != Kind.DEEPSLATE && kind != Kind.VINE;

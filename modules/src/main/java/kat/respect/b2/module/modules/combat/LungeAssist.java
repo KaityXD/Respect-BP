@@ -47,7 +47,7 @@ public final class LungeAssist extends Module {
     private int switchBackTick = 0;
 
     public LungeAssist() {
-        super("LungeAssist", "Executes instant spear lunge strikes with tick-bounded slot swapping and automated hotbar restoration engineered to bypass server-side interaction timing checks", Category.COMBAT);
+        super("LungeAssist", "Lunges forward with a spear instantly", Category.COMBAT);
         holdDelay.setVisibility(() -> holdToUse.getValue() == HoldToUse.USE);
         addSettings(triggerKey, switchBack, holdToUse, holdDelay);
     }
