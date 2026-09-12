@@ -130,20 +130,36 @@ public class AutoMaceTargeting {
         }
 
         double maxRange = Math.max(parent.getRange().getValue(), parent.getAimRange().getValue());
-        double bestDistSq = maxRange * maxRange;
+        double bestMetric = Double.MAX_VALUE;
         Entity best = null;
 
         for (Entity entity : mc.level.getEntities(mc.player, mc.player.getBoundingBox().inflate(maxRange))) {
             if (!isValidTarget(entity, parent.getAimRange().getValue())) continue;
-            double distSq = mc.player.distanceToSqr(entity);
-            if (distSq < bestDistSq && mc.player.hasLineOfSight(entity)) {
-                if (parent.getFov().getValue() < 360.0) {
-                    float[] rot = calculateAdvancedRotations(mc.player, entity);
-                    float yawDiff = Math.abs(RotationHandler.getAngleDifference(rot[0], mc.player.getYRot()));
-                    float pitchDiff = Math.abs(rot[1] - mc.player.getXRot());
-                    if (Math.hypot(yawDiff, pitchDiff) > parent.getFov().getValue() / 2.0) continue;
-                }
-                bestDistSq = distSq;
+            if (!mc.player.hasLineOfSight(entity)) continue;
+
+            if (parent.getFov().getValue() < 360.0) {
+                float[] rot = calculateAdvancedRotations(mc.player, entity);
+                float yawDiff = Math.abs(RotationHandler.getAngleDifference(rot[0], mc.player.getYRot()));
+                float pitchDiff = Math.abs(rot[1] - mc.player.getXRot());
+                if (Math.hypot(yawDiff, pitchDiff) > parent.getFov().getValue() / 2.0) continue;
+            }
+
+            double metricValue;
+            switch (parent.getTargetPriority().getValue()) {
+                case LOWEST_HP:
+                    metricValue = (entity instanceof LivingEntity living) ? living.getHealth() : Double.MAX_VALUE;
+                    break;
+                case HIGHEST_HP:
+                    metricValue = (entity instanceof LivingEntity living) ? -living.getHealth() : Double.MAX_VALUE;
+                    break;
+                case DISTANCE:
+                default:
+                    metricValue = mc.player.distanceToSqr(entity);
+                    break;
+            }
+
+            if (metricValue < bestMetric) {
+                bestMetric = metricValue;
                 best = entity;
             }
         }

@@ -26,8 +26,10 @@ public class AutoMace extends Module {
     public enum ShieldMode { NONE, STUN_SLAM, DRAIN }
     public enum AimMode { NORMAL, ML_BASED }
     public enum TargetPointMode { CLOSEST, NEAREST_VECTOR, CENTER }
+    public enum PriorityMode { DISTANCE, LOWEST_HP, HIGHEST_HP }
 
     private final EnumSetting<Mode> mode = new EnumSetting<>("Mode", "Targeting mode", Mode.SILENT);
+    private final EnumSetting<PriorityMode> targetPriority = new EnumSetting<>("Priority", "Target selection priority sorting", PriorityMode.DISTANCE);
     private final NumberSetting range = new NumberSetting("Range", "Targeting range", 5.0, 1.0, 10.0, 0.1);
     private final NumberSetting aimRange = new NumberSetting("Aim Range", "The range at which the client starts rotating to look at targets", 5.5, 1.0, 10.0, 0.1);
     private final NumberSetting fov = new NumberSetting("FOV", "Targeting field of view limit in degrees (360 = off)", 360.0, 5.0, 360.0, 5.0);
@@ -93,7 +95,7 @@ public class AutoMace extends Module {
     private final SpearDtapHandler spearDtapHandler = new SpearDtapHandler(this, shieldBreakHandler, targeting);
 
     public AutoMace() {
-        super("AutoMace", "Precision mace smash combat engine incorporating kinematic fall trajectory tracking, kinetic velocity compensation, and anti-cheat rotation smoothing for Elytra and dive mechanics", Category.COMBAT);
+        super("AutoMace", "killaura but for mace", Category.COMBAT);
 
         rocketLoop.setVisibility(autoRocket::getValue);
         rocketTargetRange.setVisibility(autoRocket::getValue);
@@ -110,7 +112,7 @@ public class AutoMace extends Module {
         rocketPathfind.setVisibility(autoRocket::getValue);
         rocketRecover.setVisibility(autoRocket::getValue);
 
-        addSettings(mode, range, aimRange, fov, sameTarget, aimMode, targetPointMode, aimSpeed, checkFalling, minFallDistance, densityThreshold, autoRocket, rocketLoop, rocketTargetRange, rocketAttackRange, rocketSnapFov, rocketHeightAboveTarget, rocketFireworkDelay, rocketDropDelay, rocketAttackDelay, rocketReequipDelay, rocketGlideDelay, rocketAimOffset, rocketJuice, rocketPathfind, rocketRecover, shieldMode, fastStunSlam, stunSlamDelay, directPackets, reactionDelay, drainClicks, targetPlayers, targetMobs, autoSwitch, stayOnMace, swapBackOnHit, retrySlam, retryDelay, spearDtap);
+        addSettings(mode, targetPriority, range, aimRange, fov, sameTarget, aimMode, targetPointMode, aimSpeed, checkFalling, minFallDistance, densityThreshold, autoRocket, rocketLoop, rocketTargetRange, rocketAttackRange, rocketSnapFov, rocketHeightAboveTarget, rocketFireworkDelay, rocketDropDelay, rocketAttackDelay, rocketReequipDelay, rocketGlideDelay, rocketAimOffset, rocketJuice, rocketPathfind, rocketRecover, shieldMode, fastStunSlam, stunSlamDelay, directPackets, reactionDelay, drainClicks, targetPlayers, targetMobs, autoSwitch, stayOnMace, swapBackOnHit, retrySlam, retryDelay, spearDtap);
     }
 
     @Override
@@ -423,6 +425,7 @@ public class AutoMace extends Module {
     public BooleanSetting getRetrySlam() { return retrySlam; }
     public NumberSetting getRetryDelay() { return retryDelay; }
     public BooleanSetting getSpearDtap() { return spearDtap; }
+    public EnumSetting<PriorityMode> getTargetPriority() { return targetPriority; }
 
     public RocketDiveHandler getRocketDiveHandler() { return rocketDiveHandler; }
     public ShieldBreakHandler getShieldBreakHandler() { return shieldBreakHandler; }

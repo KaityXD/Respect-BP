@@ -25,6 +25,8 @@ public final class AimAssist extends Module {
 
     public enum PriorityMode { DISTANCE, ANGLE }
 
+    public enum AimPoint { HEAD, CHEST, FEET }
+
     public enum FovCurve { LINEAR, SMOOTHSTEP, EXPONENTIAL }
 
     public enum AntiPullMode { OFF, SMOOTH, STRICT }
@@ -33,6 +35,7 @@ public final class AimAssist extends Module {
 
     private final EnumSetting<Mode> mode = new EnumSetting<>("Mode", "Aim assist algorithm mode", Mode.KAITY);
     private final EnumSetting<PriorityMode> priority = new EnumSetting<>("Priority", "Target selection priority", PriorityMode.DISTANCE);
+    private final EnumSetting<AimPoint> aimPoint = new EnumSetting<>("Aim Point", "Hitbox height to aim at", AimPoint.HEAD);
     private final NumberSetting range = new NumberSetting("Range", "Maximum targeting reach in blocks", 4.5, 1.0, 6.0, 0.1);
     private final NumberSetting fov = new NumberSetting("FOV", "Targeting field of view limit in degrees", 90.0, 5.0, 360.0, 5.0);
     private final BooleanSetting clickOnly = new BooleanSetting("Click Only", "Only assist while holding attack button", false);
@@ -70,7 +73,7 @@ public final class AimAssist extends Module {
     private float frameDt = 0.05f;
 
     public AimAssist() {
-        super("AimAssist", "Bypasses Polar, GrimAC, and Vulcan rotation heuristics using genuine hardware-sensitivity GCD quantization, dynamic mouse delta curves, and anti-pull micro-jitter", Category.COMBAT);
+        super("AimAssist", "Smoothly helps you aim at enemies", Category.COMBAT);
 
         horizontalSpeed.setVisibility(() -> mode.getValue() == Mode.KAITY);
         verticalSpeed.setVisibility(() -> mode.getValue() == Mode.KAITY);
@@ -96,7 +99,7 @@ public final class AimAssist extends Module {
         stickyPitchLock.setVisibility(() -> mode.getValue() == Mode.STICKY);
 
         addSettings(
-                mode, priority, range, fov, clickOnly, weaponOnly, blockCheck, targetsMobs, sameTarget,
+                mode, priority, aimPoint, range, fov, clickOnly, weaponOnly, blockCheck, targetsMobs, sameTarget,
                 horizontalSpeed, verticalSpeed, fovCurve, antiPullMode, antiPullFactor, requireMouseMovement,
                 stopOnHorz, stopOnVert, aimYaw, aimPitch, humanizeJitter, jitterIntensity,
                 stickyHorizStrength, stickyVertStrength, stickinessFactor, trackingResponsiveness,
@@ -426,12 +429,28 @@ public final class AimAssist extends Module {
     private float[] calculateAdvancedRotations(LocalPlayer player, LivingEntity entity) {
         double dX = entity.getX() - player.getX();
         double dZ = entity.getZ() - player.getZ();
-        double targetY = entity.getY() + (entity.getEyeHeight() / 2.0D);
+        double targetY;
+        switch (aimPoint.getValue()) {
+            case HEAD:
+                targetY = entity.getY() + entity.getEyeHeight();
+                break;
+            case FEET:
+                targetY = entity.getY() + 0.1D;
+                break;
+            case CHEST:
+            default:
+                targetY = entity.getY() + (entity.getEyeHeight() / 2.0D);
+                break;
+        }
         double dY = targetY - (player.getY() + player.getEyeHeight());
 
         float yaw = (float) Math.toDegrees(Math.atan2(dZ, dX)) - 90.0F;
         float pitch = (float) -Math.toDegrees(Math.atan2(dY, Math.hypot(dX, dZ)));
 
         return new float[]{yaw, pitch};
+    }
+
+    public EnumSetting<AimPoint> getAimPoint() {
+        return aimPoint;
     }
 }
