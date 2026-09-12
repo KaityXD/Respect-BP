@@ -14,13 +14,13 @@ import java.awt.Color;
 public class ColorPickerComponent extends SettingComponent {
     private static final float BOX_MARGIN = 6f;
 
-    private boolean expanded = true;
+    private boolean expanded = false;
     private boolean draggingPicker = false;
     private boolean draggingHue = false;
     private boolean draggingAlpha = false;
 
     public ColorPickerComponent(ColorSetting setting, int x, int y, int width, int height) {
-        super(setting, x, y, width, 108);
+        super(setting, x, y, width, 18);
     }
 
     @Override
@@ -55,10 +55,19 @@ public class ColorPickerComponent extends SettingComponent {
         }
 
         NvgUtil.setColor(col, fontColor | 0xFF000000);
-        NvgUtil.drawText(vg, col, cs.getName(), x + 14f, y + 4.5f, 9.5f, NvgUtil.ALIGN_LEFT_TOP);
+        NvgUtil.drawText(vg, col, cs.getName(), x + 10f, y + 4.5f, 9.0f, NvgUtil.ALIGN_LEFT_TOP);
 
-        float swatchX = x + width - 20f;
-        float swatchY = y + 3.5f;
+        float swatchX = x + width - 24f;
+        float swatchY = y + 4f;
+
+        if (expanded) {
+            NvgUtil.setColor(col, 0x90FFFFFF);
+            NvgUtil.drawChevronDown(vg, col, swatchX - 7f, y + 9f, 2.5f);
+        } else {
+            NvgUtil.setColor(col, 0x60FFFFFF);
+            NvgUtil.drawChevronRight(vg, col, swatchX - 7f, y + 9f, 2.5f);
+        }
+
         NvgUtil.setColor(col, GuiTheme.current().pickerBorder);
         NvgUtil.strokeRect(vg, col, swatchX - 1f, swatchY - 1f, 18f, 11f, 1f);
         NvgUtil.setColor(col, argb);
@@ -162,7 +171,7 @@ public class ColorPickerComponent extends SettingComponent {
         int btn = event.buttonInfo().button();
 
         if (clickX >= x && clickX <= x + width && clickY >= y && clickY <= y + 18) {
-            if (btn == 1) {
+            if (btn == 0 || btn == 1) {
                 expanded = !expanded;
                 return true;
             }

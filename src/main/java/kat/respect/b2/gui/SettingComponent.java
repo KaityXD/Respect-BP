@@ -37,7 +37,7 @@ public abstract class SettingComponent {
     }
 
     public boolean isHovered(float mouseX, float mouseY) {
-        return mouseX >= x && mouseX <= x + width && mouseY >= y && mouseY <= y + height;
+        return mouseX >= x && mouseX <= x + width && mouseY >= y && mouseY <= y + getHeight();
     }
 
     public abstract void renderNanoVG(long vg, NVGColor col, NVGPaint paint, float mouseX, float mouseY, int fontColor, int accentColor);

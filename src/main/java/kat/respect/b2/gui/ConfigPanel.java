@@ -239,14 +239,11 @@ public class ConfigPanel {
         float panelH = headerH + Math.min(contentH, visibleContentH);
 
         NvgUtil.save(vg);
-        if (panelH > 0) {
-            NvgUtil.intersectScissor(vg, x - 8, y - 8, width + 16, panelH + 8);
-        }
 
         GuiTheme theme = GuiTheme.current();
         float radius = GuiTheme.radius();
 
-        NvgUtil.drawShadow(vg, col, x, y, width, panelH, radius, 0xFF000000);
+        NvgUtil.drawShadow(vg, col, x, y, width, panelH, radius, 0x80000000);
         NvgUtil.setColor(col, theme.panelBg);
         NvgUtil.fillRounded(vg, col, x, y, width, panelH, radius);
         NvgUtil.setColor(col, GuiTheme.BORDER);

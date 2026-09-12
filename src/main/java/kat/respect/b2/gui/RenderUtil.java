@@ -52,9 +52,12 @@ public final class RenderUtil {
             return;
         }
 
-        g.fill(x + r, y, x + w - r, y + h, color);
-
+        // Top rect between corners
+        g.fill(x + r, y, x + w - r, y + r, color);
+        // Center rect
         g.fill(x, y + r, x + w, y + h - r, color);
+        // Bottom rect between corners
+        g.fill(x + r, y + h - r, x + w - r, y + h, color);
 
         for (int i = 0; i < r; i++) {
             int inset = cornerInset(r, i);
@@ -62,11 +65,8 @@ public final class RenderUtil {
             int yBot = y + h - i - 1;
 
             g.fill(x + inset, yTop, x + r, yTop + 1, color);
-
             g.fill(x + w - r, yTop, x + w - inset, yTop + 1, color);
-
             g.fill(x + inset, yBot, x + r, yBot + 1, color);
-
             g.fill(x + w - r, yBot, x + w - inset, yBot + 1, color);
         }
     }
@@ -76,7 +76,7 @@ public final class RenderUtil {
             fillRect(g, x, y, w, h, color);
             return;
         }
-        g.fill(x + r, y, x + w - r, y + h, color);
+        g.fill(x + r, y, x + w - r, y + r, color);
         g.fill(x, y + r, x + w, y + h, color);
         for (int i = 0; i < r; i++) {
             int inset = cornerInset(r, i);

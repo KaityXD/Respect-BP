@@ -36,7 +36,7 @@ public class ClickGuiScreen extends Screen {
     private PanelModeGui panelMode;
     private String hoveredDescription = "";
 
-    private static final int WINDOW_PANEL_WIDTH = 135;
+    private static final int WINDOW_PANEL_WIDTH = 148;
 
     public static final int PANELS_TOP = 26;
     private static final float SEARCH_BAR_W = 200f;
@@ -97,7 +97,7 @@ public class ClickGuiScreen extends Screen {
         int startX = 15;
         int startY = PANELS_TOP;
         int panelWidth = WINDOW_PANEL_WIDTH;
-        int spacing = 142;
+        int spacing = 156;
 
         Category[] displayCategories = DISPLAY_CATEGORIES;
 
@@ -114,7 +114,7 @@ public class ClickGuiScreen extends Screen {
     public void resetPanelPositions() {
         int startX = 15;
         int startY = PANELS_TOP;
-        int spacing = 142;
+        int spacing = 156;
 
         for (CategoryPanel panel : panels) {
             int idx = -1;
@@ -202,36 +202,22 @@ public class ClickGuiScreen extends Screen {
             if (openProgress > 0.995f) openProgress = 1f;
         }
 
-        if (!"None".equalsIgnoreCase(ClickGuiSettings.background.getValue())) {
-            RenderUtil.fillRect(graphics, 0, 0, this.width, this.height, 0x66000000);
-        }
-
-        if (ClickGuiSettings.background.isMode("Blur") || ClickGuiSettings.background.isMode("Liquid Glass") || Renderer2D.isEchoActive()) {
-            try {
-                kat.respect.b2.render.echo.EchoDraw2D.getInstance().computeBlur();
-            } catch (Throwable ignored) {}
-        }
-
-        if (ClickGuiSettings.background.isMode("Liquid Glass")) {
-            try {
-                int blurTex = kat.respect.b2.render.echo.EchoDraw2D.getInstance().getBlurResult().glId;
-                if (blurTex > 0) {
-                    org.joml.Matrix4f proj = new org.joml.Matrix4f().ortho(0, this.width, this.height, 0, -1000, 1000);
-                    var d2d = kat.respect.b2.render.echo.EchoDraw2D.getInstance();
-                    d2d.beginFrame(proj);
-                    d2d.liquidGlass(new org.joml.Matrix4f(), 0, 0, this.width, this.height, 0f, 0x33FFFFFF, 12.0f);
-                    d2d.endFrame();
-                }
-            } catch (Throwable ignored) {}
-        }
-
         if (!isNanoVGActive()) {
+            if (!"None".equalsIgnoreCase(ClickGuiSettings.background.getValue())) {
+                RenderUtil.fillRect(graphics, 0, 0, this.width, this.height, 0x66000000);
+            }
             Renderer2D.setGraphics(graphics);
             renderGuiInternal(0L, this.width, this.height);
         }
     }
 
     public void renderNanoVG() {
+        if (ClickGuiSettings.background.isMode("Blur") || ClickGuiSettings.background.isMode("Liquid Glass") || Renderer2D.isEchoActive()) {
+            try {
+                kat.respect.b2.render.echo.EchoDraw2D.getInstance().computeBlur();
+            } catch (Throwable ignored) {}
+        }
+
         NanoVGFrame.render((vg, screenW, screenH) -> {
             renderGuiInternal(vg, screenW, screenH);
         });
@@ -247,6 +233,9 @@ public class ClickGuiScreen extends Screen {
             NanoVG.nvgSave(vg);
             NanoVG.nvgGlobalAlpha(vg, openProgress);
             NanoVG.nvgScale(vg, totalScale, totalScale);
+            if (Renderer2D.isEchoActive()) {
+                Renderer2D.getEcho().begin(screenW, screenH, totalScale, openProgress);
+            }
         } else if (Renderer2D.isEchoActive()) {
             Renderer2D.getEcho().begin(screenW, screenH, totalScale, openProgress);
         } else {
@@ -290,6 +279,9 @@ public class ClickGuiScreen extends Screen {
         renderTooltipNvg(vg, col, paint, mX, mY, headerColor, fontColor, w, h);
 
         if (vg > 0) {
+            if (Renderer2D.isEchoActive()) {
+                Renderer2D.getEcho().end();
+            }
             NanoVG.nvgRestore(vg);
         } else if (Renderer2D.isEchoActive()) {
             Renderer2D.getEcho().end();

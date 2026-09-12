@@ -171,16 +171,13 @@ public class CategoryPanel {
         boolean headerHovered = isHeaderHovered((int) mouseX, (int) mouseY);
 
         NvgUtil.save(vg);
-        if (panelH > 0) {
-            NvgUtil.intersectScissor(vg, x - 8, y - 8, width + 16, panelH + 8);
-        }
 
         GuiTheme theme = GuiTheme.current();
         float radius = GuiTheme.radius();
 
-        NvgUtil.drawShadow(vg, col, x, y, width, panelH, radius, 0xFF000000);
+        NvgUtil.drawShadow(vg, col, x, y, width, panelH, radius, 0x80000000);
         if (ClickGuiSettings.mode.isMode("Glass") || ClickGuiSettings.background.isMode("Liquid Glass")) {
-            NvgUtil.liquidGlass(vg, x, y, width, panelH, radius, 0x4014141E, 14.0f);
+            NvgUtil.liquidGlass(vg, x, y, width, panelH, radius, 0x3814141E, 14.0f);
         } else {
             NvgUtil.setColor(col, theme.panelBg);
             NvgUtil.fillRounded(vg, col, x, y, width, panelH, radius);

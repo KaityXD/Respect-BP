@@ -57,17 +57,15 @@ public final class Renderer2D {
         return false;
     }
 
-    public static boolean isNanoVGActive() {
-        if (isEchoActive()) {
-            return false;
-        }
+    public static boolean isDirectGlActive() {
         if (isForceVulkan()) {
             return false;
         }
-        if (isForceNanoVG()) {
-            return NanoVGService.isAvailable();
-        }
         return NanoVGService.isAvailable() && !VulkanUtil.isVulkan();
+    }
+
+    public static boolean isNanoVGActive() {
+        return isDirectGlActive();
     }
 
     public static IRenderer2D get() {

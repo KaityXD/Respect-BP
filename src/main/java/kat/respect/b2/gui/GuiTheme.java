@@ -128,9 +128,9 @@ public final class GuiTheme {
                 break;
         }
 
-        float trans = Math.max(0.2f, Math.min(1f, ClickGuiSettings.transparency.getValue().floatValue()));
+        float trans = Math.max(0.35f, Math.min(1f, ClickGuiSettings.transparency.getValue().floatValue()));
         int baseA = (theme.basePanelBg >> 24) & 0xFF;
-        int newA = Math.round(baseA * trans);
+        int newA = Math.max(0xAA, Math.round(baseA * trans));
         theme.panelBg = (newA << 24) | (theme.basePanelBg & 0x00FFFFFF);
         return theme;
     }
