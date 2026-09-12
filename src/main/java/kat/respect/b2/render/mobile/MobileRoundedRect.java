@@ -1,15 +1,15 @@
-package kat.respect.b2.render.echo;
+package kat.respect.b2.render.mobile;
 
 import org.joml.Matrix4f;
 
 import static org.lwjgl.opengl.GL33.*;
 
-public class EchoRoundedRect extends EchoInstancedShader {
+public class MobileRoundedRect extends MobileInstancedShader {
 
-    public EchoRoundedRect() {
+    public MobileRoundedRect() {
         super("gl/2d/shapes/rounded_rect.frag", "gl/2d/shapes/rounded_rect.vert", 116);
 
-        new EchoAttributeBuilder()
+        new MobileAttributeBuilder()
                 .stride(116)
                 .mat4Attrib(0)
                 .floatAttrib(4, 64)

@@ -176,9 +176,11 @@ public class CategoryPanel {
         GuiTheme theme = GuiTheme.current();
         float radius = GuiTheme.radius();
 
-        NvgUtil.drawShadow(vg, col, x, y, width, panelH, radius, 0x80000000);
-        if (Renderer2D.isEchoActive() || ClickGuiSettings.mode.isMode("Glass") || ClickGuiSettings.background.isMode("Liquid Glass")) {
-            NvgUtil.liquidGlass(vg, x, y, width, panelH, radius, 0x3814141E, 14.0f);
+        float trans = Math.max(0.1f, Math.min(1.0f, ClickGuiSettings.transparency.getValueFloat()));
+        if (Renderer2D.isMobileActive() || ClickGuiSettings.mode.isMode("Glass") || ClickGuiSettings.background.isMode("Liquid Glass")) {
+            int baseTint = (theme.panelBg & 0x00FFFFFF);
+            int glassAlpha = Math.max(0x10, Math.min(0xFF, Math.round(0x75 * trans)));
+            NvgUtil.liquidGlass(vg, x, y, width, panelH, radius, (glassAlpha << 24) | baseTint, 14.0f);
         } else {
             NvgUtil.setColor(col, theme.panelBg);
             NvgUtil.fillRounded(vg, col, x, y, width, panelH, radius);

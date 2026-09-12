@@ -1,4 +1,4 @@
-package kat.respect.b2.render.echo;
+package kat.respect.b2.render.mobile;
 
 import org.joml.Matrix4f;
 import org.lwjgl.opengl.GL20;
@@ -11,11 +11,11 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import static org.lwjgl.opengl.GL20.*;
 
-public final class EchoGLUniforms {
+public final class MobileGLUniforms {
 
     private static final Map<String, Integer> LOCATION_CACHE = new ConcurrentHashMap<>();
 
-    private EchoGLUniforms() {}
+    private MobileGLUniforms() {}
 
     private static int getLocation(int programId, String name) {
         String key = programId + ":" + name;

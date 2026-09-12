@@ -14,12 +14,12 @@ public final class NotificationSettings {
     public static final ModeSetting engine = new ModeSetting("Engine",
             "Rendering engine used to draw notifications",
             "Sync with ClickGUI",
-            List.of("Sync with ClickGUI", "Echo (Shaders)", "NanoVG (GL)", "Blaze3D (Vulkan)"));
+            List.of("Sync with ClickGUI", "Mobile (Shaders)", "NanoVG (GL)", "Blaze3D (Vulkan)"));
 
     public static final ModeSetting style = new ModeSetting("Style",
             "Visual appearance style of notification cards",
-            "Echo Glass",
-            List.of("Echo Glass", "Modern Toast", "Compact Pill", "Minimalist"));
+            "Mobile Glass",
+            List.of("Mobile Glass", "Modern Toast", "Compact Pill", "Minimalist"));
 
     public static final ModeSetting position = new ModeSetting("Position",
             "Screen anchor corner or edge for notifications",

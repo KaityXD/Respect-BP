@@ -5,7 +5,7 @@ public final class ClickGuiSettings {
     public static final kat.respect.b2.module.setting.ModeSetting mode =
             new kat.respect.b2.module.setting.ModeSetting("Mode", "Controls the GUI layout style", "Panel", java.util.List.of("Panel", "Windows", "Glass"));
     public static final kat.respect.b2.module.setting.ModeSetting renderEngine =
-            new kat.respect.b2.module.setting.ModeSetting("Render Engine", "Controls whether ClickGUI renders with Echo shaders, NanoVG, or Blaze3D", "Auto", java.util.List.of("Auto", "Echo (Shaders)", "NanoVG (GL)", "Blaze3D (Vulkan)"));
+            new kat.respect.b2.module.setting.ModeSetting("Render Engine", "Controls whether ClickGUI renders with Mobile shaders, NanoVG, or Blaze3D", "Auto", java.util.List.of("Auto", "Mobile (Shaders)", "NanoVG (GL)", "Blaze3D (Vulkan)"));
     public static final kat.respect.b2.module.setting.ModeSetting theme =
             new kat.respect.b2.module.setting.ModeSetting("Theme", "GUI color theme", "Purple", java.util.List.of("Purple", "Classic", "Midnight", "Crimson", "Cyan", "Custom"));
     public static final kat.respect.b2.module.setting.ModeSetting background =
@@ -13,7 +13,7 @@ public final class ClickGuiSettings {
     public static final kat.respect.b2.module.setting.ModeSetting corners =
             new kat.respect.b2.module.setting.ModeSetting("Corners", "Panel corner rounding", "Rounded", java.util.List.of("Rounded", "Sharp"));
     public static final kat.respect.b2.module.setting.NumberSetting transparency =
-            new kat.respect.b2.module.setting.NumberSetting("Transparency", "How see-through the panels are", 0.4, 1.0, 1.0, 0.05);
+            new kat.respect.b2.module.setting.NumberSetting("Transparency", "How see-through the panels are", 0.1, 1.0, 0.85, 0.05);
     public static final kat.respect.b2.module.setting.ModeSetting headerHeight =
             new kat.respect.b2.module.setting.ModeSetting("Header Height", "Slim (15px)", "Slim (15px)", "Standard (18px)", "Tall (22px)");
     public static final kat.respect.b2.module.setting.ModeSetting moduleHeight =

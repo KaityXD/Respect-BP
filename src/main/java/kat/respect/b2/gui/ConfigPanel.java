@@ -2,6 +2,7 @@ package kat.respect.b2.gui;
 
 import kat.respect.b2.config.ConfigManager;
 import kat.respect.b2.bridge.ClickGuiSettings;
+import kat.respect.b2.render.Renderer2D;
 import kat.respect.b2.util.NotificationManager;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
@@ -244,8 +245,15 @@ public class ConfigPanel {
         float radius = GuiTheme.radius();
 
         NvgUtil.drawShadow(vg, col, x, y, width, panelH, radius, 0x80000000);
-        NvgUtil.setColor(col, theme.panelBg);
-        NvgUtil.fillRounded(vg, col, x, y, width, panelH, radius);
+        float trans = Math.max(0.1f, Math.min(1.0f, ClickGuiSettings.transparency.getValueFloat()));
+        if (Renderer2D.isMobileActive() || ClickGuiSettings.mode.isMode("Glass") || ClickGuiSettings.background.isMode("Liquid Glass")) {
+            int baseTint = (theme.panelBg & 0x00FFFFFF);
+            int glassAlpha = Math.max(0x10, Math.min(0xFF, Math.round(0x75 * trans)));
+            NvgUtil.liquidGlass(vg, x, y, width, panelH, radius, (glassAlpha << 24) | baseTint, 14.0f);
+        } else {
+            NvgUtil.setColor(col, theme.panelBg);
+            NvgUtil.fillRounded(vg, col, x, y, width, panelH, radius);
+        }
         NvgUtil.setColor(col, GuiTheme.BORDER);
         NvgUtil.strokeRounded(vg, col, x - 0.5f, y - 0.5f, width + 1f, panelH + 1f, radius, 1f);
 
@@ -378,7 +386,7 @@ public class ConfigPanel {
         if (vg <= 0) {
             NvgUtil.setColor(col, color);
             NvgUtil.fillRounded(vg, col, cx - 4.5f, cy - 4f, 9f, 8f, 1.2f);
-            NvgUtil.setColor(col, GuiTheme.current().panelBg);
+            NvgUtil.setColor(col, GuiTheme.current().textboxBg);
             NvgUtil.fillRect(vg, col, cx - 2.2f, cy - 2.6f, 4.4f, 4.4f);
             return;
         }
@@ -387,7 +395,7 @@ public class ConfigPanel {
         NanoVG.nvgRoundedRect(vg, cx - 4.5f, cy - 4f, 9f, 8f, 1.2f);
         NanoVG.nvgFill(vg);
 
-        NvgUtil.setColor(col, GuiTheme.current().panelBg);
+        NvgUtil.setColor(col, GuiTheme.current().textboxBg);
         NanoVG.nvgBeginPath(vg);
         NanoVG.nvgRect(vg, cx - 2.2f, cy - 2.6f, 4.4f, 4.4f);
         NanoVG.nvgFill(vg);

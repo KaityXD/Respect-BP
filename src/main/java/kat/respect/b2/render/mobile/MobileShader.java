@@ -1,18 +1,18 @@
-package kat.respect.b2.render.echo;
+package kat.respect.b2.render.mobile;
 
 import org.joml.Matrix4f;
 
 import static org.lwjgl.opengl.GL33.*;
 
-public class EchoShader {
+public class MobileShader {
 
     public static final int CAMERA_UBO_BINDING = 7;
 
     protected final int vao;
     protected final int program;
 
-    public EchoShader(String fragSource, String vertSource) {
-        this.program = EchoShaderUtil.createShader(fragSource, vertSource);
+    public MobileShader(String fragSource, String vertSource) {
+        this.program = MobileShaderUtil.createShader(fragSource, vertSource);
         if (this.program != -1) {
             int index = glGetUniformBlockIndex(this.program, "Camera");
             if (index != GL_INVALID_INDEX) {

@@ -1,14 +1,14 @@
-package kat.respect.b2.render.echo;
+package kat.respect.b2.render.mobile;
 
 import org.joml.Matrix4f;
 
 import static org.lwjgl.opengl.GL33.*;
 
-public class EchoHueSlider extends EchoInstancedShader {
+public class MobileHueSlider extends MobileInstancedShader {
 
-    public EchoHueSlider() {
+    public MobileHueSlider() {
         super("gl/2d/color/hue_slider.frag", "gl/2d/color/hue_slider.vert", 84);
-        new EchoAttributeBuilder()
+        new MobileAttributeBuilder()
                 .stride(84)
                 .mat4Attrib(0)
                 .floatAttrib(4, 64)

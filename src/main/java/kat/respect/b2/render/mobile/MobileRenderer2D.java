@@ -1,4 +1,4 @@
-package kat.respect.b2.render.echo;
+package kat.respect.b2.render.mobile;
 
 import kat.respect.b2.render.IRenderer2D;
 import net.minecraft.client.Minecraft;
@@ -9,9 +9,9 @@ import org.joml.Matrix4f;
 import java.util.ArrayDeque;
 import java.util.Deque;
 
-public class EchoRenderer2D implements IRenderer2D {
+public class MobileRenderer2D implements IRenderer2D {
 
-    private final EchoDraw2D draw2D = EchoDraw2D.getInstance();
+    private final MobileDraw2D draw2D = MobileDraw2D.getInstance();
     private final Deque<Matrix4f> matrixStack = new ArrayDeque<>();
     private Matrix4f currentModel = new Matrix4f();
     private float globalAlpha = 1.0f;
@@ -22,7 +22,7 @@ public class EchoRenderer2D implements IRenderer2D {
         this.graphics = graphics;
     }
 
-    public EchoDraw2D getDraw2D() {
+    public MobileDraw2D getDraw2D() {
         return draw2D;
     }
 

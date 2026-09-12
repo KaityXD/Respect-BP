@@ -123,8 +123,8 @@ public final class NvgUtil {
 
     
     public static void liquidGlass(long vg, float x, float y, float w, float h, float radius, int tint, float refractionStrength) {
-        if (Renderer2D.isEchoActive()) {
-            Renderer2D.getEcho().liquidGlass(x, y, w, h, radius, tint, refractionStrength);
+        if (Renderer2D.isMobileActive()) {
+            Renderer2D.getMobile().liquidGlass(x, y, w, h, radius, tint, refractionStrength);
         } else {
             fillRounded(vg, SHARED, x, y, w, h, radius);
         }

@@ -52,11 +52,11 @@ public final class NotificationRenderer {
         return mod == null || mod.isEnabled();
     }
 
-    private boolean isEchoActive() {
+    private boolean isMobileActive() {
         String eng = NotificationSettings.engine.getValue();
-        if ("Echo (Shaders)".equalsIgnoreCase(eng)) return true;
+        if ("Mobile (Shaders)".equalsIgnoreCase(eng)) return true;
         if ("NanoVG (GL)".equalsIgnoreCase(eng) || "Blaze3D (Vulkan)".equalsIgnoreCase(eng)) return false;
-        return Renderer2D.isEchoActive();
+        return Renderer2D.isMobileActive();
     }
 
     private boolean shouldRenderNanoVG() {
@@ -70,7 +70,7 @@ public final class NotificationRenderer {
         if (!isModuleEnabled()) return false;
         String eng = NotificationSettings.engine.getValue();
         if ("Blaze3D (Vulkan)".equalsIgnoreCase(eng)) return true;
-        if ("NanoVG (GL)".equalsIgnoreCase(eng) || "Echo (Shaders)".equalsIgnoreCase(eng)) {
+        if ("NanoVG (GL)".equalsIgnoreCase(eng) || "Mobile (Shaders)".equalsIgnoreCase(eng)) {
             return !Renderer2D.isNanoVGActive();
         }
         return !Renderer2D.isNanoVGActive();
@@ -262,7 +262,7 @@ public final class NotificationRenderer {
         NVGColor col = SHARED_COL;
         int accent = accentFor(n.type());
         String style = NotificationSettings.style.getValue();
-        boolean isEcho = isEchoActive();
+        boolean isMobile = isMobileActive();
         boolean rounded = NotificationSettings.rounded.getValue();
         float radius = rounded ? Math.min(NotificationSettings.radius.getValueFloat(), Math.min(w / 2f, h / 2f)) : 0f;
 
@@ -287,8 +287,8 @@ public final class NotificationRenderer {
 
         int bgCol = NotificationSettings.background.getValue();
 
-        if ("Echo Glass".equalsIgnoreCase(style)) {
-            if (isEcho || NotificationSettings.blurGlass.getValue()) {
+        if ("Mobile Glass".equalsIgnoreCase(style)) {
+            if (isMobile || NotificationSettings.blurGlass.getValue()) {
                 NvgUtil.liquidGlass(vg, x, y, w, h, radius, NvgUtil.withAlpha(bgCol, Math.round(70 * alpha)), 14.0f);
             } else {
                 NvgUtil.setColor(col, NvgUtil.withAlpha(bgCol, Math.round(200 * alpha)));
@@ -320,7 +320,7 @@ public final class NotificationRenderer {
             }
 
         } else if ("Compact Pill".equalsIgnoreCase(style)) {
-            if (isEcho || NotificationSettings.blurGlass.getValue()) {
+            if (isMobile || NotificationSettings.blurGlass.getValue()) {
                 NvgUtil.liquidGlass(vg, x, y, w, h, radius, NvgUtil.withAlpha(bgCol, Math.round(110 * alpha)), 12.0f);
             } else {
                 NvgUtil.setColor(col, NvgUtil.withAlpha(bgCol, Math.round(230 * alpha)));

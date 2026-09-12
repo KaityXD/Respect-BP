@@ -1,6 +1,6 @@
-# Echo GUI Custom Rendering Architecture & Archive
+# Mobile GUI Custom Rendering Architecture & Archive
 
-This document archives the technical design, shader implementations, mathematical models, and integration details of the custom OpenGL 3.3+ rendering pipeline from the Echo client (`/home/kaity/Downloads/echo.zip`), now implemented directly in the Respect client.
+This document archives the technical design, shader implementations, mathematical models, and integration details of the custom OpenGL 3.3+ rendering pipeline from the Mobile client (`/home/kaity/Downloads/mobile.zip`), now implemented directly in the Respect client.
 
 ---
 
@@ -15,7 +15,7 @@ This document archives the technical design, shader implementations, mathematica
    - [GPU Procedural Color Sliders](#44-gpu-procedural-color-sliders)
    - [SDF Font & Icon Rendering](#45-sdf-font--icon-rendering)
 5. [Respect Integration](#5-respect-integration)
-   - [EchoDraw2D & EchoRenderer2D](#51-echodraw2d--echorenderer2d)
+   - [MobileDraw2D & MobileRenderer2D](#51-mobiledraw2d--mobilerenderer2d)
    - [ClickGUI Liquid Glass & Dual Kawase Integration](#52-clickgui-liquid-glass--dual-kawase-integration)
 6. [Module Updates](#6-module-updates)
    - [AutoMace Target Priority](#61-automace-target-priority)
@@ -26,7 +26,7 @@ This document archives the technical design, shader implementations, mathematica
 
 ## 1. Overview & Architecture
 
-Echo replaced Minecraft's legacy immediate-mode and vertex consumer rendering with a modern, high-performance GPU instanced batching pipeline.
+Mobile replaced Minecraft's legacy immediate-mode and vertex consumer rendering with a modern, high-performance GPU instanced batching pipeline.
 
 ### Core Principles:
 - **Zero CPU Vertex Manipulation for Quad Geometry**: Static unit quad vertex array `[0..1, 0..1]` bound once in a VAO (`GL_TRIANGLE_STRIP`). All position, sizing, color, radii, and outline attributes are streamed via instanced vertex attributes (`glVertexAttribDivisor(index, 1)`).
@@ -38,7 +38,7 @@ Echo replaced Minecraft's legacy immediate-mode and vertex consumer rendering wi
 
 ## 2. Instanced Quad Rendering Pipeline
 
-The instanced quad pipeline is managed by `EchoInstancedShader` and `EchoAttributeBuilder`.
+The instanced quad pipeline is managed by `MobileInstancedShader` and `MobileAttributeBuilder`.
 
 ### Geometry Setup
 - **VAO & VBO**: A single static VBO stores 4 vertices forming a unit square `(0,0)`, `(0,1)`, `(1,0)`, `(1,1)`.
@@ -53,7 +53,7 @@ The instanced quad pipeline is managed by `EchoInstancedShader` and `EchoAttribu
        (0, 0) +---------+ (1, 0)
 ```
 
-### Attribute Layout (`EchoAttributeBuilder`)
+### Attribute Layout (`MobileAttributeBuilder`)
 The attribute builder allocates float/vector attributes and automatically calls `glVertexAttribDivisor(attribIndex, 1)`:
 - `rect` (Attribute 1): `vec4(x, y, width, height)`
 - Per-shader attributes (e.g. `radii`, `color`, `outlineColor`, etc.)
@@ -62,7 +62,7 @@ The attribute builder allocates float/vector attributes and automatically calls 
 
 ## 3. UBO Camera Projection System
 
-All shaders in Echo share the camera uniform buffer:
+All shaders in Mobile share the camera uniform buffer:
 
 ```glsl
 layout (std140) uniform Camera {
@@ -74,7 +74,7 @@ layout (std140) uniform Camera {
 - **Buffer Setup**: `glGenBuffers()`, `glBindBuffer(GL_UNIFORM_BUFFER, ubo)`, `glBufferData(GL_UNIFORM_BUFFER, 64, GL_DYNAMIC_DRAW)`.
 - **Binding to Shader**: `glUniformBlockBinding(program, blockIndex, 7)`.
 - **Global Context Activation**: `glBindBufferBase(GL_UNIFORM_BUFFER, 7, ubo)`.
-- When Minecraft updates its orthographic projection (window resize or GUI scale change), `EchoDraw2D.updateProjection(matrix)` uploads the 64-byte `float[16]` matrix directly to the UBO once.
+- When Minecraft updates its orthographic projection (window resize or GUI scale change), `MobileDraw2D.updateProjection(matrix)` uploads the 64-byte `float[16]` matrix directly to the UBO once.
 
 ---
 
@@ -114,7 +114,7 @@ Simulates translucent frosted glass with edge refraction, chromatic dispersion (
 
 ---
 
-### 4.3 Dual Kawase Blur Pipeline (`EchoBlur.java`, `blur.frag`)
+### 4.3 Dual Kawase Blur Pipeline (`MobileBlur.java`, `blur.frag`)
 Dual Kawase achieves Gaussian-equivalent blur with extreme efficiency by downsampling through an FBO pyramid with an offset kernel, then upsampling back to screen resolution.
 
 ```
@@ -147,21 +147,21 @@ Eliminates procedural CPU image generation for color pickers:
 
 ## 5. Respect Integration
 
-The Echo rendering architecture is integrated into the Respect client through the following components:
+The Mobile rendering architecture is integrated into the Respect client through the following components:
 
-### 5.1 EchoDraw2D & EchoRenderer2D
-- Package: `kat.respect.b2.render.echo`
-- [EchoDraw2D.java](file:///home/kaity/respect/src/main/java/kat/respect/b2/render/echo/EchoDraw2D.java): Core singleton managing shaders, the camera UBO, scissor clipping stack, and draw batch execution.
-- [EchoRenderer2D.java](file:///home/kaity/respect/src/main/java/kat/respect/b2/render/echo/EchoRenderer2D.java): Implements `IRenderer2D`, seamlessly routing `rect()`, `roundedRect()`, `circle()`, `gradient()`, `scissor()`, and `liquidGlass()` to Echo shaders.
-- [Renderer2D.java](file:///home/kaity/respect/src/main/java/kat/respect/b2/render/Renderer2D.java): Added `Renderer2D.getEchoRenderer()` and dynamic engine switching via `"Echo (Shaders)"`.
+### 5.1 MobileDraw2D & MobileRenderer2D
+- Package: `kat.respect.b2.render.mobile`
+- [MobileDraw2D.java](file:///home/kaity/respect/src/main/java/kat/respect/b2/render/mobile/MobileDraw2D.java): Core singleton managing shaders, the camera UBO, scissor clipping stack, and draw batch execution.
+- [MobileRenderer2D.java](file:///home/kaity/respect/src/main/java/kat/respect/b2/render/mobile/MobileRenderer2D.java): Implements `IRenderer2D`, seamlessly routing `rect()`, `roundedRect()`, `circle()`, `gradient()`, `scissor()`, and `liquidGlass()` to Mobile shaders.
+- [Renderer2D.java](file:///home/kaity/respect/src/main/java/kat/respect/b2/render/Renderer2D.java): Added `Renderer2D.getMobileRenderer()` and dynamic engine switching via `"Mobile (Shaders)"`.
 
 ### 5.2 ClickGUI Liquid Glass & Dual Kawase Integration
 - [ClickGuiSettings.java](file:///home/kaity/respect/src/main/java/kat/respect/b2/bridge/ClickGuiSettings.java):
-  - `renderEngine`: Added `"Echo (Shaders)"`.
+  - `renderEngine`: Added `"Mobile (Shaders)"`.
   - `background`: Added `"Liquid Glass"`.
   - `mode`: Added `"Glass"`.
 - [ClickGuiScreen.java](file:///home/kaity/respect/src/main/java/kat/respect/b2/gui/ClickGuiScreen.java):
-  - Automatically invokes `EchoBlur.renderBlur()` during the render tick if `"Echo (Shaders)"` or `"Liquid Glass"` is selected.
+  - Automatically invokes `MobileBlur.renderBlur()` during the render tick if `"Mobile (Shaders)"` or `"Liquid Glass"` is selected.
   - Draws full-screen liquid glass refraction over the game scene.
 - [CategoryPanel.java](file:///home/kaity/respect/src/main/java/kat/respect/b2/gui/CategoryPanel.java) & [PanelModeGui.java](file:///home/kaity/respect/src/main/java/kat/respect/b2/gui/PanelModeGui.java):
   - Renders panels with frosted liquid glass and chromatic aberration borders when in Glass mode.

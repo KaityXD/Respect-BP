@@ -315,9 +315,11 @@ public class PanelModeGui {
         NvgUtil.drawShadow(vg, col, x, y, width, height, 12f, 0x80000000);
 
         GuiTheme theme = GuiTheme.current();
-        int winBg = 0xF8110F1D;
-        if (Renderer2D.isEchoActive() || ClickGuiSettings.mode.isMode("Glass") || ClickGuiSettings.background.isMode("Liquid Glass")) {
-            NvgUtil.liquidGlass(vg, x, y, width, height, 12f, 0x40110F1D, 16.0f);
+        float trans = Math.max(0.1f, Math.min(1.0f, ClickGuiSettings.transparency.getValueFloat()));
+        int winBg = (Math.max(0x18, Math.round(0xF8 * trans)) << 24) | 0x110F1D;
+        if (Renderer2D.isMobileActive() || ClickGuiSettings.mode.isMode("Glass") || ClickGuiSettings.background.isMode("Liquid Glass")) {
+            int glassAlpha = Math.max(0x10, Math.min(0xFF, Math.round(0x75 * trans)));
+            NvgUtil.liquidGlass(vg, x, y, width, height, 12f, (glassAlpha << 24) | 0x110F1D, 16.0f);
         } else {
             NvgUtil.setColor(col, winBg);
             NvgUtil.fillRounded(vg, col, x, y, width, height, 12f);

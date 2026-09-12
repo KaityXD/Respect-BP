@@ -1,4 +1,4 @@
-package kat.respect.b2.render.echo;
+package kat.respect.b2.render.mobile;
 
 import net.minecraft.client.Minecraft;
 import org.joml.Matrix4f;
@@ -10,9 +10,9 @@ import java.util.Stack;
 
 import static org.lwjgl.opengl.GL33.*;
 
-public class EchoDraw2D {
+public class MobileDraw2D {
 
-    private static EchoDraw2D INSTANCE;
+    private static MobileDraw2D INSTANCE;
 
     public static final int CAMERA_UBO_BINDING = 7;
     private static float z = 0.001f;
@@ -23,25 +23,25 @@ public class EchoDraw2D {
     }
 
     private final int ubo;
-    private final EchoRoundedRect roundedRect;
-    private final EchoLiquidGlass liquidGlass;
-    private final EchoSBPicker sbPicker;
-    private final EchoHueSlider hueSlider;
-    private final EchoAlphaSlider alphaSlider;
-    private final EchoBlur echoBlur;
-    private final EchoCrossTexture blurResult = new EchoCrossTexture();
+    private final MobileRoundedRect roundedRect;
+    private final MobileLiquidGlass liquidGlass;
+    private final MobileSBPicker sbPicker;
+    private final MobileHueSlider hueSlider;
+    private final MobileAlphaSlider alphaSlider;
+    private final MobileBlur mobileBlur;
+    private final MobileCrossTexture blurResult = new MobileCrossTexture();
     private final Stack<Vector4i> scissorStack = new Stack<>();
 
-    private EchoGlState state;
+    private MobileGlState state;
     private boolean inFrame = false;
 
-    private EchoDraw2D() {
-        roundedRect = new EchoRoundedRect();
-        liquidGlass = new EchoLiquidGlass();
-        sbPicker = new EchoSBPicker();
-        hueSlider = new EchoHueSlider();
-        alphaSlider = new EchoAlphaSlider();
-        echoBlur = new EchoBlur();
+    private MobileDraw2D() {
+        roundedRect = new MobileRoundedRect();
+        liquidGlass = new MobileLiquidGlass();
+        sbPicker = new MobileSBPicker();
+        hueSlider = new MobileHueSlider();
+        alphaSlider = new MobileAlphaSlider();
+        mobileBlur = new MobileBlur();
 
         ubo = glGenBuffers();
         glBindBuffer(GL_UNIFORM_BUFFER, ubo);
@@ -50,14 +50,14 @@ public class EchoDraw2D {
         glBindBuffer(GL_UNIFORM_BUFFER, 0);
     }
 
-    public static EchoDraw2D getInstance() {
+    public static MobileDraw2D getInstance() {
         if (INSTANCE == null) {
-            INSTANCE = new EchoDraw2D();
+            INSTANCE = new MobileDraw2D();
         }
         return INSTANCE;
     }
 
-    public EchoCrossTexture getBlurResult() {
+    public MobileCrossTexture getBlurResult() {
         return blurResult;
     }
 
@@ -67,7 +67,7 @@ public class EchoDraw2D {
         sbPicker.cleanup();
         hueSlider.cleanup();
         alphaSlider.cleanup();
-        echoBlur.cleanup();
+        mobileBlur.cleanup();
         if (ubo != 0) glDeleteBuffers(ubo);
     }
 
@@ -76,12 +76,12 @@ public class EchoDraw2D {
         if (mc == null || mc.getMainRenderTarget() == null) return;
         var target = mc.getMainRenderTarget();
         if (target.width <= 0 || target.height <= 0) return;
-        var src = EchoCrossTexture.from(target);
-        this.blurResult.glId = echoBlur.blur(src, target.width, target.height, 3, 1f);
+        var src = MobileCrossTexture.from(target);
+        this.blurResult.glId = mobileBlur.blur(src, target.width, target.height, 3, 1f);
     }
 
     public void beginFrame(Matrix4f proj) {
-        state = new EchoGlState();
+        state = new MobileGlState();
         updateProjection(proj);
         z = 0f;
 

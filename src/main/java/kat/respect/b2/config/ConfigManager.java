@@ -98,6 +98,16 @@ public class ConfigManager {
             }
             root.add("modules", modulesObj);
 
+            Module clickGui = ModuleManager.INSTANCE.getModuleByName("ClickGUI");
+            if (clickGui != null) {
+                JsonObject clickGuiObj = new JsonObject();
+                clickGuiObj.addProperty("key", clickGui.getKey());
+                JsonObject settingsObj = new JsonObject();
+                serializeSettings(clickGui, settingsObj);
+                clickGuiObj.add("settings", settingsObj);
+                root.add("clickGui", clickGuiObj);
+            }
+
             try (FileWriter writer = new FileWriter(file)) {
                 GSON.toJson(root, writer);
             }
@@ -136,6 +146,20 @@ public class ConfigManager {
                         }
                     }
                 }
+            }
+
+            if (root.has("clickGui") && root.get("clickGui").isJsonObject()) {
+                JsonObject clickGuiObj = root.getAsJsonObject("clickGui");
+                Module clickGui = ModuleManager.INSTANCE.getModuleByName("ClickGUI");
+                if (clickGui != null) {
+                    if (clickGuiObj.has("key")) {
+                        clickGui.setKey(clickGuiObj.get("key").getAsInt());
+                    }
+                    if (clickGuiObj.has("settings") && clickGuiObj.get("settings").isJsonObject()) {
+                        deserializeSettings(clickGui, clickGuiObj.getAsJsonObject("settings"));
+                    }
+                }
+                saveGui();
             }
 
             return true;

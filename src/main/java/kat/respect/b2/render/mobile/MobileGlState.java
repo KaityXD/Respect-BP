@@ -1,8 +1,8 @@
-package kat.respect.b2.render.echo;
+package kat.respect.b2.render.mobile;
 
 import static org.lwjgl.opengl.GL33.*;
 
-public class EchoGlState implements AutoCloseable {
+public class MobileGlState implements AutoCloseable {
 
     private final boolean blend;
     private final boolean depthTest;
@@ -28,7 +28,7 @@ public class EchoGlState implements AutoCloseable {
     private final int activeTexture;
     private final int[] boundTextures = new int[10];
 
-    public EchoGlState() {
+    public MobileGlState() {
         blend = glIsEnabled(GL_BLEND);
         depthTest = glIsEnabled(GL_DEPTH_TEST);
         cullFace = glIsEnabled(GL_CULL_FACE);

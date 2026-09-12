@@ -28,20 +28,20 @@ public class WindowMixin {
         }
 
         if (Renderer2D.isNanoVGActive() && EventBus.INSTANCE.hasListeners(OverlayRenderEvent.class)) {
-            boolean isEcho = Renderer2D.isEchoActive()
-                    || "Echo (Shaders)".equalsIgnoreCase(kat.respect.b2.bridge.NotificationSettings.engine.getValue());
-            if (isEcho && !(mc.screen instanceof ClickGuiScreen)) {
+            boolean isMobile = Renderer2D.isMobileActive()
+                    || "Mobile (Shaders)".equalsIgnoreCase(kat.respect.b2.bridge.NotificationSettings.engine.getValue());
+            if (isMobile && !(mc.screen instanceof ClickGuiScreen)) {
                 try {
-                    kat.respect.b2.render.echo.EchoDraw2D.getInstance().computeBlur();
+                    kat.respect.b2.render.mobile.MobileDraw2D.getInstance().computeBlur();
                 } catch (Throwable ignored) {}
             }
             NanoVGFrame.render((vg, w, h) -> {
-                if (isEcho) {
-                    Renderer2D.getEcho().begin(w, h, 1.0f, 1.0f);
+                if (isMobile) {
+                    Renderer2D.getMobile().begin(w, h, 1.0f, 1.0f);
                 }
                 EventBus.INSTANCE.post(new OverlayRenderEvent(vg, w, h));
-                if (isEcho) {
-                    Renderer2D.getEcho().end();
+                if (isMobile) {
+                    Renderer2D.getMobile().end();
                 }
             });
         }

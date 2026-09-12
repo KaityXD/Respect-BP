@@ -37,12 +37,13 @@ void main() {
     vec3 refracted = vec3(r, g, b);
     refracted = clamp((refracted - 0.5) * 1.38 + 0.5, 0.0, 1.0);
 
-    vec3 glass = mix(refracted, vTint.rgb, vTint.a);
+    vec3 glass = mix(refracted, vTint.rgb, clamp(vTint.a * 1.5, 0.0, 1.0));
 
     vec2 lightDir = normalize(vec2(0.6, -1.0));
     float specDir = 0.6 + 0.4 * dot(normalize(vCoord - 0.5), lightDir);
     float rim = pow(smoothstep(-9.0, 0.0, dist), 4.0) * specDir;
     glass += rim * 0.22;
 
-    fragColor = vec4(glass, alpha);
+    float surfaceAlpha = alpha * clamp(vTint.a * 2.0, 0.15, 1.0);
+    fragColor = vec4(glass, surfaceAlpha);
 }

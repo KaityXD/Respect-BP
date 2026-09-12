@@ -1,14 +1,14 @@
-package kat.respect.b2.render.echo;
+package kat.respect.b2.render.mobile;
 
 import org.joml.Matrix4f;
 
 import static org.lwjgl.opengl.GL33.*;
 
-public class EchoSBPicker extends EchoInstancedShader {
+public class MobileSBPicker extends MobileInstancedShader {
 
-    public EchoSBPicker() {
+    public MobileSBPicker() {
         super("gl/2d/color/sb_picker.frag", "gl/2d/color/sb_picker.vert", 88);
-        new EchoAttributeBuilder()
+        new MobileAttributeBuilder()
                 .stride(88)
                 .mat4Attrib(0)
                 .floatAttrib(4, 64)

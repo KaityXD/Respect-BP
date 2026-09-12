@@ -1,4 +1,4 @@
-package kat.respect.b2.render.echo;
+package kat.respect.b2.render.mobile;
 
 import org.lwjgl.BufferUtils;
 
@@ -6,7 +6,7 @@ import java.nio.ByteBuffer;
 
 import static org.lwjgl.opengl.GL33.*;
 
-public abstract class EchoInstancedShader extends EchoShader {
+public abstract class MobileInstancedShader extends MobileShader {
 
     private static final float GROW_FACTOR = 2f;
 
@@ -16,7 +16,7 @@ public abstract class EchoInstancedShader extends EchoShader {
     protected int max;
     protected int count = 0;
 
-    protected EchoInstancedShader(String fragResource, String vertResource, int bytes) {
+    protected MobileInstancedShader(String fragResource, String vertResource, int bytes) {
         super(fragResource, vertResource);
         this.stride = bytes;
         this.max = (1 << 12) / bytes;

@@ -2,6 +2,7 @@ package kat.respect.b2.render;
 
 import kat.respect.b2.bridge.ClickGuiSettings;
 import kat.respect.b2.nanovg.NanoVGService;
+import kat.respect.b2.render.mobile.MobileRenderer2D;
 import kat.respect.b2.util.VulkanUtil;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 
@@ -9,19 +10,19 @@ public final class Renderer2D {
 
     private static final NanoVGRenderer2D NANOVG = new NanoVGRenderer2D();
     private static final Blaze3DRenderer2D BLAZE3D = new Blaze3DRenderer2D();
-    private static final kat.respect.b2.render.echo.EchoRenderer2D ECHO = new kat.respect.b2.render.echo.EchoRenderer2D();
+    private static final MobileRenderer2D MOBILE = new MobileRenderer2D();
 
     private Renderer2D() {}
 
-    public static boolean isEchoActive() {
-        if (Boolean.getBoolean("respect.forceEcho")
-                || "echo".equalsIgnoreCase(System.getProperty("respect.renderer"))) {
+    public static boolean isMobileActive() {
+        if (Boolean.getBoolean("respect.forceMobile")
+                || "mobile".equalsIgnoreCase(System.getProperty("respect.renderer"))) {
             return true;
         }
         try {
             if (ClickGuiSettings.renderEngine != null) {
                 String val = ClickGuiSettings.renderEngine.getValue();
-                if ("Echo (Shaders)".equalsIgnoreCase(val) || "Echo".equalsIgnoreCase(val) || "Shaders".equalsIgnoreCase(val)) {
+                if ("Mobile (Shaders)".equalsIgnoreCase(val) || "Mobile".equalsIgnoreCase(val) || "Shaders".equalsIgnoreCase(val)) {
                     return true;
                 }
             }
@@ -69,8 +70,8 @@ public final class Renderer2D {
     }
 
     public static IRenderer2D get() {
-        if (isEchoActive()) {
-            return ECHO;
+        if (isMobileActive()) {
+            return MOBILE;
         }
         if (isNanoVGActive()) {
             return NANOVG;
@@ -78,8 +79,8 @@ public final class Renderer2D {
         return BLAZE3D;
     }
 
-    public static kat.respect.b2.render.echo.EchoRenderer2D getEcho() {
-        return ECHO;
+    public static MobileRenderer2D getMobile() {
+        return MOBILE;
     }
 
     public static NanoVGRenderer2D getNanoVG() {
@@ -92,6 +93,6 @@ public final class Renderer2D {
 
     public static void setGraphics(GuiGraphicsExtractor graphics) {
         BLAZE3D.setGraphics(graphics);
-        ECHO.setGraphics(graphics);
+        MOBILE.setGraphics(graphics);
     }
 }

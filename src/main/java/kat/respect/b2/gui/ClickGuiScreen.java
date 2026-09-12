@@ -212,9 +212,9 @@ public class ClickGuiScreen extends Screen {
     }
 
     public void renderNanoVG() {
-        if (ClickGuiSettings.background.isMode("Blur") || ClickGuiSettings.background.isMode("Liquid Glass") || Renderer2D.isEchoActive()) {
+        if (ClickGuiSettings.background.isMode("Blur") || ClickGuiSettings.background.isMode("Liquid Glass") || Renderer2D.isMobileActive()) {
             try {
-                kat.respect.b2.render.echo.EchoDraw2D.getInstance().computeBlur();
+                kat.respect.b2.render.mobile.MobileDraw2D.getInstance().computeBlur();
             } catch (Throwable ignored) {}
         }
 
@@ -233,11 +233,11 @@ public class ClickGuiScreen extends Screen {
             NanoVG.nvgSave(vg);
             NanoVG.nvgGlobalAlpha(vg, openProgress);
             NanoVG.nvgScale(vg, totalScale, totalScale);
-            if (Renderer2D.isEchoActive()) {
-                Renderer2D.getEcho().begin(screenW, screenH, totalScale, openProgress);
+            if (Renderer2D.isMobileActive()) {
+                Renderer2D.getMobile().begin(screenW, screenH, totalScale, openProgress);
             }
-        } else if (Renderer2D.isEchoActive()) {
-            Renderer2D.getEcho().begin(screenW, screenH, totalScale, openProgress);
+        } else if (Renderer2D.isMobileActive()) {
+            Renderer2D.getMobile().begin(screenW, screenH, totalScale, openProgress);
         } else {
             Renderer2D.getBlaze3D().begin(screenW, screenH, totalScale, openProgress);
         }
@@ -279,12 +279,12 @@ public class ClickGuiScreen extends Screen {
         renderTooltipNvg(vg, col, paint, mX, mY, headerColor, fontColor, w, h);
 
         if (vg > 0) {
-            if (Renderer2D.isEchoActive()) {
-                Renderer2D.getEcho().end();
+            if (Renderer2D.isMobileActive()) {
+                Renderer2D.getMobile().end();
             }
             NanoVG.nvgRestore(vg);
-        } else if (Renderer2D.isEchoActive()) {
-            Renderer2D.getEcho().end();
+        } else if (Renderer2D.isMobileActive()) {
+            Renderer2D.getMobile().end();
         } else {
             Renderer2D.getBlaze3D().end();
         }

@@ -1,14 +1,14 @@
-package kat.respect.b2.render.echo;
+package kat.respect.b2.render.mobile;
 
 import org.joml.Matrix4f;
 
 import static org.lwjgl.opengl.GL33.*;
 
-public class EchoAlphaSlider extends EchoInstancedShader {
+public class MobileAlphaSlider extends MobileInstancedShader {
 
-    public EchoAlphaSlider() {
+    public MobileAlphaSlider() {
         super("gl/2d/color/alpha_slider.frag", "gl/2d/color/alpha_slider.vert", 96);
-        new EchoAttributeBuilder()
+        new MobileAttributeBuilder()
                 .stride(96)
                 .mat4Attrib(0)
                 .floatAttrib(4, 64)

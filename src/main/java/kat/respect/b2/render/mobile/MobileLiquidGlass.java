@@ -1,17 +1,17 @@
-package kat.respect.b2.render.echo;
+package kat.respect.b2.render.mobile;
 
 import org.joml.Matrix4f;
 
 import static org.lwjgl.opengl.GL33.*;
 
-public class EchoLiquidGlass extends EchoInstancedShader {
+public class MobileLiquidGlass extends MobileInstancedShader {
 
     private static final int STRIDE = 108;
 
-    public EchoLiquidGlass() {
+    public MobileLiquidGlass() {
         super("gl/2d/glass/liquid_glass.frag", "gl/2d/glass/liquid_glass.vert", STRIDE);
 
-        new EchoAttributeBuilder()
+        new MobileAttributeBuilder()
                 .stride(STRIDE)
                 .mat4Attrib(0)
                 .floatAttrib(4, 64)
@@ -50,7 +50,7 @@ public class EchoLiquidGlass extends EchoInstancedShader {
         }
 
         glUseProgram(program);
-        EchoGLUniforms.uniformTexture(program, "blurTex", blurTextureId);
+        MobileGLUniforms.uniformTexture(program, "blurTex", blurTextureId);
         glBindVertexArray(vao);
         glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, flushBuffer());
     }

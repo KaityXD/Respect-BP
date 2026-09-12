@@ -1,4 +1,4 @@
-package kat.respect.b2.render.echo;
+package kat.respect.b2.render.mobile;
 
 import static org.lwjgl.opengl.GL11.*;
 import static org.lwjgl.opengl.GL12.GL_CLAMP_TO_EDGE;
@@ -6,9 +6,9 @@ import static org.lwjgl.opengl.GL30.*;
 import static org.lwjgl.opengl.GL33.*;
 
 /**
- * Implementation of Dual Kawase blur from Echo client.
+ * Implementation of Dual Kawase blur from Mobile client.
  */
-public class EchoBlur {
+public class MobileBlur {
 
     private final int max = 8;
     private final int down;
@@ -22,10 +22,10 @@ public class EchoBlur {
     private int lwidth = -1;
     private int lheight = -1;
 
-    public EchoBlur() {
+    public MobileBlur() {
         vao = glGenVertexArrays();
-        down = EchoShaderUtil.createShader("gl/post/kawase_down.frag", "gl/post/post.vert");
-        up = EchoShaderUtil.createShader("gl/post/kawase_up.frag", "gl/post/post.vert");
+        down = MobileShaderUtil.createShader("gl/post/kawase_down.frag", "gl/post/post.vert");
+        up = MobileShaderUtil.createShader("gl/post/kawase_up.frag", "gl/post/post.vert");
 
         sampler = glGenSamplers();
         glSamplerParameteri(sampler, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
@@ -68,7 +68,7 @@ public class EchoBlur {
     }
 
     private void resizeFbo(int fbo, int tex, int w, int h) {
-        EchoGlState state = new EchoGlState();
+        MobileGlState state = new MobileGlState();
         glBindTexture(GL_TEXTURE_2D, tex);
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, 0);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
@@ -84,12 +84,12 @@ public class EchoBlur {
         state.restore();
     }
 
-    public int blur(EchoCrossTexture sourceTexture, int sourceWidth, int sourceHeight, int levels, float offsetMul) {
+    public int blur(MobileCrossTexture sourceTexture, int sourceWidth, int sourceHeight, int levels, float offsetMul) {
         if (sourceTexture == null || sourceTexture.glId <= 0 || down == -1 || up == -1) {
             return -1;
         }
 
-        EchoGlState state = new EchoGlState();
+        MobileGlState state = new MobileGlState();
         resize(sourceWidth, sourceHeight);
         levels = Math.min(levels, max);
 
@@ -101,7 +101,7 @@ public class EchoBlur {
         glBindSampler(9, sampler);
 
         glUseProgram(down);
-        EchoGLUniforms.uniform1i(down, "tex", 8);
+        MobileGLUniforms.uniform1i(down, "tex", 8);
         for (int i = 0; i < levels; i++) {
             glBindFramebuffer(GL_FRAMEBUFFER, fbo[i]);
             glViewport(0, 0, width[i], height[i]);
@@ -110,12 +110,12 @@ public class EchoBlur {
             glActiveTexture(GL_TEXTURE8);
             glBindTexture(GL_TEXTURE_2D, tex);
 
-            EchoGLUniforms.uniform1f(down, "offset", (i + 0.5f) * offsetMul);
+            MobileGLUniforms.uniform1f(down, "offset", (i + 0.5f) * offsetMul);
             glDrawArrays(GL_TRIANGLES, 0, 3);
         }
 
         glUseProgram(up);
-        EchoGLUniforms.uniform1i(up, "tex", 9);
+        MobileGLUniforms.uniform1i(up, "tex", 9);
         for (int i = levels - 2; i >= 0; i--) {
             glBindFramebuffer(GL_FRAMEBUFFER, fbo[i]);
             glViewport(0, 0, width[i], height[i]);
@@ -123,7 +123,7 @@ public class EchoBlur {
             glActiveTexture(GL_TEXTURE9);
             glBindTexture(GL_TEXTURE_2D, texture[i + 1]);
 
-            EchoGLUniforms.uniform1f(up, "offset", (i + 0.5f) * offsetMul);
+            MobileGLUniforms.uniform1f(up, "offset", (i + 0.5f) * offsetMul);
             glDrawArrays(GL_TRIANGLES, 0, 3);
         }
 
