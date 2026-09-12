@@ -84,7 +84,7 @@ public final class NvgUtil {
         if (Renderer2D.isNanoVGActive() && vg > 0) {
             NanoVG.nvgSave(vg);
         } else {
-            Renderer2D.getBlaze3D().save();
+            Renderer2D.get().save();
         }
     }
 
@@ -92,7 +92,7 @@ public final class NvgUtil {
         if (Renderer2D.isNanoVGActive() && vg > 0) {
             NanoVG.nvgRestore(vg);
         } else {
-            Renderer2D.getBlaze3D().restore();
+            Renderer2D.get().restore();
         }
     }
 
@@ -100,7 +100,7 @@ public final class NvgUtil {
         if (Renderer2D.isNanoVGActive() && vg > 0) {
             NanoVG.nvgIntersectScissor(vg, x, y, w, h);
         } else {
-            Renderer2D.getBlaze3D().pushScissor(x, y, w, h);
+            Renderer2D.get().pushScissor(x, y, w, h);
         }
     }
 
@@ -112,7 +112,7 @@ public final class NvgUtil {
         if (Renderer2D.isNanoVGActive() && vg > 0) {
             NanoVG.nvgResetScissor(vg);
         } else {
-            Renderer2D.getBlaze3D().popScissor();
+            Renderer2D.get().popScissor();
         }
     }
 
@@ -121,6 +121,14 @@ public final class NvgUtil {
         fillRect(vg, SHARED, x, y, w, h);
     }
 
+    
+    public static void liquidGlass(long vg, float x, float y, float w, float h, float radius, int tint, float refractionStrength) {
+        if (Renderer2D.isEchoActive()) {
+            Renderer2D.getEcho().liquidGlass(x, y, w, h, radius, tint, refractionStrength);
+        } else {
+            fillRounded(vg, SHARED, x, y, w, h, radius);
+        }
+    }
     public static void fillRounded(long vg, float x, float y, float w, float h, float r, int argb) {
         setColor(SHARED, argb);
         fillRounded(vg, SHARED, x, y, w, h, r);
@@ -154,7 +162,7 @@ public final class NvgUtil {
             NanoVG.nvgFillColor(vg, c);
             NanoVG.nvgFill(vg);
         } else {
-            Renderer2D.getBlaze3D().fillRect(x, y, w, h, toArgb(c));
+            Renderer2D.get().fillRect(x, y, w, h, toArgb(c));
         }
     }
 
@@ -170,7 +178,7 @@ public final class NvgUtil {
             NanoVG.nvgFillColor(vg, c);
             NanoVG.nvgFill(vg);
         } else {
-            Renderer2D.getBlaze3D().fillRounded(x, y, w, h, r, toArgb(c));
+            Renderer2D.get().fillRounded(x, y, w, h, r, toArgb(c));
         }
     }
 
@@ -183,7 +191,7 @@ public final class NvgUtil {
             NanoVG.nvgStrokeWidth(vg, lineW);
             NanoVG.nvgStroke(vg);
         } else {
-            Renderer2D.getBlaze3D().strokeRect(x, y, w, h, lineW, toArgb(c));
+            Renderer2D.get().strokeRect(x, y, w, h, lineW, toArgb(c));
         }
     }
 
@@ -200,7 +208,7 @@ public final class NvgUtil {
             NanoVG.nvgStrokeWidth(vg, lineW);
             NanoVG.nvgStroke(vg);
         } else {
-            Renderer2D.getBlaze3D().strokeRounded(x, y, w, h, r, lineW, toArgb(c));
+            Renderer2D.get().strokeRounded(x, y, w, h, r, lineW, toArgb(c));
         }
     }
 
@@ -216,7 +224,7 @@ public final class NvgUtil {
             NanoVG.nvgFillColor(vg, c);
             NanoVG.nvgFill(vg);
         } else {
-            Renderer2D.getBlaze3D().fillRoundedTop(x, y, w, h, r, toArgb(c));
+            Renderer2D.get().fillRoundedTop(x, y, w, h, r, toArgb(c));
         }
     }
 
@@ -237,7 +245,7 @@ public final class NvgUtil {
             NanoVG.nvgFillColor(vg, c);
             NanoVG.nvgFill(vg);
         } else {
-            Renderer2D.getBlaze3D().fillRoundedVarying(x, y, w, h, 0f, 0f, r, r, toArgb(c));
+            Renderer2D.get().fillRoundedVarying(x, y, w, h, 0f, 0f, r, r, toArgb(c));
         }
     }
 
@@ -254,7 +262,7 @@ public final class NvgUtil {
             NanoVG.nvgFillColor(vg, c);
             NanoVG.nvgFill(vg);
         } else {
-            Renderer2D.getBlaze3D().fillRoundedVarying(x, y, w, h, tl, tr, br, bl, toArgb(c));
+            Renderer2D.get().fillRoundedVarying(x, y, w, h, tl, tr, br, bl, toArgb(c));
         }
     }
 
@@ -266,7 +274,7 @@ public final class NvgUtil {
             NanoVG.nvgFillColor(vg, c);
             NanoVG.nvgFill(vg);
         } else {
-            Renderer2D.getBlaze3D().fillCircle(cx, cy, r, toArgb(c));
+            Renderer2D.get().fillCircle(cx, cy, r, toArgb(c));
         }
     }
 
@@ -279,7 +287,7 @@ public final class NvgUtil {
             NanoVG.nvgStrokeWidth(vg, lineW);
             NanoVG.nvgStroke(vg);
         } else {
-            Renderer2D.getBlaze3D().strokeRounded(cx - r, cy - r, r * 2, r * 2, r, lineW, toArgb(c));
+            Renderer2D.get().strokeRounded(cx - r, cy - r, r * 2, r * 2, r, lineW, toArgb(c));
         }
     }
 
@@ -305,7 +313,7 @@ public final class NvgUtil {
                 float minY = Math.min(y1, y2);
                 float w = Math.max(Math.abs(dx), lineW);
                 float h = Math.max(Math.abs(dy), lineW);
-                Renderer2D.getBlaze3D().fillRect(minX, minY, w, h, toArgb(c));
+                Renderer2D.get().fillRect(minX, minY, w, h, toArgb(c));
             }
         }
     }
@@ -347,7 +355,7 @@ public final class NvgUtil {
             NanoVG.nvgFillPaint(vg, paint);
             NanoVG.nvgFill(vg);
         } else {
-            Renderer2D.getBlaze3D().fillGradient(x, y, w, h, r, toArgb(c1), toArgb(c2), vertical);
+            Renderer2D.get().fillGradient(x, y, w, h, r, toArgb(c1), toArgb(c2), vertical);
         }
     }
 
@@ -366,7 +374,7 @@ public final class NvgUtil {
                 }
             }
         } else {
-            Renderer2D.getBlaze3D().drawShadow(x, y, w, h, radius, shadowArgb);
+            Renderer2D.get().drawShadow(x, y, w, h, radius, shadowArgb);
         }
     }
 
@@ -379,7 +387,7 @@ public final class NvgUtil {
             NanoVG.nvgFillColor(vg, c);
             NanoVG.nvgText(vg, x, y, text);
         } else {
-            Renderer2D.getBlaze3D().drawText(text, x, y, size, toArgb(c), align);
+            Renderer2D.get().drawText(text, x, y, size, toArgb(c), align);
         }
     }
 
@@ -394,7 +402,7 @@ public final class NvgUtil {
             NanoVG.nvgFillColor(vg, c);
             NanoVG.nvgText(vg, x, y, text);
         } else {
-            Renderer2D.getBlaze3D().drawTextShadow(text, x, y, size, toArgb(c), toArgb(shadowC), align);
+            Renderer2D.get().drawTextShadow(text, x, y, size, toArgb(c), toArgb(shadowC), align);
         }
     }
 
@@ -406,7 +414,7 @@ public final class NvgUtil {
             NanoVG.nvgTextBounds(vg, 0, 0, text, textBounds);
             return textBounds[2] - textBounds[0];
         } else {
-            return Renderer2D.getBlaze3D().textWidth(text, size);
+            return Renderer2D.get().textWidth(text, size);
         }
     }
 
@@ -420,7 +428,7 @@ public final class NvgUtil {
             NanoVG.nvgFillColor(vg, c);
             NanoVG.nvgFill(vg);
         } else {
-            Renderer2D.getBlaze3D().drawChevronDown(cx, cy, size, toArgb(c));
+            Renderer2D.get().drawChevronDown(cx, cy, size, toArgb(c));
         }
     }
 
@@ -434,7 +442,7 @@ public final class NvgUtil {
             NanoVG.nvgFillColor(vg, c);
             NanoVG.nvgFill(vg);
         } else {
-            Renderer2D.getBlaze3D().drawChevronRight(cx, cy, size, toArgb(c));
+            Renderer2D.get().drawChevronRight(cx, cy, size, toArgb(c));
         }
     }
 
@@ -462,7 +470,7 @@ public final class NvgUtil {
             NanoVG.nvgFillPaint(vg, paint);
             NanoVG.nvgFill(vg);
         } else {
-            Renderer2D.getBlaze3D().drawImage(imgId, x, y, w, h, alpha);
+            Renderer2D.get().drawImage(imgId, x, y, w, h, alpha);
         }
     }
 }

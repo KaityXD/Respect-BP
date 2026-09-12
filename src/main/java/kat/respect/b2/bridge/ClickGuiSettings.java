@@ -3,13 +3,13 @@ package kat.respect.b2.bridge;
 public final class ClickGuiSettings {
 
     public static final kat.respect.b2.module.setting.ModeSetting mode =
-            new kat.respect.b2.module.setting.ModeSetting("Mode", "Controls the GUI layout style", "Panel", "Panel", "Windows");
+            new kat.respect.b2.module.setting.ModeSetting("Mode", "Controls the GUI layout style", "Panel", "Panel", "Windows", "Glass");
     public static final kat.respect.b2.module.setting.ModeSetting renderEngine =
-            new kat.respect.b2.module.setting.ModeSetting("Render Engine", "Controls whether the ClickGUI renders with NanoVG (OpenGL) or Blaze3D (Vulkan/Mobile)", "Auto", "Auto", "NanoVG (GL)", "Blaze3D (Vulkan)");
+            new kat.respect.b2.module.setting.ModeSetting("Render Engine", "Controls whether the ClickGUI renders with NanoVG (OpenGL), Blaze3D (Vulkan), or Echo (Custom Shaders)", "Auto", "Auto", "NanoVG (GL)", "Blaze3D (Vulkan)", "Echo (Shaders)");
     public static final kat.respect.b2.module.setting.ModeSetting theme =
             new kat.respect.b2.module.setting.ModeSetting("Theme", "Purple", "Purple", "Classic", "Midnight", "Crimson", "Cyan", "Custom");
     public static final kat.respect.b2.module.setting.ModeSetting background =
-            new kat.respect.b2.module.setting.ModeSetting("Background", "Dim", "Dim", "Blur", "None");
+            new kat.respect.b2.module.setting.ModeSetting("Background", "Dim", "Dim", "Blur", "Liquid Glass", "None");
     public static final kat.respect.b2.module.setting.ModeSetting corners =
             new kat.respect.b2.module.setting.ModeSetting("Corners", "Rounded", "Rounded", "Sharp");
     public static final kat.respect.b2.module.setting.NumberSetting transparency =

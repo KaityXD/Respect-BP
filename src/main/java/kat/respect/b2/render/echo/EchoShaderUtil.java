@@ -1,0 +1,91 @@
+package kat.respect.b2.render.echo;
+
+import kat.respect.b2.RespectB2Mod;
+import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL20;
+
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+
+public final class EchoShaderUtil {
+
+    private EchoShaderUtil() {}
+
+    public static int createShader(String fragmentResource, String vertexResource) {
+        String fragmentSource = getShaderResource(fragmentResource);
+        String vertexSource = getShaderResource(vertexResource);
+
+        if (fragmentSource == null || vertexSource == null) {
+            System.err.println("[respect-echo] Failed to find shader sources: " + fragmentResource + " / " + vertexResource);
+            return -1;
+        }
+
+        int fragmentId = GL20.glCreateShader(GL20.GL_FRAGMENT_SHADER);
+        int vertexId = GL20.glCreateShader(GL20.GL_VERTEX_SHADER);
+
+        GL20.glShaderSource(fragmentId, fragmentSource);
+        GL20.glShaderSource(vertexId, vertexSource);
+        GL20.glCompileShader(fragmentId);
+        GL20.glCompileShader(vertexId);
+
+        if (isShaderInvalid(fragmentId, fragmentResource)) {
+            GL20.glDeleteShader(fragmentId);
+            GL20.glDeleteShader(vertexId);
+            return -1;
+        }
+        if (isShaderInvalid(vertexId, vertexResource)) {
+            GL20.glDeleteShader(fragmentId);
+            GL20.glDeleteShader(vertexId);
+            return -1;
+        }
+
+        int programId = GL20.glCreateProgram();
+        GL20.glAttachShader(programId, fragmentId);
+        GL20.glAttachShader(programId, vertexId);
+        GL20.glLinkProgram(programId);
+
+        int linkStatus = GL20.glGetProgrami(programId, GL20.GL_LINK_STATUS);
+        if (linkStatus == GL11.GL_FALSE) {
+            String log = GL20.glGetProgramInfoLog(programId, 8192);
+            System.err.println("[respect-echo] Program link failed (" + fragmentResource + " + " + vertexResource + "): " + log);
+            GL20.glDeleteShader(fragmentId);
+            GL20.glDeleteShader(vertexId);
+            GL20.glDeleteProgram(programId);
+            return -1;
+        }
+
+        GL20.glDeleteShader(fragmentId);
+        GL20.glDeleteShader(vertexId);
+        return programId;
+    }
+
+    private static boolean isShaderInvalid(int shaderId, String source) {
+        boolean compiled = GL20.glGetShaderi(shaderId, GL20.GL_COMPILE_STATUS) == GL11.GL_TRUE;
+        if (compiled) return false;
+
+        String shaderLog = GL20.glGetShaderInfoLog(shaderId, 8192);
+        System.err.println("[respect-echo] Error compiling shader: " + source);
+        System.err.println("----------------------------------------");
+        System.err.println(shaderLog);
+        return true;
+    }
+
+    public static String getShaderResource(String resource) {
+        String path = "/assets/respect/echo/shaders/" + resource;
+        try (InputStream in = RespectB2Mod.class.getResourceAsStream(path)) {
+            if (in == null) {
+                // Fallback to direct path
+                try (InputStream in2 = RespectB2Mod.class.getResourceAsStream(resource.startsWith("/") ? resource : "/" + resource)) {
+                    if (in2 != null) {
+                        return new String(in2.readAllBytes(), StandardCharsets.UTF_8);
+                    }
+                }
+                return null;
+            }
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        } catch (Exception e) {
+            System.err.println("[respect-echo] Error reading shader " + path + ": " + e.getMessage());
+            return null;
+        }
+    }
+}

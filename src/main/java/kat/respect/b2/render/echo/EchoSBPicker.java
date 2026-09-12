@@ -1,0 +1,40 @@
+package kat.respect.b2.render.echo;
+
+import org.joml.Matrix4f;
+
+import static org.lwjgl.opengl.GL33.*;
+
+public class EchoSBPicker extends EchoInstancedShader {
+
+    public EchoSBPicker() {
+        super("gl/2d/color/sb_picker.frag", "gl/2d/color/sb_picker.vert", 88);
+        new EchoAttributeBuilder()
+                .stride(88)
+                .mat4Attrib(0)
+                .floatAttrib(4, 64)
+                .floatAttrib(1, 80)
+                .floatAttrib(1, 84);
+    }
+
+    public void picker(Matrix4f model, float x, float y, float w, float h, float hue, float z) {
+        checkFlush();
+        int pos = buffer.position();
+        model.get(pos, buffer);
+        buffer.putFloat(pos + 64, x);
+        buffer.putFloat(pos + 68, y);
+        buffer.putFloat(pos + 72, w);
+        buffer.putFloat(pos + 76, h);
+        buffer.putFloat(pos + 80, hue);
+        buffer.putFloat(pos + 84, z);
+        buffer.position(pos + 88);
+        count++;
+    }
+
+    @Override
+    public void flush() {
+        if (count == 0) return;
+        glUseProgram(program);
+        glBindVertexArray(vao);
+        glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, flushBuffer());
+    }
+}

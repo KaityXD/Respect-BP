@@ -286,8 +286,12 @@ public class PanelModeGui {
 
         GuiTheme theme = GuiTheme.current();
         int winBg = 0xF8110F1D;
-        NvgUtil.setColor(col, winBg);
-        NvgUtil.fillRounded(vg, col, x, y, width, height, 12f);
+        if (ClickGuiSettings.mode.isMode("Glass") || ClickGuiSettings.background.isMode("Liquid Glass")) {
+            NvgUtil.liquidGlass(vg, x, y, width, height, 12f, 0x40110F1D, 16.0f);
+        } else {
+            NvgUtil.setColor(col, winBg);
+            NvgUtil.fillRounded(vg, col, x, y, width, height, 12f);
+        }
 
         NvgUtil.setColor(col, 0x18FFFFFF);
         NvgUtil.strokeRounded(vg, col, x - 0.5f, y - 0.5f, width + 1f, height + 1f, 12f, 1.0f);
