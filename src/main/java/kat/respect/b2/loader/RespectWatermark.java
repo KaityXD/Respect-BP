@@ -3,15 +3,6 @@ package kat.respect.b2.loader;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 
-/**
- * Strips the server's per-account watermark trailer from a module jar.
- *
- * <p>The server appends a {@code \n-----BEGIN RESPECT WATERMARK-----…END-----}
- * block to every jar before per-session encryption. It is invisible to
- * {@code ZipInputStream} (trailing bytes after the end-of-central-directory
- * record) and is removed here before the manifest hash is verified, so the
- * hash check still covers the original jar bytes exactly.
- */
 final class RespectWatermark {
 
     private static final byte[] BEGIN = "\n-----BEGIN RESPECT WATERMARK-----".getBytes(StandardCharsets.UTF_8);
@@ -20,7 +11,6 @@ final class RespectWatermark {
     private RespectWatermark() {
     }
 
-    /** Returns the jar without the watermark trailer, or the input unchanged if none is present. */
     static byte[] strip(byte[] jar) {
         if (jar == null || jar.length < BEGIN.length + END.length) return jar;
         int endIdx = lastIndexOf(jar, END);

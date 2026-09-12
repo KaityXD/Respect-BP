@@ -24,15 +24,6 @@ public class LocalPlayerMixin {
     @Unique
     private boolean respectB2$inSilentRaycast = false;
 
-    /**
-     * LiquidBounce-style crosshair fix: while a silent rotation is active the server
-     * believes we look at the aim, so the crosshair raycast must follow the aim too.
-     * Otherwise right-clicking a block you're physically looking at (while looking
-     * away from the aim) sends a placement the server raycasts as impossible from the
-     * silent rotation → "rotation place" flag. Re-running the vanilla raycast with the
-     * player's rotation temporarily set to the silent rotation makes every interaction
-     * (place, interact, attack) target exactly what the server validates.
-     */
     @Inject(method = "raycastHitResult", at = @At("HEAD"), cancellable = true)
     private void respectB2$silentMouseOver(float partialTicks, Entity camera, CallbackInfoReturnable<HitResult> cir) {
         if (respectB2$inSilentRaycast) return;
@@ -61,9 +52,6 @@ public class LocalPlayerMixin {
     private void onSendPositionPost(CallbackInfo ci) {
         LocalPlayer player = (LocalPlayer) (Object) this;
 
-        // Managed rotation engine: the move packet just went out, so restore the
-        // real rotation and the remapped WASD states before the POST MotionEvent
-        // and the render thread see them.
         RotationManager.INSTANCE.onSendPositionPost(player);
 
         if (ServerRotationHandler.isHasSilentRotation()) {
@@ -117,16 +105,11 @@ public class LocalPlayerMixin {
     private void onAiStepPre(CallbackInfo ci) {
         LocalPlayer player = (LocalPlayer) (Object) this;
 
-        // Managed rotation engine: advance the active controller and apply the
-        // managed yaw/pitch to the real rotation before the silent handlers
-        // snapshot it, so vanilla sends the rotation with the move packets.
         RotationManager.INSTANCE.onPlayerTickHead(player);
 
         RotationHandler.startTick();
         RotationHandler.setOriginal(player.getYRot(), player.getXRot());
 
-        // Echo-style server rotation sync: keeps the server yaw tracking the client
-        // every tick when no silent rotation is active (AimModulo360 anti-flag).
         if (!ServerRotationHandler.isHasSilentRotation()) {
             ServerRotationHandler.updateServerRotations(player.getYRot(), Mth.clamp(player.getXRot(), -90f, 90f));
         }
@@ -140,12 +123,6 @@ public class LocalPlayerMixin {
         );
         EventBus.INSTANCE.post(event);
 
-        // The skidded echo system feeds sendPosition directly via the hooks above —
-        // don't let the PRE override also arm b2's eased silent system, or the two
-        // would fight for the packet yaw. Only re-arm when the EVENT itself carries a
-        // rotation (HitFlick-style); modules that rotate the player directly (Actual
-        // aim assist, FreeLook Sync, anchors, dive bomb...) must not be re-wrapped
-        // with the pre-rotation or the server never sees their aim.
         if (!ServerRotationHandler.isHasSilentRotation()
                 && (event.getYaw() != RotationHandler.getOriginalYaw() || event.getPitch() != RotationHandler.getOriginalPitch())) {
             RotationHandler.setSilent(event.getYaw(), event.getPitch(), 10.0F);
@@ -156,10 +133,7 @@ public class LocalPlayerMixin {
             float strafe = (player.input.keyPresses.left() ? 1.0f : 0.0f) - (player.input.keyPresses.right() ? 1.0f : 0.0f);
 
             if (forward != 0.0f || strafe != 0.0f) {
-                // The keys the server receives (corrected in SILENT, raw in STRICT) are
-                // its only view of the movement direction, relative to the sent (silent)
-                // yaw. Sprinting at a steep angle off the sent yaw is impossible in
-                // vanilla — drop sprint to avoid the flag, unless Sprint Fix is on.
+
                 double moveAngleRad = Math.atan2(-strafe, forward);
                 float moveAngleDeg = (float) Math.toDegrees(moveAngleRad);
 
@@ -175,11 +149,6 @@ public class LocalPlayerMixin {
     private void onPlayerTickReturn(CallbackInfo ci) {
         LocalPlayer player = (LocalPlayer) (Object) this;
 
-        // Visual sync for silent rotations: sendPosition is not called every tick
-        // (e.g. while airborne), so the yHeadRot/yBodyRot sync in onSendPositionPost
-        // never fires during a fall and the character model stays pointed at the
-        // real view. Sync here every tick instead so the model visibly follows the
-        // aim (KillAura feel) whether on the ground or mid-slam.
         if (ServerRotationHandler.isHasSilentRotation()) {
             player.yHeadRot = ServerRotationHandler.getServerYaw();
             player.yBodyRot = ServerRotationHandler.getServerYaw();
@@ -188,9 +157,6 @@ public class LocalPlayerMixin {
             player.yBodyRot = RotationHandler.getRenderYaw();
         }
 
-        // Fallback restore: sendPosition is not called every tick (e.g. while
-        // airborne), so make sure the managed rotation and key remaps never leak
-        // past the tick.
         RotationManager.INSTANCE.onPlayerTickReturn(player);
     }
 }

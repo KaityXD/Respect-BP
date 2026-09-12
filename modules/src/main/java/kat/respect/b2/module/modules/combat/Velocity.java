@@ -19,21 +19,6 @@ import net.minecraft.world.phys.Vec3;
 
 import java.util.Optional;
 
-/**
- * Velocity — port of LiquidBounce's ModuleVelocity (Modify + JumpReset essence).
- *
- * MODIFY: the knockback packet is rewritten with Horizontal/Vertical multipliers.
- * Both at 0 = full knockback cancel. When a multiplier is 0 the axis is instead
- * replaced by the player's current motion times the Motion* factor, so a stopped
- * axis never slows the other one down. Explosion knockback is rewritten the same
- * way, and the TransactionBuffer drops that many pong replies so the delayed
- * velocity is processed by the server before the position that spawned it.
- *
- * JUMPRESET: jumps at the right moment after a hit to cut incoming knockback —
- * the hit tick's hurtTime is 9, the player is grounded and sprinting. The jump
- * fires after N hits or after N ticks (Trigger), and is suppressed when the
- * velocity packet is a fall-damage set (x=z=0, y<0).
- */
 public final class Velocity extends Module {
 
     public enum Mode {
@@ -48,7 +33,6 @@ public final class Velocity extends Module {
         ALWAYS, ON_GROUND, IN_AIR
     }
 
-    // ---- Modify ----
     private final EnumSetting<Mode> mode = new EnumSetting<>("Mode", Mode.MODIFY);
     private final NumberSetting horizontal = new NumberSetting("Horizontal", "Knockback multiplier, 0 = cancel", 0.0, -1.0, 1.0, 0.05);
     private final NumberSetting vertical = new NumberSetting("Vertical", "Knockback multiplier, 0 = cancel", 0.0, -1.0, 1.0, 0.05);
@@ -60,7 +44,6 @@ public final class Velocity extends Module {
     private final NumberSetting transactionBuffer = new NumberSetting("Transaction Buffer", "Pongs to drop so the server applies the delayed velocity first", 0.0, 0.0, 3.0, 1.0);
     private final BooleanSetting considerExplosion = new BooleanSetting("Consider Explosion", "Rewrite explosion knockback too", true);
 
-    // ---- JumpReset ----
     private final NumberSetting jumpChance = new NumberSetting("Jump Chance", "Chance to jump on a hit", 100.0, 0.0, 100.0, 1.0);
     private final EnumSetting<Trigger> trigger = new EnumSetting<>("Trigger", Trigger.BY_DELAY);
     private final NumberSetting hitsUntilJump = new NumberSetting("Hits Until Jump", "Hits to take before the jump fires", 2.0, 0.0, 10.0, 1.0);
@@ -123,8 +106,7 @@ public final class Velocity extends Module {
         if (packet instanceof ClientboundSetEntityMotionPacket motion) {
             if (motion.id() != mc.player.getId()) return;
             if (mode.getValue() == Mode.JUMPRESET) {
-                // Any velocity packet re-arms the fall-damage state: if it is a
-                // fall-damage set (x=z=0, y<0), later hits are told apart from it.
+
                 Vec3 vel = motion.movement();
                 isFallDamage = vel.x == 0.0 && vel.z == 0.0 && vel.y < 0;
             } else {
@@ -143,7 +125,6 @@ public final class Velocity extends Module {
         double h = horizontal.getValue();
         double v = vertical.getValue();
 
-        // Full cancel: the server never learns about the knockback.
         if (h == 0.0 && v == 0.0) {
             event.cancel();
             pendingPongs += transactionBuffer.getValueInt();
@@ -176,7 +157,6 @@ public final class Velocity extends Module {
         pendingPongs += transactionBuffer.getValueInt();
     }
 
-    /** Shared chance/filter/onlyMove gating for both knockback sources. */
     private boolean rollAndFilter() {
         if (Math.random() * 100.0 > chance.getValue()) return false;
         return switch (filter.getValue()) {
@@ -186,7 +166,6 @@ public final class Velocity extends Module {
         } && (!onlyMove.getValue() || MovementUtil.isMoving(mc.player));
     }
 
-    /** Delivers the rewritten packet straight into the local connection handler. */
     @SuppressWarnings({"unchecked", "rawtypes"})
     private void sendLocal(Packet packet) {
         ClientPacketListener connection = mc.getConnection();
@@ -204,7 +183,6 @@ public final class Velocity extends Module {
         if (mode.getValue() != Mode.JUMPRESET) return;
         if (mc.player == null) return;
 
-        // To alter velocity when receiving knockback, the player must be sprinting.
         if (mc.player.hurtTime != 9 || !mc.player.onGround() || !mc.player.isSprinting()
                 || isFallDamage || !isJumpCooldownOver() || !jumpRoll()) {
             updateJumpLimit();

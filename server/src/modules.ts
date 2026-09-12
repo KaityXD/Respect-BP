@@ -1,28 +1,13 @@
-// Server-side module registry.
-//
-// Layout (server/modules/):
-//   manifest.json  — array of { id, name, mainClass, jar }
-//   <name>.jar     — plaintext module jars (uploaded by `gradlew deployModules`)
-//
-// The manifest is served Ed25519-signed. Jars are encrypted per-session with
-// AES-256-GCM under a key derived from (moduleMasterKey, token, hwidHash),
-// so a jar blob is worthless outside the session it was issued for.
-//
-// Before encryption every jar gets a watermark trailer identifying the
-// account it was issued to. The client strips the trailer before verifying
-// the manifest hash (see RespectWatermark), so integrity checks still pass.
-// A decrypted/leaked jar can be traced back to the account that pulled it:
-//   grep -a "RESPECT WATERMARK" leaked.jar
 
 import { deriveSessionModuleKey, sha256, sha256B64, aesGcmEncrypt, b64 } from "./crypto.ts";
 
 export interface ModuleEntry {
-  id: string;        // stable module id, e.g. "combat.killaura"
-  name: string;      // display name
-  mainClass: string; // kat.respect.b2.module.modules.combat.KillAura
-  jar: string;       // file name in server/modules/
-  hash: string;      // sha256 (base64url) of the plaintext jar
-  size: number;      // plaintext size in bytes
+  id: string;
+  name: string;
+  mainClass: string;
+  jar: string;
+  hash: string;
+  size: number;
 }
 
 const dir = new URL("../modules/", import.meta.url).pathname;
@@ -74,7 +59,7 @@ export interface SignedManifest {
   version: number;
   issuedAt: number;
   modules: ModuleEntry[];
-  signature: string; // Ed25519 over JSON of {version, issuedAt, modules}
+  signature: string;
 }
 
 export async function buildManifest(
@@ -86,9 +71,7 @@ export async function buildManifest(
     issuedAt: Date.now(),
     modules,
   };
-  // Canonical signing format (client rebuilds the same string):
-  //   version\nissuedAt\n
-  //   id\nname\nmainClass\njar\nhash\nsize   (per module, separated by \n--\n)
+
   const moduleBlocks = modules.map((m) =>
     [m.id, m.name, m.mainClass, m.jar, m.hash, String(m.size)].join("\n")
   );
@@ -99,18 +82,15 @@ export async function buildManifest(
 
 export interface EncryptedJar {
   jar: string;
-  iv: string;         // base64url 12 bytes
-  ciphertext: string; // base64url
-  hash: string;       // sha256 (base64url) of the watermarked plaintext — matches what the client hashes
-  size: number;       // plaintext size
+  iv: string;
+  ciphertext: string;
+  hash: string;
+  size: number;
 }
 
 export const WATERMARK_BEGIN = "-----BEGIN RESPECT WATERMARK-----";
 export const WATERMARK_END = "-----END RESPECT WATERMARK-----";
 
-/** Appends the per-account watermark trailer to a module jar. The trailer is
- *  invisible to the client's ZipInputStream (bytes after the end-of-central-
- *  directory record) and is stripped by the client before hash verification. */
 export function watermarkJar(plain: Uint8Array, meta: Record<string, unknown>): Uint8Array {
   const trailer = new TextEncoder().encode(
     `\n${WATERMARK_BEGIN}\n${JSON.stringify(meta)}\n${WATERMARK_END}\n`,

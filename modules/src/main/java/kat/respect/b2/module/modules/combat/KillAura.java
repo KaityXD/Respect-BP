@@ -1,31 +1,25 @@
 package kat.respect.b2.module.modules.combat;
 
-import kat.respect.b2.module.Category;
-import kat.respect.b2.mixin.IMinecraftAccessor;
-import kat.respect.b2.module.Module;
-import kat.respect.b2.module.setting.NumberSetting;
-import kat.respect.b2.module.setting.BooleanSetting;
-import kat.respect.b2.module.setting.EnumSetting;
 import kat.respect.b2.event.EventHandler;
 import kat.respect.b2.event.events.MotionEvent;
-import kat.respect.b2.util.RotationHandler;
+import kat.respect.b2.mixin.IMinecraftAccessor;
+import kat.respect.b2.module.Category;
+import kat.respect.b2.module.Module;
+import kat.respect.b2.module.modules.combat.killaura.AuraTargetFinder;
+import kat.respect.b2.module.modules.combat.killaura.AutoBlockHandler;
+import kat.respect.b2.module.setting.BooleanSetting;
+import kat.respect.b2.module.setting.EnumSetting;
+import kat.respect.b2.module.setting.NumberSetting;
 import kat.respect.b2.util.MLRotationEngine;
-import kat.respect.b2.util.PacketUtils;
-
+import kat.respect.b2.util.RotationHandler;
+import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.ShieldItem;
 import net.minecraft.world.item.ItemUseAnimation;
 import net.minecraft.world.level.Level;
-import net.minecraft.network.protocol.game.ServerboundUseItemPacket;
-import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket;
-import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 
 public class KillAura extends Module {
 
@@ -73,13 +67,13 @@ public class KillAura extends Module {
     public static volatile LivingEntity target = null;
 
     private boolean f5Active = false;
-    private net.minecraft.client.CameraType savedCamera = net.minecraft.client.CameraType.FIRST_PERSON;
-
-    public boolean isBlockingState = false;
-    private int blockTicks = 0;
+    private CameraType savedCamera = CameraType.FIRST_PERSON;
 
     private long lastAttackTime = 0L;
     private long nextAttackDelayMs = 0L;
+
+    private final AutoBlockHandler autoBlockHandler = new AutoBlockHandler(this);
+    private final AuraTargetFinder targetFinder = new AuraTargetFinder(this);
 
     public KillAura() {
         super("KillAura", "Advanced combat engine featuring ML-based heuristic rotations, raycast vector prediction, GCD smoothing, and protocol-level autoblock bypasses for GrimAC, Vulcan, and NCP", Category.COMBAT);
@@ -102,8 +96,7 @@ public class KillAura extends Module {
     @Override
     protected void onEnable() {
         mlEngine.reset();
-        isBlockingState = false;
-        blockTicks = 0;
+        autoBlockHandler.reset();
         lastAttackTime = System.currentTimeMillis();
         nextAttackDelayMs = 0L;
     }
@@ -112,12 +105,11 @@ public class KillAura extends Module {
     protected void onDisable() {
         RotationHandler.clearSilent();
         if (mc.player != null) {
-            stopBlock(mc.player);
+            autoBlockHandler.stopBlock(mc.player);
         }
         restoreCamera();
         target = null;
-        isBlockingState = false;
-        blockTicks = 0;
+        autoBlockHandler.reset();
     }
 
     @EventHandler
@@ -129,29 +121,26 @@ public class KillAura extends Module {
         boolean isMining = mc.gameMode != null && mc.gameMode.isDestroying();
         boolean isEatingOrDrinking = isConsumingHeroin(player);
 
-        // No aiming or attacking while gliding with the elytra.
         if (player == null || level == null || mc.screen != null || isMining || isEatingOrDrinking || player.isFallFlying()) {
-            if (player != null && isBlockingState) {
-                stopBlock(player);
+            if (player != null && autoBlockHandler.isBlocking()) {
+                autoBlockHandler.stopBlock(player);
             }
             target = null;
             return;
         }
 
-
-
         if (noCombatDelay.getValue()) {
-            ((kat.respect.b2.mixin.IMinecraftAccessor) mc).setMissTime(0);
+            ((IMinecraftAccessor) mc).setMissTime(0);
         }
 
         if (event.getState() == MotionEvent.State.PRE) {
-            target = findOptimalTarget(player, level);
+            target = targetFinder.findOptimalTarget(player, level);
             LivingEntity currentTarget = target;
 
-            if (currentTarget != null && isValidTarget(player, currentTarget, lookRange.getValue())) {
-                handleAutoBlockPre(player);
+            if (currentTarget != null && targetFinder.isValidTarget(player, currentTarget, lookRange.getValue())) {
+                autoBlockHandler.handleAutoBlockPre(player);
 
-                float[] rawRotations = calculateAdvancedRotations(player, currentTarget);
+                float[] rawRotations = targetFinder.calculateAdvancedRotations(player, currentTarget);
                 float[] finalRotations;
                 float silentSpeed;
 
@@ -160,19 +149,19 @@ public class KillAura extends Module {
                             rawRotations[0], rawRotations[1],
                             player.getYRot(), player.getXRot()
                     );
-                    finalRotations = applyGCDMouseFix(player.getYRot(), player.getXRot(), mlResult[0], mlResult[1]);
+                    finalRotations = targetFinder.applyGCDMouseFix(player.getYRot(), player.getXRot(), mlResult[0], mlResult[1]);
                     silentSpeed = mlResult[2] * getAimSpeed();
                 } else {
-                    finalRotations = applyGCDMouseFix(player.getYRot(), player.getXRot(), rawRotations[0], rawRotations[1]);
+                    finalRotations = targetFinder.applyGCDMouseFix(player.getYRot(), player.getXRot(), rawRotations[0], rawRotations[1]);
                     silentSpeed = getAimSpeed();
                 }
 
                 RotationHandler.setSilent(finalRotations[0], finalRotations[1], silentSpeed);
 
                 boolean attacked = false;
-                if (isValidTarget(player, currentTarget, range.getValue()) && canAttack(player)) {
+                if (targetFinder.isValidTarget(player, currentTarget, range.getValue()) && canAttack(player)) {
                     if (crits.getValue() && !player.onGround() && !isLegitCritState(player)) {
-                        handleAutoBlockPost(player, false);
+                        autoBlockHandler.handleAutoBlockPost(player, false);
                         updateF5(true);
                         return;
                     }
@@ -186,7 +175,7 @@ public class KillAura extends Module {
 
                     if (aimed) {
                         if (autoBlockMode.getValue() == AutoBlockMode.HYPIXEL_NCP || autoBlockMode.getValue() == AutoBlockMode.VANILLA) {
-                            stopBlock(player);
+                            autoBlockHandler.stopBlock(player);
                         }
 
                         boolean wasSprinting = player.isSprinting();
@@ -202,10 +191,10 @@ public class KillAura extends Module {
                     }
                 }
 
-                handleAutoBlockPost(player, attacked);
+                autoBlockHandler.handleAutoBlockPost(player, attacked);
                 updateF5(true);
             } else {
-                stopBlock(player);
+                autoBlockHandler.stopBlock(player);
                 updateF5(false);
             }
         }
@@ -241,7 +230,7 @@ public class KillAura extends Module {
 
         if (attacking && !f5Active) {
             savedCamera = mc.options.getCameraType();
-            mc.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK);
+            mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
             f5Active = true;
         } else if (!attacking && f5Active) {
             restoreCamera();
@@ -280,315 +269,15 @@ public class KillAura extends Module {
         }
     }
 
-    private void handleAutoBlockPre(LocalPlayer player) {
-        AutoBlockMode mode = autoBlockMode.getValue();
-        if (mode == AutoBlockMode.NONE || mc.gameMode == null) return;
-
-        switch (mode) {
-            case HYPIXEL_NCP:
-                if (isBlockingState) {
-                    stopBlock(player);
-                    spoofSlot(player);
-                }
-                break;
-            case DELAYED:
-                if (blockTicks > 0) {
-                    blockTicks--;
-                    if (blockTicks == 0) {
-                        startBlock(player);
-                    }
-                }
-                break;
-            case VANILLA:
-            case PACKET:
-                if (!isBlockingState) {
-                    startBlock(player);
-                }
-                break;
-            default:
-                break;
-        }
-    }
-
-    private void handleAutoBlockPost(LocalPlayer player, boolean attacked) {
-        AutoBlockMode mode = autoBlockMode.getValue();
-        if (mode == AutoBlockMode.NONE || mc.gameMode == null) return;
-
-        switch (mode) {
-            case HYPIXEL_NCP:
-            case POST_ATTACK:
-                if (attacked) {
-                    startBlock(player);
-                }
-                break;
-            case SWAP:
-                if (attacked) {
-                    swapBlock(player);
-                }
-                break;
-            case SPOOF:
-                if (attacked) {
-                    spoofSlot(player);
-                    startBlock(player);
-                }
-                break;
-            case DELAYED:
-                if (attacked) {
-                    blockTicks = 2;
-                    stopBlock(player);
-                }
-                break;
-            default:
-                break;
-        }
-    }
-
-    private void startBlock(LocalPlayer player) {
-        if (autoBlockMode.getValue() == AutoBlockMode.NONE || mc.gameMode == null) return;
-        InteractionHand hand = getBlockHand(player);
-        if (hand != null) {
-            if (autoBlockMode.getValue() == AutoBlockMode.PACKET) {
-                float silentYaw = RotationHandler.getSilentYaw();
-                float silentPitch = RotationHandler.getSilentPitch();
-                if (player.connection != null) {
-                    player.connection.send(new ServerboundUseItemPacket(hand, 0, silentYaw, silentPitch));
-                }
-            } else {
-                mc.gameMode.useItem(player, hand);
-            }
-            isBlockingState = true;
-        }
-    }
-
-    private void stopBlock(LocalPlayer player) {
-        if (mc.gameMode == null) return;
-
-        if (isBlockingState) {
-            if (player.isUsingItem()) {
-                mc.gameMode.releaseUsingItem(player);
-            } else if (player.connection != null) {
-                player.connection.send(new ServerboundPlayerActionPacket(
-                        ServerboundPlayerActionPacket.Action.RELEASE_USE_ITEM,
-                        BlockPos.ZERO,
-                        Direction.DOWN
-                ));
-            }
-            isBlockingState = false;
-        }
-    }
-
-    private void spoofSlot(LocalPlayer player) {
-        int slot = player.getInventory().getSelectedSlot();
-        int nextSlot = (slot + 1) % 9;
-        PacketUtils.setSelectedSlot(nextSlot);
-        PacketUtils.setSelectedSlot(slot);
-    }
-
-    private void swapBlock(LocalPlayer player) {
-        int slot = player.getInventory().getSelectedSlot();
-        int altSlot = -1;
-        for (int i = 0; i < 9; i++) {
-            if (i != slot) {
-                altSlot = i;
-                break;
-            }
-        }
-        if (altSlot != -1) {
-            PacketUtils.setSelectedSlot(altSlot);
-            startBlock(player);
-            PacketUtils.setSelectedSlot(slot);
-        }
-    }
-
-    private InteractionHand getBlockHand(LocalPlayer player) {
-        for (InteractionHand hand : InteractionHand.values()) {
-            ItemStack stack = player.getItemInHand(hand);
-            if (!stack.isEmpty() && (stack.getItem().getUseAnimation(stack) == ItemUseAnimation.BLOCK || stack.getItem() instanceof ShieldItem)) {
-                return hand;
-            }
-        }
-        return null;
-    }
-
-    private boolean isValidTarget(LocalPlayer player, LivingEntity entity, double maxRangeLimit) {
-        if (entity == null || !entity.isAlive() || entity.getHealth() <= 0 || entity == player || entity == mc.getCameraEntity()) {
-            return false;
-        }
-
-        if (AntiBot.isBot(entity)) {
-            return false;
-        }
-
-        if (entity instanceof Player p) {
-            if (p.isCreative() || p.isSpectator()) {
-                return false;
-            }
-            if (kat.respect.b2.friend.FriendManager.INSTANCE.isFriend(p.getGameProfile().name())) {
-                return false;
-            }
-            kat.respect.b2.module.modules.misc.Teams teams = (kat.respect.b2.module.modules.misc.Teams) kat.respect.b2.module.ModuleManager.INSTANCE.getModule(kat.respect.b2.module.modules.misc.Teams.class);
-            if (teams != null && teams.isTeammate(p)) {
-                return false;
-            }
-        }
-
-        if (entity instanceof net.minecraft.world.entity.npc.villager.Villager && !targetsMobs.getValue()) {
-            return false;
-        }
-
-        if (!targetsMobs.getValue() && !(entity instanceof Player)) {
-            return false;
-        }
-
-        double dist = player.distanceTo(entity);
-        boolean canSee = player.hasLineOfSight(entity);
-        double limit = canSee ? maxRangeLimit : wallRange.getValue();
-
-        return dist <= limit;
-    }
-
-    private boolean isValidTarget(LocalPlayer player, LivingEntity entity) {
-        return isValidTarget(player, entity, range.getValue());
-    }
-
-    private LivingEntity findOptimalTarget(LocalPlayer player, Level level) {
-        if (sameTarget.getValue()) {
-            Entity synced = kat.respect.b2.util.TargetSync.get();
-            if (synced instanceof LivingEntity living && isValidTarget(player, living)) {
-                kat.respect.b2.util.TargetSync.set(living);
-                return living;
-            }
-        }
-
-        double maxLookRange = lookRange.getValue();
-        LivingEntity best = null;
-        double bestValue = Double.MAX_VALUE;
-
-        for (Entity entity : level.getEntities(null, player.getBoundingBox().inflate(maxLookRange))) {
-            if (!(entity instanceof LivingEntity living) || !isValidTarget(player, living, maxLookRange)) continue;
-
-            double metricValue = 0;
-            switch (targetPriority.getValue()) {
-                case LOWEST_HP:
-                    metricValue = living.getHealth();
-                    break;
-                case HIGHEST_HP:
-                    metricValue = -living.getHealth();
-                    break;
-                case DISTANCE:
-                default:
-                    metricValue = player.distanceTo(living);
-                    break;
-            }
-
-            if (metricValue < bestValue) {
-                bestValue = metricValue;
-                best = living;
-            }
-        }
-
-        if (best != null) {
-            kat.respect.b2.util.TargetSync.set(best);
-        }
-
-        return best;
-    }
-
     private boolean isLegitCritState(LocalPlayer player) {
         return !player.onGround() && player.getDeltaMovement().y < 0 && !player.onClimbable() && !player.isInWater() && !player.isInLava();
     }
 
-    private float[] applyGCDMouseFix(float currentYaw, float currentPitch, float targetYaw, float targetPitch) {
-        float sens = mc.options.sensitivity().get().floatValue() * 0.6F + 0.2F;
-        float gcd = sens * sens * sens * 1.2F;
-
-        float finalYaw = currentYaw + Math.round((targetYaw - currentYaw) / gcd) * gcd;
-        float finalPitch = currentPitch + Math.round((targetPitch - currentPitch) / gcd) * gcd;
-        finalPitch = Math.max(-90.0F, Math.min(90.0F, finalPitch));
-
-        return new float[]{finalYaw, finalPitch};
-    }
-
-    private float[] calculateAdvancedRotations(LocalPlayer player, LivingEntity entity) {
-        net.minecraft.world.phys.AABB boundingBox = entity.getBoundingBox();
-        net.minecraft.world.phys.Vec3 eyes = player.getEyePosition();
-
-        net.minecraft.world.phys.Vec3 targetPoint = null;
-
-        switch (targetPointMode.getValue()) {
-            case CENTER:
-                targetPoint = new net.minecraft.world.phys.Vec3(
-                        entity.getX(),
-                        entity.getY() + (entity.getBbHeight() / 2.0D),
-                        entity.getZ()
-                );
-                break;
-
-            case NEAREST_VECTOR:
-                float currentYaw = RotationHandler.isSilentActive()
-                        ? RotationHandler.getSilentYaw()
-                        : player.getYRot();
-                float currentPitch = RotationHandler.isSilentActive()
-                        ? RotationHandler.getSilentPitch()
-                        : player.getXRot();
-
-                float f = net.minecraft.util.Mth.cos(-currentYaw * 0.017453292F - (float) Math.PI);
-                float f1 = net.minecraft.util.Mth.sin(-currentYaw * 0.017453292F - (float) Math.PI);
-                float f2 = -net.minecraft.util.Mth.cos(-currentPitch * 0.017453292F);
-                float f3 = net.minecraft.util.Mth.sin(-currentPitch * 0.017453292F);
-
-                net.minecraft.world.phys.Vec3 lookVec =
-                        new net.minecraft.world.phys.Vec3(f1 * f2, f3, f * f2);
-
-                double maxT = lookRange.getValue();
-                double step = maxT / 15.0;
-                double bestDistSq = Double.MAX_VALUE;
-
-                for (int i = 0; i <= 15; i++) {
-                    double t = i * step;
-                    net.minecraft.world.phys.Vec3 rayPoint = eyes.add(lookVec.scale(t));
-
-                    double clampedX = Math.max(boundingBox.minX, Math.min(rayPoint.x, boundingBox.maxX));
-                    double clampedY = Math.max(boundingBox.minY, Math.min(rayPoint.y, boundingBox.maxY));
-                    double clampedZ = Math.max(boundingBox.minZ, Math.min(rayPoint.z, boundingBox.maxZ));
-
-                    net.minecraft.world.phys.Vec3 boxPoint =
-                            new net.minecraft.world.phys.Vec3(clampedX, clampedY, clampedZ);
-
-                    double dSq = rayPoint.distanceToSqr(boxPoint);
-                    if (dSq < bestDistSq) {
-                        bestDistSq = dSq;
-                        targetPoint = boxPoint;
-                    }
-                }
-                break;
-
-            case CLOSEST:
-            default:
-                double minX = Math.max(boundingBox.minX, Math.min(eyes.x, boundingBox.maxX));
-                double minY = Math.max(boundingBox.minY, Math.min(eyes.y, boundingBox.maxY));
-                double minZ = Math.max(boundingBox.minZ, Math.min(eyes.z, boundingBox.maxZ));
-
-                targetPoint = new net.minecraft.world.phys.Vec3(minX, minY, minZ);
-                break;
-        }
-
-        if (targetPoint == null || !player.hasLineOfSight(entity)) {
-            targetPoint = new net.minecraft.world.phys.Vec3(
-                    entity.getX(),
-                    entity.getY() + (entity.getBbHeight() * 0.75D),
-                    entity.getZ()
-            );
-        }
-
-        double diffX = targetPoint.x - eyes.x;
-        double diffY = targetPoint.y - eyes.y;
-        double diffZ = targetPoint.z - eyes.z;
-        double hypotenuse = Math.sqrt(diffX * diffX + diffZ * diffZ);
-
-        float yaw = (float) (Math.atan2(diffZ, diffX) * 180.0D / Math.PI) - 90.0F;
-        float pitch = (float) -(Math.atan2(diffY, hypotenuse) * 180.0D / Math.PI);
-
-        return new float[]{yaw, pitch};
-    }
+    public EnumSetting<PriorityMode> getTargetPriority() { return targetPriority; }
+    public NumberSetting getRange() { return range; }
+    public NumberSetting getLookRange() { return lookRange; }
+    public NumberSetting getWallRange() { return wallRange; }
+    public BooleanSetting getTargetsMobs() { return targetsMobs; }
+    public BooleanSetting getSameTarget() { return sameTarget; }
+    public EnumSetting<TargetPointMode> getTargetPointMode() { return targetPointMode; }
 }

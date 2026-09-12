@@ -15,10 +15,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 
-/**
- * SafeWalk (Eagle) — Crouches automatically when at the edge of a block to
- * prevent falling off while bridging, perfect to pair with FastPlace.
- */
 public class SafeWalk extends Module {
 
     private final BooleanSetting blocksOnly = new BooleanSetting("Blocks Only", "Only crouch when holding placeable blocks in hand", true);
@@ -113,7 +109,6 @@ public class SafeWalk extends Module {
         double offsetX = move.x != 0 ? Math.signum(move.x) * edgeDist : 0;
         double offsetZ = move.z != 0 ? Math.signum(move.z) * edgeDist : 0;
 
-        // Check 0.5 blocks below the feet
         double y = mc.player.getY() - 0.5;
         BlockPos currentFeet = BlockPos.containing(mc.player.getX(), y, mc.player.getZ());
         BlockPos edgeFeet = BlockPos.containing(mc.player.getX() + offsetX, y, mc.player.getZ() + offsetZ);

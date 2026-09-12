@@ -48,12 +48,6 @@ public final class DiveBomb extends Module {
     private boolean wasTracking = false;
     private boolean aimApplied = false;
 
-    // Stages:
-    // 0 = Idle / Not started
-    // 1 = Swapped to Pearl, waiting swapDelay before throw
-    // 2 = Pearl Thrown, waiting tickDelay before Wind Charge swap
-    // 3 = Swapped to Wind Charge, waiting swapDelay before throw
-    // 4 = Wind Charge Thrown, waiting 1 tick before finishing & restoring slot
     private int stage = 0;
     private InstantRun instantRun = null;
 
@@ -169,7 +163,6 @@ public final class DiveBomb extends Module {
         if (!event.isPre()) return;
         if (mc.player == null || mc.level == null || mc.screen != null) return;
 
-        // Restore pre-sequence slot if switchback requested
         if (switchback.getValue() && !activated && swapRootSlot != -1 && timer.delay(50f)) {
             swapRestore();
         }
@@ -196,7 +189,6 @@ public final class DiveBomb extends Module {
 
         if (!activated) return;
 
-        // Stage 0: Initial Aim & Swap to Pearl
         if (stage == 0) {
             if (isCoolingDown()) {
                 finish();
@@ -216,7 +208,6 @@ public final class DiveBomb extends Module {
             return;
         }
 
-        // Stage 1: Wait swapDelay -> Verify Aim & Throw Pearl
         if (stage == 1) {
             if (!timer.delay(swapDelay.getValue().floatValue() * 50f)) return;
             if (!aimApplied) return;
@@ -229,7 +220,6 @@ public final class DiveBomb extends Module {
             return;
         }
 
-        // Stage 2: Wait tickDelay -> Swap to Wind Charge
         if (stage == 2) {
             if (!timer.delay(tickDelay.getValue().floatValue() * 50f)) return;
             int chargeSlot = findWindChargeSlot();
@@ -246,7 +236,6 @@ public final class DiveBomb extends Module {
             return;
         }
 
-        // Stage 3: Wait swapDelay -> Throw Wind Charge
         if (stage == 3) {
             if (!timer.delay(swapDelay.getValue().floatValue() * 50f)) return;
             throwItemSafely();
@@ -255,7 +244,6 @@ public final class DiveBomb extends Module {
             return;
         }
 
-        // Stage 4: Wait 1 tick for collision & complete sequence
         if (stage == 4) {
             if (timer.delay(50f)) {
                 finish();
@@ -368,7 +356,7 @@ public final class DiveBomb extends Module {
             this.offhandHasCharge = offhandHasCharge;
 
             if (offhandHasCharge) {
-                // Offhand already has wind charge: select pearl in main hand
+
                 if (!mc.player.getMainHandItem().is(Items.ENDER_PEARL)) {
                     prep.add(new Step(
                         () -> PacketUtils.setSelectedSlot(pearlSlot),
@@ -380,7 +368,7 @@ public final class DiveBomb extends Module {
                         () -> PacketUtils.getSelectedSlot() == originalSelectedSlot));
                 }
             } else {
-                // Hotbar sequence without offhand spam (GrimAC-safe 2-tick execution)
+
                 if (PacketUtils.getSelectedSlot() != pearlSlot) {
                     prep.add(new Step(
                         () -> PacketUtils.setSelectedSlot(pearlSlot),
@@ -431,13 +419,13 @@ public final class DiveBomb extends Module {
 
         private boolean tickThrow() {
             if (offhandHasCharge) {
-                // Throw pearl (main hand), then wind charge (offhand)
+
                 throwItemSafely();
                 KeyUtils.simulateClick(mc.options.keyUse);
                 phase = restore.isEmpty() ? null : Phase.RESTORE;
                 return restore.isEmpty();
             } else {
-                // Hotbar fast sequence
+
                 if (throwStep == 0) {
                     throwItemSafely();
                     PacketUtils.setSelectedSlot(windChargeSlot);

@@ -3,9 +3,13 @@ package kat.respect.b2.module.modules.combat;
 import kat.respect.b2.event.EventHandler;
 import kat.respect.b2.event.events.KineticHitEvent;
 import kat.respect.b2.event.events.MotionEvent;
-import kat.respect.b2.mixin.IMinecraftAccessor;
 import kat.respect.b2.module.Category;
 import kat.respect.b2.module.Module;
+import kat.respect.b2.module.ModuleManager;
+import kat.respect.b2.module.modules.combat.automace.AutoMaceTargeting;
+import kat.respect.b2.module.modules.combat.automace.RocketDiveHandler;
+import kat.respect.b2.module.modules.combat.automace.ShieldBreakHandler;
+import kat.respect.b2.module.modules.combat.automace.SpearDtapHandler;
 import kat.respect.b2.module.setting.BooleanSetting;
 import kat.respect.b2.module.setting.EnumSetting;
 import kat.respect.b2.module.setting.NumberSetting;
@@ -13,23 +17,8 @@ import kat.respect.b2.module.setting.RangeSetting;
 import kat.respect.b2.util.MLRotationEngine;
 import kat.respect.b2.util.PacketUtils;
 import kat.respect.b2.util.RotationHandler;
-import net.minecraft.core.BlockPos;
-import net.minecraft.core.component.DataComponents;
-import net.minecraft.tags.ItemTags;
-import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EquipmentSlot;
-import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.AxeItem;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
-import net.minecraft.world.item.component.Fireworks;
-import net.minecraft.world.item.equipment.Equippable;
-import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.EntityHitResult;
-import net.minecraft.world.phys.Vec3;
 
 public class AutoMace extends Module {
 
@@ -92,76 +81,34 @@ public class AutoMace extends Module {
 
     private static boolean autoAttacking = false;
 
-    private int slamState = 0;
-    private long slamTimer = 0L;
-
     private long targetTime = 0L;
     private boolean wasTargetingLastFrame = false;
     private long currentReactionDelay = 0L;
     private long lastAttackTime = 0L;
 
-    // Spear Mace Dtap state. The spear charge is the player's own manual attack; this
-    // module only watches for the server-confirmed damage tick and fires the mace
-    // follow-up exactly one tick later. Guard window eats the feedback of our own
-    // mace smash (the mace is a kinetic weapon too, same entity event) — a fresh
-    // spear charge takes ~10 ticks, so it can never produce a legit hit this fast.
-    private static final long DTAP_SELF_FEEDBACK_GUARD_MS = 300L;
-    private boolean dtapArmed = false;
-    private int dtapOriginalSlot = -1;
-    private int dtapSwapBackTick = 0;
-    private long dtapNoArmUntil = 0L;
-
     private final MLRotationEngine mlEngine = new MLRotationEngine();
-
-    // DriveMace state
-    private static final int DIVE_IDLE = 0;
-    private static final int DIVE_BOOST = 1;
-    private static final int DIVE_CHASE = 2;
-    private static final int DIVE_DROP_ELYTRA = 3;
-    private static final int DIVE_ATTACK = 4;
-    private static final int DIVE_REEQUIP = 5;
-    private static final int DIVE_GLIDE = 6;
-    private static final int DIVE_RECOVERY_BOOST = 7;
-    private static final int DIVE_CLIMB = 8;
-    private static final int DIVE_RECOVER = 9;
-
-    private static final double DIVE_AIM_RESPONSE = 120.0;
-    private static final float DIVE_RECOVERY_PITCH = -80.0F;
-    private static final long DIVE_GLIDE_START_TIMEOUT = 800L;
-
-    private int diveState = DIVE_IDLE;
-    private int diveOriginalSlot = -1;
-    private int diveChestSlot = -1;
-    private int diveElytraSlot = -1;
-    private Entity diveTarget;
-    private long diveNextActionTime;
-    private long diveLastFireworkTime;
-    private long diveLastAimTime;
-    private long diveLastAttackTime;
-    private long diveGlideStartDeadline;
-    private int diveGlideJumpTicks;
-    private boolean diveForcingGlideJump;
-    private double diveFallStartY = Double.NaN;
-    private long rocketJuiceUntil;
-    private long recoverStartMs;
+    private final RocketDiveHandler rocketDiveHandler = new RocketDiveHandler(this);
+    private final ShieldBreakHandler shieldBreakHandler = new ShieldBreakHandler(this);
+    private final AutoMaceTargeting targeting = new AutoMaceTargeting(this);
+    private final SpearDtapHandler spearDtapHandler = new SpearDtapHandler(this, shieldBreakHandler, targeting);
 
     public AutoMace() {
         super("AutoMace", "Precision mace smash combat engine incorporating kinematic fall trajectory tracking, kinetic velocity compensation, and anti-cheat rotation smoothing for Elytra and dive mechanics", Category.COMBAT);
 
-        rocketLoop.setVisibility(() -> autoRocket.getValue());
-        rocketTargetRange.setVisibility(() -> autoRocket.getValue());
-        rocketAttackRange.setVisibility(() -> autoRocket.getValue());
-        rocketSnapFov.setVisibility(() -> autoRocket.getValue());
-        rocketHeightAboveTarget.setVisibility(() -> autoRocket.getValue());
-        rocketFireworkDelay.setVisibility(() -> autoRocket.getValue());
-        rocketDropDelay.setVisibility(() -> autoRocket.getValue());
-        rocketAttackDelay.setVisibility(() -> autoRocket.getValue());
-        rocketReequipDelay.setVisibility(() -> autoRocket.getValue());
-        rocketGlideDelay.setVisibility(() -> autoRocket.getValue());
-        rocketAimOffset.setVisibility(() -> autoRocket.getValue());
-        rocketJuice.setVisibility(() -> autoRocket.getValue());
-        rocketPathfind.setVisibility(() -> autoRocket.getValue());
-        rocketRecover.setVisibility(() -> autoRocket.getValue());
+        rocketLoop.setVisibility(autoRocket::getValue);
+        rocketTargetRange.setVisibility(autoRocket::getValue);
+        rocketAttackRange.setVisibility(autoRocket::getValue);
+        rocketSnapFov.setVisibility(autoRocket::getValue);
+        rocketHeightAboveTarget.setVisibility(autoRocket::getValue);
+        rocketFireworkDelay.setVisibility(autoRocket::getValue);
+        rocketDropDelay.setVisibility(autoRocket::getValue);
+        rocketAttackDelay.setVisibility(autoRocket::getValue);
+        rocketReequipDelay.setVisibility(autoRocket::getValue);
+        rocketGlideDelay.setVisibility(autoRocket::getValue);
+        rocketAimOffset.setVisibility(autoRocket::getValue);
+        rocketJuice.setVisibility(autoRocket::getValue);
+        rocketPathfind.setVisibility(autoRocket::getValue);
+        rocketRecover.setVisibility(autoRocket::getValue);
 
         addSettings(mode, range, aimRange, fov, sameTarget, aimMode, targetPointMode, aimSpeed, checkFalling, minFallDistance, densityThreshold, autoRocket, rocketLoop, rocketTargetRange, rocketAttackRange, rocketSnapFov, rocketHeightAboveTarget, rocketFireworkDelay, rocketDropDelay, rocketAttackDelay, rocketReequipDelay, rocketGlideDelay, rocketAimOffset, rocketJuice, rocketPathfind, rocketRecover, shieldMode, fastStunSlam, stunSlamDelay, directPackets, reactionDelay, drainClicks, targetPlayers, targetMobs, autoSwitch, stayOnMace, swapBackOnHit, retrySlam, retryDelay, spearDtap);
     }
@@ -169,17 +116,15 @@ public class AutoMace extends Module {
     @Override
     protected void onEnable() {
         resetFall();
-        resetDive(false);
+        rocketDiveHandler.resetDive(false);
         savedSlot = -1;
         wasTargetingLastFrame = false;
         lastAttackTime = 0L;
         lastMaceHitTime = 0L;
         swapBackAt = 0L;
         mlEngine.reset();
-        dtapArmed = false;
-        dtapOriginalSlot = -1;
-        dtapSwapBackTick = 0;
-        dtapNoArmUntil = 0L;
+        spearDtapHandler.reset();
+        shieldBreakHandler.reset();
     }
 
     @Override
@@ -187,15 +132,10 @@ public class AutoMace extends Module {
         if (!stayOnMace.getValue() && savedSlot != -1 && mc.player != null) {
             PacketUtils.setSelectedSlot(savedSlot);
         }
-        if (dtapSwapBackTick > 0 && dtapOriginalSlot != -1 && mc.player != null) {
-            PacketUtils.setSelectedSlot(dtapOriginalSlot);
-        }
-        dtapArmed = false;
-        dtapOriginalSlot = -1;
-        dtapSwapBackTick = 0;
-        dtapNoArmUntil = 0L;
-        resetDive(true);
+        spearDtapHandler.onDisable();
+        rocketDiveHandler.resetDive(true);
         resetFall();
+        shieldBreakHandler.reset();
         lastMaceHitTime = 0L;
         swapBackAt = 0L;
         RotationHandler.clearSilent();
@@ -206,22 +146,18 @@ public class AutoMace extends Module {
         if (event.getState() != MotionEvent.State.PRE) return;
         if (mc.player == null || mc.level == null) return;
 
-        SafeAnchor safeAnchor = kat.respect.b2.module.ModuleManager.INSTANCE.getModule(SafeAnchor.class);
+        SafeAnchor safeAnchor = ModuleManager.INSTANCE.getModule(SafeAnchor.class);
         if (safeAnchor != null && safeAnchor.isEnabled() && safeAnchor.isMacroActive()) {
             return;
         }
 
-        MaceSwap maceSwap = kat.respect.b2.module.ModuleManager.INSTANCE.getModule(MaceSwap.class);
+        MaceSwap maceSwap = ModuleManager.INSTANCE.getModule(MaceSwap.class);
         if (maceSwap != null && maceSwap.isEnabled() && maceSwap.isStunSlamInProgress()) {
             return;
         }
 
         updateFall();
 
-        // Swap back right after the hit instead of on landing. Each hit re-arms the
-        // timer, so a retry combo keeps the mace out until the last hit lands, then
-        // the previous slot comes back ~1 tick later. The landing restore in
-        // updateFall stays as a fallback (module disabled mid-fall, etc).
         if (swapBackAt != 0L && !stayOnMace.getValue() && savedSlot != -1
                 && System.currentTimeMillis() >= swapBackAt) {
             PacketUtils.setSelectedSlot(savedSlot);
@@ -229,42 +165,24 @@ public class AutoMace extends Module {
             swapBackAt = 0L;
         }
 
-        // ---- Spear Dtap ----
-        // The mace hit happened one tick ago, restore the spear (or whatever slot the
-        // player held) so holding right click can re-charge for the next strike.
-        if (dtapSwapBackTick > 0) {
-            dtapSwapBackTick--;
-            if (dtapSwapBackTick == 0 && dtapOriginalSlot != -1) {
-                PacketUtils.setSelectedSlot(dtapOriginalSlot);
-                dtapOriginalSlot = -1;
-            }
-        }
-        // The spear's damage tick was confirmed by the server; swap to the best mace
-        // and attack in this same tick (the follow-up "second pop").
-        if (dtapArmed) {
-            dtapArmed = false;
-            executeDtapMace();
-        }
+        spearDtapHandler.onMotionPre();
 
         if (autoRocket.getValue()) {
-            handleDiveMace();
-        } else if (diveState != DIVE_IDLE) {
-            resetDive(true);
+            rocketDiveHandler.handleDive();
+        } else if (!rocketDiveHandler.isIdle()) {
+            rocketDiveHandler.resetDive(true);
         }
 
-        if (autoRocket.getValue() && diveState != DIVE_IDLE) {
+        if (autoRocket.getValue() && !rocketDiveHandler.isIdle()) {
             return;
         }
 
-        // No aim or attack while gliding with the elytra — a glide is not a mace
-        // slam. The auto-rocket dive above owns its glide and only hits after the
-        // elytra is dropped, so this gate never interferes with it.
         if (mc.player.isFallFlying()) {
             wasTargetingLastFrame = false;
             return;
         }
 
-        if (findAnyMaceSlot() == -1) {
+        if (shieldBreakHandler.findAnyMaceSlot() == -1) {
             wasTargetingLastFrame = false;
             return;
         }
@@ -273,12 +191,9 @@ public class AutoMace extends Module {
 
         if (!checkFalling.getValue() && maceHit && mc.player.getAttackStrengthScale(0.0F) >= 1.0F) {
             maceHit = false;
-            slamState = 0;
+            shieldBreakHandler.setSlamState(0);
         }
 
-        // The aim and the attack only run inside the actual slam window: falling
-        // with at least Min Fall Distance accumulated. No rotation while standing,
-        // ascending, or right after jumping.
         if (checkFalling.getValue()) {
             if (!isFalling || mc.player.getDeltaMovement().y >= -0.1) {
                 wasTargetingLastFrame = false;
@@ -291,26 +206,26 @@ public class AutoMace extends Module {
             }
         }
 
-        Entity target = null;
+        Entity target;
         if (mode.getValue() == Mode.LEGIT) {
             target = mc.crosshairPickEntity;
-            if (!isValidTarget(target)) {
+            if (!targeting.isValidTarget(target)) {
                 wasTargetingLastFrame = false;
                 return;
             }
         } else {
-            target = findOptimalTarget();
+            target = targeting.findOptimalTarget();
             if (target != null) {
-                float[] rawRotations = calculateAdvancedRotations(mc.player, target);
+                float[] rawRotations = targeting.calculateAdvancedRotations(mc.player, target);
                 float[] finalRotations;
                 float silentSpeed;
 
                 if (aimMode.getValue() == AimMode.ML_BASED) {
                     float[] mlResult = mlEngine.computeTick(rawRotations[0], rawRotations[1], mc.player.getYRot(), mc.player.getXRot());
-                    finalRotations = applyGCDMouseFix(mc.player.getYRot(), mc.player.getXRot(), mlResult[0], mlResult[1]);
+                    finalRotations = targeting.applyGCDMouseFix(mc.player.getYRot(), mc.player.getXRot(), mlResult[0], mlResult[1]);
                     silentSpeed = mlResult[2] * aimSpeed.getValue().floatValue();
                 } else {
-                    finalRotations = applyGCDMouseFix(mc.player.getYRot(), mc.player.getXRot(), rawRotations[0], rawRotations[1]);
+                    finalRotations = targeting.applyGCDMouseFix(mc.player.getYRot(), mc.player.getXRot(), rawRotations[0], rawRotations[1]);
                     silentSpeed = aimSpeed.getValue().floatValue();
                 }
 
@@ -319,7 +234,6 @@ public class AutoMace extends Module {
                 }
                 RotationHandler.setSilent(finalRotations[0], finalRotations[1], silentSpeed);
 
-                // Verify cone deviation
                 float silentYaw = RotationHandler.getSilentYaw();
                 float silentPitch = RotationHandler.getSilentPitch();
                 float yawDeviation = Math.abs(RotationHandler.getAngleDifference(silentYaw, rawRotations[0]));
@@ -330,8 +244,6 @@ public class AutoMace extends Module {
                     return;
                 }
 
-                // Aim (and rotation) comes from the Aim Range, but only attack inside
-                // the actual mace Range.
                 if (mc.player.distanceTo(target) > range.getValue()) {
                     wasTargetingLastFrame = false;
                     return;
@@ -349,18 +261,13 @@ public class AutoMace extends Module {
                 wasTargetingLastFrame = true;
             }
 
-            // Retry gate: after a mid-air slam hit the target keeps falling with us and
-            // maceHit blocks re-attacking until landing. Once the retry delay has passed
-            // (and the attack cooldown is back), clear maceHit so handleMaceAttack chains
-            // another slam hit from the current fall. Same effect as detecting the fall
-            // distance reset, without needing to.
             if (maceHit && retrySlam.getValue()
                     && isFalling && mc.player.getDeltaMovement().y < -0.1
                     && fallDist >= minFallDistance.getValue().floatValue()
                     && mc.player.getAttackStrengthScale(0.0F) >= 0.9F
                     && System.currentTimeMillis() - lastMaceHitTime >= retryDelay.getValue().longValue()) {
                 maceHit = false;
-                slamState = 0;
+                shieldBreakHandler.setSlamState(0);
             }
 
             if (System.currentTimeMillis() - targetTime >= currentReactionDelay) {
@@ -369,132 +276,9 @@ public class AutoMace extends Module {
         }
     }
 
-    /**
-     * Server-confirmed kinetic strike landed on us: mace smash or spear charge hit.
-     * Only the spear one arms the dtap — the player must be holding a spear so their
-     * charge strike is what got confirmed. The feedback arrives one round-trip after
-     * the hit, so the armed follow-up runs on the next client tick via onMotion.
-     */
     @EventHandler
     public void onKineticHit(KineticHitEvent event) {
-        if (!spearDtap.getValue()) return;
-        if (mc.player == null || mc.level == null || mc.gameMode == null) return;
-        if (dtapArmed || dtapSwapBackTick > 0) return;
-        // The dive engine / fall-slam owns its own mace hits — never double react.
-        if (diveState != DIVE_IDLE || maceHit || slamState != 0) return;
-        // Eat the feedback of our own previous mace follow-up (mace is a kinetic
-        // weapon and broadcasts the same event). A re-charge takes ~10 ticks so a
-        // spear hit can never legitimately arrive inside this window.
-        if (System.currentTimeMillis() < dtapNoArmUntil) return;
-        boolean holdsSpear = mc.player.getMainHandItem().is(ItemTags.SPEARS)
-                || mc.player.getOffhandItem().is(ItemTags.SPEARS);
-        if (!holdsSpear) return;
-
-        dtapOriginalSlot = PacketUtils.getSelectedSlot();
-        dtapArmed = true;
-    }
-
-    private void executeDtapMace() {
-        if (mc.player == null || mc.level == null || mc.gameMode == null || dtapOriginalSlot == -1) {
-            dtapOriginalSlot = -1;
-            return;
-        }
-        int maceSlot = findDtapMaceSlot();
-        if (maceSlot == -1) return;
-        Entity target = findDtapTarget();
-        if (target == null) return;
-
-        PacketUtils.setSelectedSlot(maceSlot);
-        executeAttack(target);
-        dtapNoArmUntil = System.currentTimeMillis() + DTAP_SELF_FEEDBACK_GUARD_MS;
-        dtapSwapBackTick = 1;
-    }
-
-    private int findDtapMaceSlot() {
-        boolean useDensity = mc.player.fallDistance >= densityThreshold.getValue().floatValue();
-        int primary = useDensity ? findEnchantedMaceSlot("density") : findEnchantedMaceSlot("breach");
-        int secondary = useDensity ? findEnchantedMaceSlot("breach") : findEnchantedMaceSlot("density");
-        return primary != -1 ? primary : (secondary != -1 ? secondary : findAnyMaceSlot());
-    }
-
-    private Entity findDtapTarget() {
-        Entity cross = mc.crosshairPickEntity;
-        if (isValidTarget(cross)) return cross;
-        return findOptimalTarget();
-    }
-
-    private float[] applyGCDMouseFix(float currentYaw, float currentPitch, float targetYaw, float targetPitch) {
-        float sens = mc.options.sensitivity().get().floatValue() * 0.6F + 0.2F;
-        float gcd = sens * sens * sens * 1.2F;
-        float finalYaw = currentYaw + Math.round((targetYaw - currentYaw) / gcd) * gcd;
-        float finalPitch = currentPitch + Math.round((targetPitch - currentPitch) / gcd) * gcd;
-        finalPitch = Math.max(-90.0F, Math.min(90.0F, finalPitch));
-        return new float[]{finalYaw, finalPitch};
-    }
-
-    private float[] calculateAdvancedRotations(Player player, Entity entity) {
-        AABB boundingBox = entity.getBoundingBox();
-        Vec3 eyes = player.getEyePosition();
-        Vec3 targetPoint = null;
-
-        switch (targetPointMode.getValue()) {
-            case CENTER:
-                targetPoint = new Vec3(entity.getX(), entity.getY() + (entity.getBbHeight() / 2.0D), entity.getZ());
-                break;
-            case NEAREST_VECTOR:
-                float currentYaw = RotationHandler.isSilentActive() ? RotationHandler.getSilentYaw() : player.getYRot();
-                float currentPitch = RotationHandler.isSilentActive() ? RotationHandler.getSilentPitch() : player.getXRot();
-
-                float f = Mth.cos(-currentYaw * 0.017453292F - (float) Math.PI);
-                float f1 = Mth.sin(-currentYaw * 0.017453292F - (float) Math.PI);
-                float f2 = -Mth.cos(-currentPitch * 0.017453292F);
-                float f3 = Mth.sin(-currentPitch * 0.017453292F);
-
-                Vec3 lookVec = new Vec3(f1 * f2, f3, f * f2);
-
-                double maxT = aimRange.getValue();
-                double step = maxT / 15.0;
-                double bestDistSq = Double.MAX_VALUE;
-
-                for (int i = 0; i <= 15; i++) {
-                    double t = i * step;
-                    Vec3 rayPoint = eyes.add(lookVec.scale(t));
-
-                    double clampedX = Math.max(boundingBox.minX, Math.min(rayPoint.x, boundingBox.maxX));
-                    double clampedY = Math.max(boundingBox.minY, Math.min(rayPoint.y, boundingBox.maxY));
-                    double clampedZ = Math.max(boundingBox.minZ, Math.min(rayPoint.z, boundingBox.maxZ));
-
-                    Vec3 boxPoint = new Vec3(clampedX, clampedY, clampedZ);
-
-                    double dSq = rayPoint.distanceToSqr(boxPoint);
-                    if (dSq < bestDistSq) {
-                        bestDistSq = dSq;
-                        targetPoint = boxPoint;
-                    }
-                }
-                break;
-            case CLOSEST:
-            default:
-                double minX = Math.max(boundingBox.minX, Math.min(eyes.x, boundingBox.maxX));
-                double minY = Math.max(boundingBox.minY, Math.min(eyes.y, boundingBox.maxY));
-                double minZ = Math.max(boundingBox.minZ, Math.min(eyes.z, boundingBox.maxZ));
-                targetPoint = new Vec3(minX, minY, minZ);
-                break;
-        }
-
-        if (targetPoint == null || !player.hasLineOfSight(entity)) {
-            targetPoint = new Vec3(entity.getX(), entity.getY() + (entity.getBbHeight() * 0.75D), entity.getZ());
-        }
-
-        double diffX = targetPoint.x - eyes.x;
-        double diffY = targetPoint.y - eyes.y;
-        double diffZ = targetPoint.z - eyes.z;
-        double hypotenuse = Math.sqrt(diffX * diffX + diffZ * diffZ);
-
-        float yaw = (float) (Math.atan2(diffZ, diffX) * 180.0D / Math.PI) - 90.0F;
-        float pitch = (float) -(Math.atan2(diffY, hypotenuse) * 180.0D / Math.PI);
-
-        return new float[]{yaw, pitch};
+        spearDtapHandler.onKineticHit(event);
     }
 
     private void updateFall() {
@@ -506,8 +290,7 @@ public class AutoMace extends Module {
             if (isFalling) {
                 resetFall();
             }
-            // Landing fallback: the hit-triggered swap already fired on the hit tick
-            // (swapBackOnHit), this only catches stragglers (slot change raced, etc).
+
             if (!stayOnMace.getValue() && savedSlot != -1) {
                 PacketUtils.setSelectedSlot(savedSlot);
                 savedSlot = -1;
@@ -521,17 +304,16 @@ public class AutoMace extends Module {
         }
 
         if (yVel > 0.05) {
-            // Player is ascending (e.g. launched by Wind Burst, Wind Charge, or jump)
             if (maceHit) {
                 maceHit = false;
-                slamState = 0;
+                shieldBreakHandler.setSlamState(0);
                 wasTargetingLastFrame = false;
             }
         } else if (yVel < -0.05) {
             if (!isFalling) {
                 isFalling = true;
                 maceHit = false;
-                slamState = 0;
+                shieldBreakHandler.setSlamState(0);
             }
         }
     }
@@ -540,10 +322,10 @@ public class AutoMace extends Module {
         isFalling = false;
         fallStartY = -1;
         maceHit = false;
-        slamState = 0;
+        shieldBreakHandler.setSlamState(0);
     }
 
-    private void executeAttack(Entity target) {
+    public void executeAttack(Entity target) {
         autoAttacking = true;
         try {
             if (mc.gameMode != null && mc.player != null) {
@@ -555,12 +337,10 @@ public class AutoMace extends Module {
         }
     }
 
-    /** True while AutoMace's own attack is in flight — other modules must not react to it. */
     public static boolean isAutoAttacking() {
         return autoAttacking;
     }
 
-    /** True while AutoMace is in the middle of a fall slam — mid-air ownership check for MaceSwap/ShieldStun. */
     public boolean isFallSlamActive() {
         if (mc.player == null) return false;
         if (mc.player.onGround() || mc.player.isFallFlying() || mc.player.getDeltaMovement().y >= -0.1) return false;
@@ -571,73 +351,24 @@ public class AutoMace extends Module {
     private void handleMaceAttack(Entity target, double fallDist) {
         if (mc.gameMode == null) return;
 
-        boolean targetBlocking = target instanceof LivingEntity && ((LivingEntity) target).isBlocking();
-
-        if ((targetBlocking || slamState > 0) && shieldMode.getValue() == ShieldMode.STUN_SLAM) {
-            int axeSlot = findAxeSlot();
-            if (axeSlot != -1 && autoSwitch.getValue()) {
-                if (slamState == 0) {
-                    if (savedSlot == -1) savedSlot = PacketUtils.getSelectedSlot();
-                    PacketUtils.setSelectedSlot(axeSlot);
-                    executeAttack(target);
-
-                    slamState = 1;
-                    slamTimer = System.currentTimeMillis();
-
-                    if (fastStunSlam.getValue()) {
-                        // Instant swap & slam in the same tick
-                        switchToAppropriateMace(fallDist);
-                        executeAttack(target);
-                        slamState = 2;
-                        registerMaceHit();
-                    }
-                    return;
-                } else if (slamState == 1) {
-                    if (System.currentTimeMillis() - slamTimer >= stunSlamDelay.getValue().longValue()) {
-                        switchToAppropriateMace(fallDist);
-                        executeAttack(target);
-                        slamState = 2;
-                        registerMaceHit();
-                    }
-                    return;
-                } else if (slamState == 2) {
-                    return;
-                }
-            }
-        }
-
-        if (targetBlocking && shieldMode.getValue() == ShieldMode.DRAIN) {
-            if (savedSlot == -1) savedSlot = PacketUtils.getSelectedSlot();
-            if (autoSwitch.getValue()) switchToAppropriateMace(fallDist);
-
-            int clicks = (int) (drainClicks.getMinValue() + Math.random() * (drainClicks.getMaxValue() - drainClicks.getMinValue()));
-            for (int i = 0; i < clicks; i++) {
-                mc.gameMode.attack(mc.player, target);
-                mc.player.swing(InteractionHand.MAIN_HAND);
-            }
-            registerMaceHit();
+        if (shieldBreakHandler.handleShieldBreak(target, fallDist)) {
             return;
         }
 
-        if (!hasMace() && !maceHit) {
+        if (!shieldBreakHandler.hasMace() && !maceHit) {
             if (savedSlot == -1) savedSlot = PacketUtils.getSelectedSlot();
             if (autoSwitch.getValue()) {
-                switchToAppropriateMace(fallDist);
+                shieldBreakHandler.switchToAppropriateMace(fallDist);
             }
         }
 
-        if (hasMace() && !maceHit) {
+        if (shieldBreakHandler.hasMace() && !maceHit) {
             executeAttack(target);
             registerMaceHit();
         }
     }
 
-    /**
-     * Marks a mace hit as done and arms the swap-back timer. Every hit re-arms it,
-     * so the previous slot is restored ~50ms after the LAST hit of a retry combo —
-     * "swap back the second it hit", not when the ground does it for us.
-     */
-    private void registerMaceHit() {
+    public void registerMaceHit() {
         maceHit = true;
         long now = System.currentTimeMillis();
         lastMaceHitTime = now;
@@ -646,790 +377,58 @@ public class AutoMace extends Module {
         }
     }
 
-    private boolean hasMace() {
-        if (mc.player == null) return false;
-        ItemStack held = mc.player.getInventory().getItem(PacketUtils.getSelectedSlot());
-        return !held.isEmpty() && held.is(Items.MACE);
-    }
-
     public ShieldMode getShieldMode() {
         return shieldMode.getValue();
     }
 
-    private int findAxeSlot() {
-        for (int i = 0; i < 9; i++) {
-            ItemStack stack = mc.player.getInventory().getItem(i);
-            if (stack.getItem() instanceof AxeItem) {
-                return i;
-            }
-        }
-        return -1;
+    public EnumSetting<ShieldMode> getShieldModeSetting() {
+        return shieldMode;
     }
-
-    private void switchToAppropriateMace(double fallDistance) {
-        boolean useDensity = fallDistance >= densityThreshold.getValue().floatValue();
-        int primarySlot = useDensity ? findEnchantedMaceSlot("density") : findEnchantedMaceSlot("breach");
-        int secondarySlot = useDensity ? findEnchantedMaceSlot("breach") : findEnchantedMaceSlot("density");
-
-        int targetSlot = primarySlot != -1 ? primarySlot : (secondarySlot != -1 ? secondarySlot : findAnyMaceSlot());
-
-        if (targetSlot != -1) {
-            PacketUtils.setSelectedSlot(targetSlot);
-        }
-    }
-
-    private int findEnchantedMaceSlot(String enchantKey) {
-        for (int i = 0; i < 9; i++) {
-            ItemStack stack = mc.player.getInventory().getItem(i);
-            if (!stack.isEmpty() && stack.getItem() == Items.MACE) {
-                var enchants = stack.getEnchantments();
-                if (enchants != null) {
-                    String str = enchants.toString().toLowerCase();
-                    if (str.contains(enchantKey.toLowerCase())) {
-                        return i;
-                    }
-                    for (var entry : enchants.entrySet()) {
-                        String keyName = entry.getKey().getRegisteredName().toLowerCase();
-                        if (keyName.contains(enchantKey.toLowerCase())) {
-                            return i;
-                        }
-                    }
-                }
-            }
-        }
-        return -1;
-    }
-
-    private int findAnyMaceSlot() {
-        for (int i = 0; i < 9; i++) {
-            ItemStack stack = mc.player.getInventory().getItem(i);
-            if (stack.getItem() == Items.MACE) {
-                return i;
-            }
-        }
-        return -1;
-    }
-
-    private int findRocketSlot() {
-        for (int i = 0; i < 9; i++) {
-            ItemStack stack = mc.player.getInventory().getItem(i);
-            if (!stack.isEmpty() && stack.getItem() == Items.FIREWORK_ROCKET) {
-                return i;
-            }
-        }
-        return -1;
-    }
-
-    private boolean isValidTarget(Entity entity) {
-        return isValidTarget(entity, range.getValue());
-    }
-
-    private boolean isValidTarget(Entity entity, double maxRange) {
-        if (entity == null || entity == mc.player || entity == mc.getCameraEntity()) return false;
-        if (!(entity instanceof LivingEntity living) || !living.isAlive()) return false;
-        if (mc.player.distanceTo(entity) > maxRange) return false;
-
-        if (entity instanceof Player p) {
-            if (!targetPlayers.getValue()) return false;
-            if (p.isCreative() || p.isSpectator()) return false;
-            if (kat.respect.b2.friend.FriendManager.INSTANCE.isFriend(p.getGameProfile().name())) return false;
-            kat.respect.b2.module.modules.misc.Teams teams = (kat.respect.b2.module.modules.misc.Teams) kat.respect.b2.module.ModuleManager.INSTANCE.getModule(kat.respect.b2.module.modules.misc.Teams.class);
-            if (teams != null && teams.isTeammate(p)) return false;
-            return true;
-        } else {
-            if (!targetMobs.getValue()) return false;
-            return true;
-        }
-    }
-
-    private Entity findOptimalTarget() {
-        if (sameTarget.getValue()) {
-            Entity synced = kat.respect.b2.util.TargetSync.get();
-            if (isValidTarget(synced, aimRange.getValue())) {
-                kat.respect.b2.util.TargetSync.set(synced);
-                return synced;
-            }
-        }
-
-        double maxRange = Math.max(range.getValue(), aimRange.getValue());
-        double bestDistSq = maxRange * maxRange;
-        Entity best = null;
-
-        for (Entity entity : mc.level.getEntities(mc.player, mc.player.getBoundingBox().inflate(maxRange))) {
-            if (!isValidTarget(entity, aimRange.getValue())) continue;
-            double distSq = mc.player.distanceToSqr(entity);
-            if (distSq < bestDistSq && mc.player.hasLineOfSight(entity)) {
-                if (fov.getValue() < 360.0) {
-                    float[] rot = calculateAdvancedRotations(mc.player, entity);
-                    float yawDiff = Math.abs(RotationHandler.getAngleDifference(rot[0], mc.player.getYRot()));
-                    float pitchDiff = Math.abs(rot[1] - mc.player.getXRot());
-                    if (Math.hypot(yawDiff, pitchDiff) > fov.getValue() / 2.0) continue;
-                }
-                bestDistSq = distSq;
-                best = entity;
-            }
-        }
-        if (best != null) {
-            kat.respect.b2.util.TargetSync.set(best);
-        }
-        return best;
-    }
-
-    // ==================== DriveMace Auto Rocket ====================
-
-    private void handleDiveMace() {
-        if (mc.player == null || mc.level == null || mc.gameMode == null) {
-            resetDive(false);
-            return;
-        }
-
-        tickDiveGlideJump();
-
-        if (diveState == DIVE_IDLE) {
-            if (readyToDive()) {
-                startDive();
-            }
-            return;
-        }
-
-        if (mc.screen != null || mc.player.isUsingItem()) {
-            return;
-        }
-
-        tickDiveFallStart();
-
-        // Rocket Juice is consumed when we collide with the entity or hit the ground
-        if (mc.player.onGround() || (diveTarget != null && distanceTo(diveTarget) < 1.2)) {
-            rocketJuiceUntil = 0L;
-        }
-
-        tickDiveState();
-
-        if (shouldAimAtTarget() && diveTarget != null && validRocketTarget(diveTarget)) {
-            snapTo(diveTarget);
-        }
-    }
-
-    private boolean readyToDive() {
-        return mc.player != null
-                && mc.level != null
-                && mc.gameMode != null
-                && mc.screen == null
-                && !mc.player.isUsingItem()
-                && !mc.player.onGround()
-                && mc.player.isFallFlying()
-                && mc.player.getItemBySlot(EquipmentSlot.CHEST).is(Items.ELYTRA);
-    }
-
-    private void startDive() {
-        if (!readyToDive()) {
-            resetDive(false);
-            return;
-        }
-
-        diveTarget = findRocketTarget();
-        if (diveTarget == null) {
-            resetDive(false);
-            return;
-        }
-
-        diveOriginalSlot = PacketUtils.getSelectedSlot();
-        diveChestSlot = findChestArmorSlot();
-        if (diveChestSlot == -1 || findRocketSlot() == -1 || findDiveMaceSlot() == -1) {
-            resetDive(false);
-            return;
-        }
-
-        diveFallStartY = mc.player.getY();
-        diveState = DIVE_BOOST;
-        diveNextActionTime = 0L;
-        tickDiveState();
-    }
-
-    private void tickDiveState() {
-        long now = System.currentTimeMillis();
-        if (now < diveNextActionTime) {
-            return;
-        }
-
-        if (!validRocketTarget(diveTarget)) {
-            if (rocketLoop.getValue()) {
-                diveState = DIVE_IDLE;
-                startDive();
-            } else {
-                resetDive(true);
-            }
-            return;
-        }
-
-        if (diveState == DIVE_BOOST) {
-            if (!boostUp(now)) {
-                resetDive(true);
-                return;
-            }
-            diveState = DIVE_CLIMB;
-            diveNextActionTime = now + rocketDropDelay.getValue().longValue();
-            return;
-        }
-
-        if (diveState == DIVE_CLIMB) {
-            if (!mc.player.isFallFlying()) {
-                resetDive(true);
-                return;
-            }
-            if (mode.getValue() == Mode.SILENT) {
-                RotationHandler.setSilent(mc.player.getYRot(), DIVE_RECOVERY_PITCH, 10.0f);
-            } else {
-                mc.player.setXRot(DIVE_RECOVERY_PITCH);
-            }
-            if (mc.player.getY() >= climbHeight() || now - diveLastFireworkTime < rocketFireworkDelay.getValue().longValue()) {
-                if (mc.player.getY() >= climbHeight()) {
-                    diveFallStartY = mc.player.getY();
-                    diveState = DIVE_CHASE;
-                }
-                return;
-            }
-            if (!boostUp(now)) {
-                resetDive(true);
-            }
-            return;
-        }
-
-        if (diveState == DIVE_CHASE) {
-            if (!mc.player.isFallFlying()) {
-                // Ping can make us touch the ground mid-dive, which kills the glide.
-                // Instead of ending the combo, hop back up and re-glide.
-                if (tryRecoverGround(now)) {
-                    return;
-                }
-                resetDive(true);
-                return;
-            }
-            if (distanceTo(diveTarget) <= rocketAttackRange.getValue() && diveFallDistance() >= minFallDistance.getValue()) {
-                diveState = DIVE_DROP_ELYTRA;
-            }
-            return;
-        }
-
-        if (diveState == DIVE_DROP_ELYTRA) {
-            if (!dropElytra()) {
-                resetDive(true);
-                return;
-            }
-            diveState = DIVE_ATTACK;
-            diveNextActionTime = now + rocketAttackDelay.getValue().longValue();
-            return;
-        }
-
-        if (diveState == DIVE_ATTACK) {
-            if (distanceTo(diveTarget) > rocketAttackRange.getValue() + 1.0 || diveFallDistance() < minFallDistance.getValue()) {
-                resetDive(true);
-                return;
-            }
-            if (!switchDiveMace() || !diveAttack(diveTarget)) {
-                resetDive(true);
-                return;
-            }
-            // Wind Burst bounced us back up and the rocket still has juice left —
-            // chain another dive hit instead of re-equipping immediately.
-            if (rocketJuice.getValue()
-                    && now < rocketJuiceUntil
-                    && !mc.player.onGround()
-                    && mc.player.getItemBySlot(EquipmentSlot.CHEST).is(Items.ELYTRA)) {
-                diveState = DIVE_CHASE;
-                return;
-            }
-            diveState = DIVE_REEQUIP;
-            diveNextActionTime = now + rocketReequipDelay.getValue().longValue();
-            return;
-        }
-
-        if (diveState == DIVE_REEQUIP) {
-            if (!reequipElytra()) {
-                resetDive(true);
-                return;
-            }
-            diveState = DIVE_GLIDE;
-            diveNextActionTime = now + rocketGlideDelay.getValue().longValue();
-            return;
-        }
-
-        if (diveState == DIVE_GLIDE) {
-            if (!startGlide(now)) {
-                if (now > diveGlideStartDeadline) {
-                    resetDive(true);
-                }
-                return;
-            }
-            if (rocketLoop.getValue()) {
-                diveState = DIVE_RECOVERY_BOOST;
-                diveNextActionTime = now + rocketGlideDelay.getValue().longValue();
-            } else {
-                resetDive(true);
-            }
-            return;
-        }
-
-        if (diveState == DIVE_RECOVERY_BOOST) {
-            if (!startGlide(now)) {
-                if (tryRecoverGround(now)) {
-                    return;
-                }
-                if (now > diveGlideStartDeadline) {
-                    resetDive(true);
-                }
-                return;
-            }
-            if (!boostUp(now)) {
-                resetDive(true);
-                return;
-            }
-            diveState = DIVE_CLIMB;
-            diveNextActionTime = now + rocketDropDelay.getValue().longValue();
-            return;
-        }
-
-        if (diveState == DIVE_RECOVER) {
-            if (now - recoverStartMs > 1500L) {
-                resetDive(true);
-                return;
-            }
-            if (mc.player.onGround()) {
-                mc.player.jumpFromGround();
-                diveGlideJumpTicks = Math.max(diveGlideJumpTicks, 2);
-                diveForcingGlideJump = true;
-                return;
-            }
-            if (mc.player.getItemBySlot(EquipmentSlot.CHEST).is(Items.ELYTRA) && startGlide(now)) {
-                // Airborne and gliding again — resume the combo
-                if (rocketJuice.getValue() && now < rocketJuiceUntil) {
-                    diveState = DIVE_CLIMB;
-                } else {
-                    diveState = DIVE_RECOVERY_BOOST;
-                }
-                diveNextActionTime = now + rocketGlideDelay.getValue().longValue();
-            } else if (now > diveGlideStartDeadline && diveGlideStartDeadline != 0L) {
-                resetDive(true);
-            }
-        }
-    }
-
-    private boolean tryRecoverGround(long now) {
-        if (!rocketRecover.getValue()) {
-            return false;
-        }
-        if (!mc.player.onGround()) {
-            return false;
-        }
-        if (!mc.player.getItemBySlot(EquipmentSlot.CHEST).is(Items.ELYTRA)) {
-            return false;
-        }
-        diveState = DIVE_RECOVER;
-        recoverStartMs = now;
-        diveGlideStartDeadline = now + DIVE_GLIDE_START_TIMEOUT;
-        return true;
-    }
-
-    private boolean boostUp(long now) {
-        if (mode.getValue() == Mode.SILENT) {
-            RotationHandler.setSilent(mc.player.getYRot(), DIVE_RECOVERY_PITCH, 10.0f);
-        } else {
-            mc.player.setXRot(DIVE_RECOVERY_PITCH);
-        }
-        // Rocket Juice: a duration-3 rocket keeps boosting for a while after firing.
-        // If we never flew into the target (offset aim), the remaining juice still pushes
-        // us, so we can keep climbing without wasting another rocket.
-        if (rocketJuice.getValue() && now < rocketJuiceUntil) {
-            return true;
-        }
-        return useFirework(now);
-    }
-
-    private double climbHeight() {
-        return diveTarget == null ? mc.player.getY() : diveTarget.getY() + rocketHeightAboveTarget.getValue();
-    }
-
-    private boolean useFirework(long now) {
-        int fireworkSlot = findRocketSlot();
-        if (fireworkSlot == -1) {
-            return false;
-        }
-        ItemStack stack = mc.player.getInventory().getItem(fireworkSlot);
-        selectDiveSlot(fireworkSlot);
-        boolean accepted = mc.gameMode.useItem(mc.player, InteractionHand.MAIN_HAND).consumesAction();
-        if (accepted) {
-            mc.player.swing(InteractionHand.MAIN_HAND);
-            diveLastFireworkTime = now;
-            rocketJuiceUntil = now + rocketJuiceMs(stack);
-        }
-        return accepted;
-    }
-
-    private long rocketJuiceMs(ItemStack rocket) {
-        // Vanilla lifetime: (flightDuration + 1) * 10 ticks + small random. Keep a safety margin.
-        int flightDuration = 1;
-        Fireworks fireworks = rocket.get(DataComponents.FIREWORKS);
-        if (fireworks != null) {
-            flightDuration = Math.max(1, fireworks.flightDuration());
-        }
-        return Math.max(250L, ((flightDuration + 1L) * 10L - 5L) * 50L);
-    }
-
-    private boolean dropElytra() {
-        if (!mc.player.getItemBySlot(EquipmentSlot.CHEST).is(Items.ELYTRA)) {
-            return true;
-        }
-        if (diveChestSlot == -1 || !isChestArmor(mc.player.getInventory().getItem(diveChestSlot))) {
-            diveChestSlot = findChestArmorSlot();
-        }
-        if (diveChestSlot == -1) {
-            return false;
-        }
-        selectDiveSlot(diveChestSlot);
-        boolean accepted = mc.gameMode.useItem(mc.player, InteractionHand.MAIN_HAND).consumesAction();
-        if (accepted) {
-            mc.player.swing(InteractionHand.MAIN_HAND);
-            diveElytraSlot = diveChestSlot;
-        }
-        return accepted;
-    }
-
-    private boolean switchDiveMace() {
-        int slot = findDiveMaceSlot();
-        if (slot == -1) {
-            return false;
-        }
-        selectDiveSlot(slot);
-        return mc.player.getMainHandItem().is(Items.MACE);
-    }
-
-    private boolean diveAttack(Entity entity) {
-        long now = System.currentTimeMillis();
-        if (now - diveLastAttackTime < rocketAttackDelay.getValue().longValue()) {
-            return false;
-        }
-        executeAttack(entity);
-        diveLastAttackTime = now;
-        return true;
-    }
-
-    private boolean reequipElytra() {
-        if (mc.player.getItemBySlot(EquipmentSlot.CHEST).is(Items.ELYTRA)) {
-            return true;
-        }
-        if (diveElytraSlot == -1 || !mc.player.getInventory().getItem(diveElytraSlot).is(Items.ELYTRA)) {
-            diveElytraSlot = findDiveElytraSlot();
-        }
-        if (diveElytraSlot == -1) {
-            return false;
-        }
-        selectDiveSlot(diveElytraSlot);
-        boolean accepted = mc.gameMode.useItem(mc.player, InteractionHand.MAIN_HAND).consumesAction();
-        if (accepted) {
-            mc.player.swing(InteractionHand.MAIN_HAND);
-        }
-        return accepted;
-    }
-
-    private boolean startGlide(long now) {
-        if (mc.player.onGround() || !mc.player.getItemBySlot(EquipmentSlot.CHEST).is(Items.ELYTRA)) {
-            return false;
-        }
-        if (mc.player.isFallFlying()) {
-            diveGlideStartDeadline = 0L;
-            return true;
-        }
-        if (diveGlideStartDeadline == 0L) {
-            diveGlideStartDeadline = now + DIVE_GLIDE_START_TIMEOUT;
-        }
-        if (now > diveGlideStartDeadline) {
-            return false;
-        }
-        diveGlideJumpTicks = Math.max(diveGlideJumpTicks, 2);
-        diveForcingGlideJump = true;
-        mc.options.keyJump.setDown(true);
-        return false;
-    }
-
-    private void tickDiveGlideJump() {
-        if (diveGlideJumpTicks > 0) {
-            mc.options.keyJump.setDown(true);
-            diveGlideJumpTicks--;
-        } else if (diveForcingGlideJump) {
-            mc.options.keyJump.setDown(false);
-            diveForcingGlideJump = false;
-        }
-    }
-
-    private boolean shouldAimAtTarget() {
-        return diveState != DIVE_IDLE
-                && diveState != DIVE_GLIDE
-                && diveState != DIVE_RECOVERY_BOOST
-                && diveState != DIVE_CLIMB;
-    }
-
-    private Entity findRocketTarget() {
-        Entity best = null;
-        double bestScore = Double.MAX_VALUE;
-        // AABB-bounded query: entitiesForRendering() iterates every entity in the loaded
-        // world, and the line-of-sight raycast below is per entity — full-world scan every
-        // tick on the main thread tanks FPS on any busy server.
-        double rocketRange = rocketTargetRange.getValue();
-        for (Entity entity : mc.level.getEntities(mc.player, mc.player.getBoundingBox().inflate(rocketRange))) {
-            if (!validRocketTarget(entity) || !mc.player.hasLineOfSight(entity)) {
-                continue;
-            }
-            double distance = distanceTo(entity);
-            if (distance > rocketRange) {
-                continue;
-            }
-            float[] rotation = rotationTo(aimPoint(entity));
-            double fovDistance = Math.hypot(yawDistance(rotation[0], mc.player.getYRot()),
-                    rotation[1] - mc.player.getXRot());
-            if (rocketSnapFov.getValue() < 360.0 && fovDistance > rocketSnapFov.getValue() / 2.0) {
-                continue;
-            }
-            double score = distance + fovDistance * 0.75;
-            if (score < bestScore) {
-                bestScore = score;
-                best = entity;
-            }
-        }
-        return best;
-    }
-
-    private boolean validRocketTarget(Entity entity) {
-        if (entity == null || entity == mc.player || entity == mc.getCameraEntity()) return false;
-        if (!(entity instanceof LivingEntity living) || !living.isAlive()) return false;
-        if (mc.player.distanceTo(entity) > rocketTargetRange.getValue()) return false;
-        if (!mc.player.hasLineOfSight(entity)) return false;
-
-        if (entity instanceof Player) {
-            return targetPlayers.getValue();
-        } else {
-            return targetMobs.getValue();
-        }
-    }
-
-    private Vec3 aimPoint(Entity entity) {
-        AABB box = entity.getBoundingBox();
-        double aimY = Mth.clamp(entity.getEyeY() - 0.2, box.minY + 0.1, box.maxY - 0.1);
-        return new Vec3((box.minX + box.maxX) * 0.5, aimY, (box.minZ + box.maxZ) * 0.5);
-    }
-
-    private float[] rotationTo(Vec3 position) {
-        Vec3 difference = position.subtract(mc.player.getEyePosition());
-        double horizontal = Math.sqrt(difference.x * difference.x + difference.z * difference.z);
-        float yaw = (float) Math.toDegrees(Math.atan2(difference.z, difference.x)) - 90.0F;
-        float pitch = (float) -Math.toDegrees(Math.atan2(difference.y, horizontal));
-        return new float[]{yaw, Mth.clamp(pitch, -90.0F, 90.0F)};
-    }
-
-    private void snapTo(Entity entity) {
-        float[] rotation = rotationTo(diveAimPoint(entity));
-        if (rocketPathfind.getValue()) {
-            rotation = steerAroundBlocks(rotation);
-        }
-        long now = System.nanoTime();
-        double delta = diveLastAimTime == 0L ? 0.016 : Math.min(0.1, (now - diveLastAimTime) / 1.0E9);
-        float yawDiff = yawDistance(rotation[0], mc.player.getYRot());
-        float pitchDiff = rotation[1] - mc.player.getXRot();
-        float blend = Mth.clamp((float) (1.0 - Math.exp(-DIVE_AIM_RESPONSE * delta)), 0.0F, 1.0F);
-        float newYaw = mc.player.getYRot() + yawDiff * blend;
-        float newPitch = Mth.clamp(mc.player.getXRot() + pitchDiff * blend, -90.0F, 90.0F);
-        if (mode.getValue() == Mode.SILENT) {
-            RotationHandler.setSilent(newYaw, newPitch, 10.0f);
-        } else {
-            mc.player.setYRot(newYaw);
-            mc.player.setXRot(newPitch);
-            mc.player.yRotO = newYaw;
-            mc.player.xRotO = newPitch;
-        }
-        diveLastAimTime = now;
-    }
-
-    /**
-     * Aim offset: dive at a point next to the target instead of dead center.
-     * Flying straight into the entity consumes the firework boost (rocket juice);
-     * offsetting keeps the boost alive so it can carry the follow-up hits.
-     */
-    private Vec3 diveAimPoint(Entity entity) {
-        Vec3 center = aimPoint(entity);
-        double offset = rocketAimOffset.getValue();
-        if (offset <= 0.0) {
-            return center;
-        }
-        Vec3 eye = mc.player.getEyePosition();
-        double dx = center.x - eye.x;
-        double dz = center.z - eye.z;
-        double horizontal = Math.sqrt(dx * dx + dz * dz);
-        if (horizontal < 1.0E-4) {
-            return center;
-        }
-        // Perpendicular direction to the approach vector — aim beside the target
-        double perpX = -dz / horizontal;
-        double perpZ = dx / horizontal;
-        return center.add(perpX * offset, 0.0, perpZ * offset);
-    }
-
-    /**
-     * Lightweight pathfind: probe along the current dive rotation; if a solid block
-     * is in the way, pitch up to fly over it or yaw sideways to slip around it.
-     */
-    private float[] steerAroundBlocks(float[] rotation) {
-        if (mc.player == null || mc.level == null) {
-            return rotation;
-        }
-        Vec3 eye = mc.player.getEyePosition();
-        double probe = Math.min(6.0, Math.max(2.0, mc.player.getDeltaMovement().length() * 4.0));
-
-        if (!pathBlocked(eye, rotation[0], rotation[1], probe)) {
-            return rotation;
-        }
-
-        // Try pitching up progressively until the way is clear
-        for (float up = 15.0F; up <= 60.0F; up += 15.0F) {
-            float pitch = Mth.clamp(rotation[1] - up, -90.0F, 90.0F);
-            if (!pathBlocked(eye, rotation[0], pitch, probe)) {
-                return new float[]{rotation[0], pitch};
-            }
-        }
-
-        // Try yawing left/right around the obstacle
-        for (float side = 20.0F; side <= 60.0F; side += 20.0F) {
-            if (!pathBlocked(eye, rotation[0] + side, rotation[1], probe)) {
-                return new float[]{rotation[0] + side, rotation[1]};
-            }
-            if (!pathBlocked(eye, rotation[0] - side, rotation[1], probe)) {
-                return new float[]{rotation[0] - side, rotation[1]};
-            }
-        }
-
-        return rotation;
-    }
-
-    private boolean pathBlocked(Vec3 from, float yaw, float pitch, double distance) {
-        float yawRad = (float) Math.toRadians(-yaw) - (float) Math.PI;
-        float pitchRad = (float) Math.toRadians(-pitch);
-        double dx = Math.cos(yawRad) * Math.cos(pitchRad);
-        double dy = Math.sin(pitchRad);
-        double dz = Math.sin(yawRad) * Math.cos(pitchRad);
-        for (double d = 0.5; d <= distance; d += 0.5) {
-            BlockPos pos = BlockPos.containing(from.x + dx * d, from.y + dy * d, from.z + dz * d);
-            if (!mc.level.getBlockState(pos).getCollisionShape(mc.level, pos).isEmpty()) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private float yawDistance(float targetYaw, float currentYaw) {
-        double radians = Math.toRadians(targetYaw - currentYaw);
-        return Mth.clamp((float) Math.toDegrees(Math.atan2(Math.sin(radians), Math.cos(radians))), -180.0F, 180.0F);
-    }
-
-    private double distanceTo(Entity entity) {
-        Vec3 eye = mc.player.getEyePosition();
-        AABB box = entity.getBoundingBox();
-        double x = Mth.clamp(eye.x, box.minX, box.maxX);
-        double y = Mth.clamp(eye.y, box.minY, box.maxY);
-        double z = Mth.clamp(eye.z, box.minZ, box.maxZ);
-        return eye.distanceTo(new Vec3(x, y, z));
-    }
-
-    private void tickDiveFallStart() {
-        if (mc.player.onGround()) {
-            diveFallStartY = Double.NaN;
-            return;
-        }
-        double currentY = mc.player.getY();
-        if (Double.isNaN(diveFallStartY) || currentY > diveFallStartY) {
-            diveFallStartY = currentY;
-        }
-    }
-
-    private double diveFallDistance() {
-        return Double.isNaN(diveFallStartY) ? 0.0 : Math.max(0.0, diveFallStartY - mc.player.getY());
-    }
-
-    private int findChestArmorSlot() {
-        for (int slot = 0; slot < 9; slot++) {
-            if (isChestArmor(mc.player.getInventory().getItem(slot))) {
-                return slot;
-            }
-        }
-        return -1;
-    }
-
-    private int findDiveElytraSlot() {
-        for (int slot = 0; slot < 9; slot++) {
-            if (mc.player.getInventory().getItem(slot).is(Items.ELYTRA)) {
-                return slot;
-            }
-        }
-        return -1;
-    }
-
-    private int findDiveMaceSlot() {
-        int fallback = -1;
-        for (int slot = 0; slot < 9; slot++) {
-            ItemStack stack = mc.player.getInventory().getItem(slot);
-            if (!stack.is(Items.MACE)) {
-                continue;
-            }
-            if (fallback == -1) {
-                fallback = slot;
-            }
-            var enchants = stack.getEnchantments();
-            if (enchants != null) {
-                String str = enchants.toString().toLowerCase();
-                if (str.contains("density")) {
-                    return slot;
-                }
-                for (var entry : enchants.entrySet()) {
-                    String keyName = entry.getKey().getRegisteredName().toLowerCase();
-                    if (keyName.contains("density")) {
-                        return slot;
-                    }
-                }
-            }
-        }
-        return fallback;
-    }
-
-    private boolean isChestArmor(ItemStack stack) {
-        Equippable equippable = stack.get(DataComponents.EQUIPPABLE);
-        return equippable != null && equippable.slot() == EquipmentSlot.CHEST;
-    }
-
-    private boolean selectDiveSlot(int slot) {
-        if (slot < 0 || slot >= 9) {
-            return false;
-        }
-        PacketUtils.setSelectedSlot(slot);
-        return true;
-    }
-
-    private void resetDive(boolean restoreSlot) {
-        if (restoreSlot && diveOriginalSlot >= 0 && diveOriginalSlot < 9) {
-            PacketUtils.setSelectedSlot(diveOriginalSlot);
-        }
-        if (diveForcingGlideJump) {
-            mc.options.keyJump.setDown(false);
-        }
-        diveState = DIVE_IDLE;
-        diveOriginalSlot = -1;
-        diveChestSlot = -1;
-        diveElytraSlot = -1;
-        diveTarget = null;
-        diveNextActionTime = 0L;
-        diveLastAimTime = 0L;
-        diveLastAttackTime = 0L;
-        diveGlideStartDeadline = 0L;
-        diveGlideJumpTicks = 0;
-        diveForcingGlideJump = false;
-        diveFallStartY = Double.NaN;
-        rocketJuiceUntil = 0L;
-        recoverStartMs = 0L;
-    }
+    public EnumSetting<Mode> getMode() { return mode; }
+    public NumberSetting getRange() { return range; }
+    public NumberSetting getAimRange() { return aimRange; }
+    public NumberSetting getFov() { return fov; }
+    public BooleanSetting getSameTarget() { return sameTarget; }
+    public EnumSetting<AimMode> getAimMode() { return aimMode; }
+    public EnumSetting<TargetPointMode> getTargetPointMode() { return targetPointMode; }
+    public NumberSetting getAimSpeed() { return aimSpeed; }
+    public BooleanSetting getFastStunSlam() { return fastStunSlam; }
+    public NumberSetting getStunSlamDelay() { return stunSlamDelay; }
+    public BooleanSetting getDirectPackets() { return directPackets; }
+    public NumberSetting getMinFallDistance() { return minFallDistance; }
+    public BooleanSetting getCheckFalling() { return checkFalling; }
+    public NumberSetting getDensityThreshold() { return densityThreshold; }
+    public RangeSetting getReactionDelay() { return reactionDelay; }
+    public RangeSetting getDrainClicks() { return drainClicks; }
+    public BooleanSetting getAutoRocket() { return autoRocket; }
+    public BooleanSetting getRocketLoop() { return rocketLoop; }
+    public NumberSetting getRocketTargetRange() { return rocketTargetRange; }
+    public NumberSetting getRocketAttackRange() { return rocketAttackRange; }
+    public NumberSetting getRocketSnapFov() { return rocketSnapFov; }
+    public NumberSetting getRocketHeightAboveTarget() { return rocketHeightAboveTarget; }
+    public NumberSetting getRocketFireworkDelay() { return rocketFireworkDelay; }
+    public NumberSetting getRocketDropDelay() { return rocketDropDelay; }
+    public NumberSetting getRocketAttackDelay() { return rocketAttackDelay; }
+    public NumberSetting getRocketReequipDelay() { return rocketReequipDelay; }
+    public NumberSetting getRocketGlideDelay() { return rocketGlideDelay; }
+    public NumberSetting getRocketAimOffset() { return rocketAimOffset; }
+    public BooleanSetting getRocketJuice() { return rocketJuice; }
+    public BooleanSetting getRocketPathfind() { return rocketPathfind; }
+    public BooleanSetting getRocketRecover() { return rocketRecover; }
+    public BooleanSetting getTargetPlayers() { return targetPlayers; }
+    public BooleanSetting getTargetMobs() { return targetMobs; }
+    public BooleanSetting getAutoSwitch() { return autoSwitch; }
+    public BooleanSetting getStayOnMace() { return stayOnMace; }
+    public BooleanSetting getSwapBackOnHit() { return swapBackOnHit; }
+    public BooleanSetting getRetrySlam() { return retrySlam; }
+    public NumberSetting getRetryDelay() { return retryDelay; }
+    public BooleanSetting getSpearDtap() { return spearDtap; }
+
+    public RocketDiveHandler getRocketDiveHandler() { return rocketDiveHandler; }
+    public ShieldBreakHandler getShieldBreakHandler() { return shieldBreakHandler; }
+    public AutoMaceTargeting getTargeting() { return targeting; }
+
+    public int getSavedSlot() { return savedSlot; }
+    public void setSavedSlot(int slot) { this.savedSlot = slot; }
+    public boolean isMaceHit() { return maceHit; }
 }

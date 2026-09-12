@@ -7,9 +7,6 @@ import net.minecraft.client.input.MouseButtonEvent;
 import org.lwjgl.nanovg.NVGColor;
 import org.lwjgl.nanovg.NVGPaint;
 
-/**
- * Modern smooth-scrolling container entity with inertial damping and sleek slim scrollbar.
- */
 public class UIScrollContainer extends UIEntity {
 
     private float scrollY = 0f;
@@ -39,13 +36,12 @@ public class UIScrollContainer extends UIEntity {
         if (targetScrollY < maxScroll) targetScrollY = maxScroll;
         if (targetScrollY > 0f) targetScrollY = 0f;
 
-        // Animate scroll towards target
         float dt = ClickGuiScreen.lastDt;
         float factor = 1.0f - (float) Math.exp(-18.0 * dt);
         scrollY += (targetScrollY - scrollY) * factor;
         if (Math.abs(targetScrollY - scrollY) < 0.2f) scrollY = targetScrollY;
 
-        float availW = Math.max(0f, width - padLeft - padRight - 6f); // reserve 6px for scrollbar
+        float availW = Math.max(0f, width - padLeft - padRight - 6f);
         float curX = x + padLeft;
         float curY = y + padTop + scrollY;
 
@@ -147,7 +143,6 @@ public class UIScrollContainer extends UIEntity {
         float contentH = computeInnerHeight();
         if (contentH <= height) return;
 
-        // Scrollbar
         long now = System.currentTimeMillis();
         boolean active = (now - (long) lastScrollActivity) < 1500L || hovered;
         float scrollAlpha = anim("scrollbarAlpha", active ? 1.0f : 0.0f, 8.0f);
@@ -164,11 +159,9 @@ public class UIScrollContainer extends UIEntity {
         float scrollPct = maxScroll != 0 ? (scrollY / maxScroll) : 0f;
         float thumbY = trackY + (trackH - thumbH) * scrollPct;
 
-        // Track
         NvgUtil.setColor(col, 0x10FFFFFF, scrollAlpha);
         NvgUtil.fillRounded(vg, col, trackX, trackY, trackW, trackH, 1.5f);
 
-        // Thumb
         GuiTheme theme = GuiTheme.current();
         int thumbColor = theme.accentColor | 0xFF000000;
         NvgUtil.setColor(col, thumbColor, scrollAlpha * 0.75f);

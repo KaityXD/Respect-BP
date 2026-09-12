@@ -24,11 +24,6 @@ import net.minecraft.world.item.ShieldItem;
 import net.minecraft.world.item.SplashPotionItem;
 import org.lwjgl.glfw.GLFW;
 
-/**
- * InvItems — finds an item anywhere in the inventory and silently moves it
- * into the chosen hotbar slot while the key is held. Swaps it back on
- * release. No inventory screen, no state machine, no garbage.
- */
 public final class InvItems extends Module {
 
     public enum ItemChoice {
@@ -71,7 +66,7 @@ public final class InvItems extends Module {
     private final BooleanSetting swapBack = new BooleanSetting("Swap Back", "Put the item back when the key is released", true);
 
     private boolean held = false;
-    private int swappedSource = -1; // container slot of the item we moved
+    private int swappedSource = -1;
     private boolean usedThisSwap = false;
 
     public InvItems() {
@@ -98,7 +93,7 @@ public final class InvItems extends Module {
             swappedSource = -1;
             return;
         }
-        if (mc.screen != null) return; // don't fight any open screen
+        if (mc.screen != null) return;
 
         boolean pressed = isPressed();
         if (pressed && !held) {
@@ -126,13 +121,10 @@ public final class InvItems extends Module {
         int target = slot.getValueInt() - 1;
         if (target < 0 || target > 8) return;
 
-        // already there — still select + use it if asked
         if (!matchesItem(mc.player.getInventory().getItem(target))) {
             int source = findMatchingSlot(target);
             if (source == -1) return;
 
-            // sync the exact position first, then freeze like an open inventory:
-            // Grim flags container clicks while moving
             PacketUtils.sendCurrentPositionAndRotation();
             kat.respect.b2.bridge.MovementBridge.freezeInput(2);
             PacketUtils.handleSlotClick(mc.player.inventoryMenu, source, target, ContainerInput.SWAP);
@@ -164,7 +156,6 @@ public final class InvItems extends Module {
         swappedSource = -1;
     }
 
-    /** Container slot of a matching item: other hotbar first (36+i), then inventory (i). */
     private int findMatchingSlot(int targetHotbar) {
         if (mc.player == null) return -1;
         var inv = mc.player.getInventory();

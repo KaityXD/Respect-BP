@@ -11,9 +11,6 @@ import org.lwjgl.nanovg.NVGPaint;
 
 import java.util.function.Consumer;
 
-/**
- * Modern keybind selector pill entity.
- */
 public class UIKeybind extends UIEntity {
 
     private static UIKeybind activeListening = null;

@@ -36,14 +36,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * BlockESP — finds and highlights configured blocks in the loaded world.
- *
- * A background sweep (run in small per-tick budgets so the client never
- * stalls) walks every loaded chunk around the player and caches matching
- * block positions; the render pass draws a translucent box per hit. Useful
- * for spotting ores, base blocks, TNT and anything else by id.
- */
 public class BlockESP extends Module {
 
     private final BooleanSetting coal = new BooleanSetting("Coal", "Show coal ore", false);
@@ -78,7 +70,6 @@ public class BlockESP extends Module {
     private volatile Set<Block> wanted = Set.of();
     private final Map<BlockPos, Block> found = new ConcurrentHashMap<>();
 
-    // sweep state
     private int sweepX0;
     private int sweepZ0;
     private int sweepCol = -1;
@@ -163,10 +154,6 @@ public class BlockESP extends Module {
     protected void onDisable() {
         found.clear();
     }
-
-    // ------------------------------------------------------------------
-    // Background sweep — walks the loaded world in small per-tick budgets
-    // ------------------------------------------------------------------
 
     @EventHandler
     public void onTick(TickEvent event) {
@@ -262,7 +249,6 @@ public class BlockESP extends Module {
         }
     }
 
-    /** Drops entries that moved out of range, then trims to the closest MAX_BLOCKS. */
     private void pruneCache() {
         if (mc.player == null) {
             found.clear();
@@ -291,10 +277,6 @@ public class BlockESP extends Module {
             }
         }
     }
-
-    // ------------------------------------------------------------------
-    // Rendering
-    // ------------------------------------------------------------------
 
     @EventHandler
     public void onRender3D(Render3DEvent event) {

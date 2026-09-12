@@ -18,14 +18,6 @@ import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import org.lwjgl.glfw.GLFW;
 
-/**
- * WTap — port of Starware's WTap.
- *
- * Resets sprinting right after an attack to deal extra knockback. Two
- * methods: PACKET (spoofs STOP_SPRINTING then START_SPRINTING next tick)
- * and KEYBOARD (physically releases the W key for a randomized tick count,
- * with W-tap / S-tap variants).
- */
 public final class WTap extends Module {
 
     private final EnumSetting<TapType> tapType = new EnumSetting<>("Tap Type", TapType.W_TAP);
@@ -50,11 +42,9 @@ public final class WTap extends Module {
     private int lastAttackTick = -1;
     private int currentTick = 0;
 
-    // Packet Mode variables
     private boolean packetResetActive = false;
     private int packetResetTicksRemaining = 0;
 
-    // Keyboard Mode variables
     private boolean keyboardResetActive = false;
     private int keyboardResetTicksRemaining = 0;
 
@@ -87,7 +77,6 @@ public final class WTap extends Module {
 
         currentTick++;
 
-        // Handle Packet Mode restore
         if (packetResetActive) {
             packetResetTicksRemaining--;
             if (packetResetTicksRemaining <= 0) {
@@ -98,7 +87,6 @@ public final class WTap extends Module {
             }
         }
 
-        // Handle Keyboard Mode restore
         if (keyboardResetActive) {
             keyboardResetTicksRemaining--;
             if (keyboardResetTicksRemaining <= 0) {
@@ -118,7 +106,7 @@ public final class WTap extends Module {
     public void onPacketSend(PacketEvent event) {
         if (!isEnabled()) return;
         if (event.isSend() && event.getPacket() instanceof ServerboundInteractPacket interactPacket) {
-            // Hand is null for attack action
+
             if (interactPacket.hand() == null) {
                 if (mc.hitResult instanceof EntityHitResult hit && mc.hitResult.getType() == HitResult.Type.ENTITY) {
                     if (hit.getEntity() instanceof LivingEntity target) {
@@ -134,7 +122,6 @@ public final class WTap extends Module {
 
         if (lastAttackTick == currentTick) return;
 
-        // Range check
         double distance = mc.player.distanceTo(target);
         if (distance < range.getMinValue() || distance > range.getMaxValue()) {
             return;
@@ -146,10 +133,9 @@ public final class WTap extends Module {
         if (onlyGround.getValue() && !mc.player.onGround()) return;
 
         if (mode.getValue() == Mode.PACKET) {
-            // Send STOP_SPRINTING packet immediately
+
             PacketUtils.send(new ServerboundPlayerCommandPacket(mc.player, ServerboundPlayerCommandPacket.Action.STOP_SPRINTING));
 
-            // Queue START_SPRINTING packet for next tick
             packetResetActive = true;
             packetResetTicksRemaining = 1;
         } else if (mode.getValue() == Mode.KEYBOARD) {
@@ -157,21 +143,19 @@ public final class WTap extends Module {
 
             if (tapType.getValue() == TapType.W_TAP) {
                 if (isWKeyDown()) {
-                    // Release W key
+
                     mc.options.keyUp.setDown(false);
 
-                    // Queue key restore
                     keyboardResetActive = true;
                     keyboardResetTicksRemaining = delay;
                 }
             } else if (tapType.getValue() == TapType.S_TAP) {
-                // S-Tap: Release W key to stop forward momentum AND press S key to move backwards
+
                 if (isWKeyDown()) {
                     mc.options.keyUp.setDown(false);
                 }
                 mc.options.keyDown.setDown(true);
 
-                // Queue key restore
                 keyboardResetActive = true;
                 keyboardResetTicksRemaining = delay;
             }
@@ -192,7 +176,7 @@ public final class WTap extends Module {
         if (tapType.getValue() == TapType.W_TAP) {
             mc.options.keyUp.setDown(isWKeyDown());
         } else {
-            // Restore both forward and back keys
+
             mc.options.keyUp.setDown(isWKeyDown());
             mc.options.keyDown.setDown(isSKeyDown());
         }

@@ -8,10 +8,6 @@ import org.lwjgl.nanovg.NVGPaint;
 
 import java.util.function.Consumer;
 
-/**
- * Modern smooth slider entity for numeric settings.
- * Features rounded track, animated accent fill, circular glowing thumb, and value readout.
- */
 public class UISlider extends UIEntity {
 
     private String label = "";
@@ -51,7 +47,6 @@ public class UISlider extends UIEntity {
         int fontColor = theme.fontColor | 0xFF000000;
         int dimColor = theme.dimText;
 
-        // Header line: Label on left, formatted value on right
         if (!label.isEmpty()) {
             NvgUtil.setColor(col, fontColor);
             NvgUtil.drawText(vg, col, label, x, y + 1f, 9.5f, NvgUtil.ALIGN_LEFT_TOP);
@@ -63,17 +58,14 @@ public class UISlider extends UIEntity {
         NvgUtil.setColor(col, accentColor);
         NvgUtil.drawText(vg, col, valStr, x + width, y + 1f, 9.5f, NvgUtil.ALIGN_RIGHT_TOP);
 
-        // Track bar
         float trackY = y + 16f;
         float trackH = 4f;
         float trackR = 2f;
         float trackW = width;
 
-        // Background track
         NvgUtil.setColor(col, 0xFF222033);
         NvgUtil.fillRounded(vg, col, x, trackY, trackW, trackH, trackR);
 
-        // Filled progress
         double pct = max > min ? Math.max(0.0, Math.min(1.0, (value - min) / (max - min))) : 0.0;
         float fillTarget = (float) (trackW * pct);
         float fillW = anim("fill", fillTarget, 20.0f);
@@ -84,17 +76,14 @@ public class UISlider extends UIEntity {
             NvgUtil.fillRounded(vg, col, x, trackY, fillW, trackH, trackR);
         }
 
-        // Knob thumb
         float knobRadius = (hovered || dragging) ? 6f : 5f;
         float knobAnimR = anim("knobR", knobRadius, 14.0f);
         float knobCx = x + fillW;
         float knobCy = trackY + trackH * 0.5f;
 
-        // Knob glow / shadow
         NvgUtil.setColor(col, 0x40000000);
         NvgUtil.fillCircle(vg, col, knobCx, knobCy + 1f, knobAnimR);
 
-        // Knob body
         NvgUtil.setColor(col, 0xFFFFFFFF);
         NvgUtil.fillCircle(vg, col, knobCx, knobCy, knobAnimR);
         NvgUtil.setColor(col, accentColor);

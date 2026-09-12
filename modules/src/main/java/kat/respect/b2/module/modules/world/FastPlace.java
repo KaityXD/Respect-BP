@@ -15,9 +15,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.SpawnEggItem;
 
-/**
- * FastPlace — Reduces or removes right-click delay for placing blocks and using items.
- */
 public class FastPlace extends Module {
 
     public enum Mode {
@@ -91,7 +88,6 @@ public class FastPlace extends Module {
             return item instanceof BlockItem;
         }
 
-        // Mode.CUSTOM
         if (blocks.getValue() && item instanceof BlockItem) return true;
         if (crystals.getValue() && item.equals(Items.END_CRYSTAL)) return true;
         if (expBottles.getValue() && item.equals(Items.EXPERIENCE_BOTTLE)) return true;

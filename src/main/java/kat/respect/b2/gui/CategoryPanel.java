@@ -26,7 +26,6 @@ public class CategoryPanel {
 
     private int scrollOffset = 0;
 
-    /** Screen height from the last render — used to clip hit tests to the visible band. */
     private float lastScreenH = 720f;
 
     private final List<ModuleButton> allButtons = new ArrayList<>();
@@ -54,7 +53,6 @@ public class CategoryPanel {
         applySearchFilter();
     }
 
-    /** Filters the module list by name/description (case-insensitive). Empty query shows everything. */
     public void setSearchFilter(String query) {
         searchFilter = query == null ? "" : query.trim().toLowerCase();
         applySearchFilter();
@@ -77,7 +75,6 @@ public class CategoryPanel {
         scrollOffset = 0;
     }
 
-    /** Whether the current filter leaves any buttons visible (used to hide empty panels). */
     public boolean hasMatches() {
         return !buttons.isEmpty();
     }
@@ -162,11 +159,13 @@ public class CategoryPanel {
         clampPosition(screenW, screenH);
         updateCounterTag();
 
+        for (int i = 0; i < allButtons.size(); i++) {
+            allButtons.get(i).updateAnimations();
+        }
+
         int headerH = getHeaderHeight();
         int contentH = getTotalContentHeight();
-        // The panel only owns (draws and accepts clicks for) the region between
-        // its header and the bottom of the screen. Anything past that is not
-        // rendered, so a tall panel can never overlap panels below it.
+
         float visibleContentH = collapsed ? 0f : Math.max(0f, screenH - y - headerH - 4f);
         float panelH = headerH + Math.min(contentH, visibleContentH);
         boolean headerHovered = isHeaderHovered((int) mouseX, (int) mouseY);
@@ -179,25 +178,21 @@ public class CategoryPanel {
         GuiTheme theme = GuiTheme.current();
         float radius = GuiTheme.radius();
 
-        // Soft drop shadow, then the translucent body with a hairline border.
         NvgUtil.drawShadow(vg, col, x, y, width, panelH, radius, 0xFF000000);
         NvgUtil.setColor(col, theme.panelBg);
         NvgUtil.fillRounded(vg, col, x, y, width, panelH, radius);
         NvgUtil.setColor(col, GuiTheme.BORDER);
         NvgUtil.strokeRounded(vg, col, x - 0.5f, y - 0.5f, width + 1f, panelH + 1f, radius, 1f);
 
-        // Header: translucent accent tint + accent underline.
         int headerTint = NvgUtil.withAlpha(headerColor, headerHovered ? 0x74 : 0x50);
         NvgUtil.setColor(col, headerTint);
         NvgUtil.fillRoundedTop(vg, col, x, y, width, headerH, radius);
         NvgUtil.setColor(col, accentColor | 0xFF000000);
         NvgUtil.fillRect(vg, col, x + 1f, y + headerH - 1.5f, width - 2f, 1.5f);
 
-        // Dynamic font size & Y offset based on header height
         float fontSize = headerH >= 22 ? 11.0f : (headerH >= 18 ? 10.2f : 9.5f);
         float textOffsetY = (headerH - fontSize) / 2f - 0.5f;
 
-        // Category Icon
         float iconCx = x + 12f;
         float iconCy = y + headerH * 0.5f;
         int iconCol = fontColor | 0xFF000000;
@@ -210,11 +205,9 @@ public class CategoryPanel {
             case INTERFACE -> kat.respect.b2.gui.entity.UIIcon.drawInterface(vg, col, iconCx, iconCy, 11f, iconCol);
         }
 
-        // Header Title (Left-aligned, Font Color)
         NvgUtil.setColor(col, fontColor | 0xFF000000);
         NvgUtil.drawText(vg, col, titleText, x + 24f, y + textOffsetY, fontSize, NvgUtil.ALIGN_LEFT_TOP);
 
-        // Toggleable Module Counter Tag + Chevron
         if (ClickGuiSettings.showCounters.getValue()) {
             float tagW = NvgUtil.textWidth(vg, cachedCounterTag, fontSize - 1f) + 8f;
             float tagH = 12f;
@@ -234,7 +227,6 @@ public class CategoryPanel {
             NvgUtil.drawChevronDown(vg, col, x + width - 7f, y + headerH / 2f, 3f);
         }
 
-        // Module buttons rendering
         if (!collapsed && panelH > headerH) {
             float maxVisibleH = Math.min(contentH, visibleContentH);
             if (maxVisibleH > 0) {
@@ -265,12 +257,12 @@ public class CategoryPanel {
         int btn = event.buttonInfo().button();
 
         if (isHeaderHovered(mouseX, mouseY)) {
-            if (btn == 0) { // Left Click -> Start Drag
+            if (btn == 0) {
                 dragging = true;
                 dragOffsetX = mouseX - x;
                 dragOffsetY = mouseY - y;
                 return true;
-            } else if (btn == 1) { // Right Click -> Collapse/Expand
+            } else if (btn == 1) {
                 collapsed = !collapsed;
                 return true;
             }
@@ -283,7 +275,6 @@ public class CategoryPanel {
             float panelH = headerH + Math.min(contentH, visibleContentH);
             float visibleBottom = y + panelH;
 
-            // Clicks outside this panel's horizontal or vertical bounds are not consumed
             if (mouseX < x || mouseX > x + width || mouseY < y + headerH || mouseY > visibleBottom) {
                 return false;
             }
@@ -293,8 +284,7 @@ public class CategoryPanel {
             for (int i = 0; i < btnCount; i++) {
                 ModuleButton button = buttons.get(i);
                 int buttonH = button.getHeight();
-                // buttons below the render scissor are invisible — don't let
-                // them eat clicks meant for panels behind this one
+
                 if (currentY >= visibleBottom) break;
                 if (button.mouseClicked(event, x, currentY, width, visibleBottom)) {
                     return true;

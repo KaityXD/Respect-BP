@@ -7,13 +7,6 @@ import net.minecraft.world.phys.Vec3;
 
 import java.util.Random;
 
-/**
- * Adaptive controller: rotates toward a world-space point (recomputed every
- * update so moving targets are followed) with an optional yaw offset — the
- * HitFlick flick angle. In relative mode the rotation is expressed as an
- * offset from the player's real yaw, which gives the smooth mouse-step
- * "snap back" after a controller is released.
- */
 public class AdaptiveRotationController extends FixedRotationController implements WorldPointRotationTarget {
     private static final RotationAngles ZERO_ROTATION = new RotationAngles(0.0f, 0.0f);
 
@@ -125,7 +118,6 @@ public class AdaptiveRotationController extends FixedRotationController implemen
         super.setTargetRotation(yaw, pitch);
     }
 
-    /** Rotation from the reference eye position to the target point. */
     public RotationAngles calculateRotation(Vec3 target) {
         LocalPlayer reference = referenceEntity != null ? referenceEntity : Minecraft.getInstance().player;
         if (reference == null) {

@@ -36,16 +36,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * StashFinder — Donut SMP base/stash signal scanner.
- *
- * Budgeted per-tick sweep of the loaded world looking for the block patterns
- * hidden bases are built from: rotated (player-placed) deepslate, cobbled
- * deepslate, pistons, full beehives, grown sweet berry bushes, long dripstone
- * stalactites, light sources underground, and 1x1 vertical shafts (optionally
- * covered over by a block). Every hit renders as a through-wall box and can
- * notify once per find.
- */
 public class StashFinder extends Module {
 
     private enum Kind {
@@ -99,7 +89,6 @@ public class StashFinder extends Module {
     private final Map<BlockPos, Kind> found = new ConcurrentHashMap<>();
     private final List<Shaft> shafts = new ArrayList<>();
 
-    // sweep state
     private int sweepX0;
     private int sweepZ0;
     private int sweepCol = -1;
@@ -146,10 +135,6 @@ public class StashFinder extends Module {
         found.clear();
         shafts.clear();
     }
-
-    // ------------------------------------------------------------------
-    // Sweep
-    // ------------------------------------------------------------------
 
     @EventHandler
     public void onTick(TickEvent event) {
@@ -227,7 +212,7 @@ public class StashFinder extends Module {
                 budget--;
 
                 BlockState state = chunk.getBlockState(m.set(chunkX + lx, y, chunkZ + lz));
-                // no immutable allocation unless something was actually found
+
                 if (wantShafts) {
                     detectShaft(state, chunkX + lx, y, chunkZ + lz, level, m);
                 }
@@ -254,16 +239,11 @@ public class StashFinder extends Module {
         }
     }
 
-    // ------------------------------------------------------------------
-    // Detection
-    // ------------------------------------------------------------------
-
     private boolean passable(BlockState state) {
         if (state.isAir()) return true;
         return waterCounts.getValue() && !state.getFluidState().isEmpty();
     }
 
-    /** True when the 4 horizontal neighbors of (x,y,z) are full solid blocks. */
     private boolean solidSideWalls(int x, int y, int z, ClientLevel level, BlockPos.MutableBlockPos m) {
         for (Direction d : Direction.Plane.HORIZONTAL) {
             int nx = x + d.getStepX();
@@ -275,7 +255,6 @@ public class StashFinder extends Module {
         return true;
     }
 
-    /** Detects a 1x1 passable shaft starting at (x,y,z) (floor below is solid). */
     private void detectShaft(BlockState state, int x, int y, int z, ClientLevel level, BlockPos.MutableBlockPos m) {
         if (y >= maxY.getValue().intValue()) return;
         BlockState below = level.getBlockState(m.set(x, y - 1, z));
@@ -318,7 +297,6 @@ public class StashFinder extends Module {
         }
     }
 
-    /** Cover heuristic: common building blocks, or a lone block of its type. */
     private boolean looksPlaced(BlockState cover, int x, int y, int z) {
         String id = cover.getBlock().getDescriptionId().toLowerCase(Locale.ROOT);
         if (id.contains("cobblestone") || id.contains("stone_brick") || id.contains("plank")
@@ -342,7 +320,7 @@ public class StashFinder extends Module {
                     && state.getValue(BlockStateProperties.AXIS) != Direction.Axis.Y) {
                 return Kind.ROTATED_DEEPSLATE;
             }
-            // natural deepslate only exists below y=8 — anything above that was placed
+
             if (y >= 8 && y <= 128) {
                 return Kind.DEEPSLATE;
             }
@@ -430,10 +408,6 @@ public class StashFinder extends Module {
         return null;
     }
 
-    // ------------------------------------------------------------------
-    // Prune + notify
-    // ------------------------------------------------------------------
-
     private void prune() {
         if (mc.player == null) {
             found.clear();
@@ -480,10 +454,6 @@ public class StashFinder extends Module {
         NotificationManager.push("StashFinder", msg, NotificationManager.Type.INFO, 5000);
         ChatUtils.info("§e[StashFinder] §f" + msg);
     }
-
-    // ------------------------------------------------------------------
-    // Render
-    // ------------------------------------------------------------------
 
     @EventHandler
     public void onRender3D(Render3DEvent event) {

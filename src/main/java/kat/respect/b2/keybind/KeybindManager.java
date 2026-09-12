@@ -34,13 +34,12 @@ public final class KeybindManager {
     public void onKey(KeyEvent event) {
         if (Minecraft.getInstance().screen != null) return;
 
-        // Layer 1: binding a module's keybind
         if (bindingModule != null) {
             if (!event.isPress()) return;
             if (event.getKey() == GLFW.GLFW_KEY_ESCAPE) {
-                // ESC cancels binding - keep existing key
+
             } else if (event.getKey() == GLFW.GLFW_KEY_BACKSPACE) {
-                // BACKSPACE unbinds / removes keybind
+
                 bindingModule.setKey(GLFW.GLFW_KEY_UNKNOWN);
             } else {
                 bindingModule.setKey(event.getKey());
@@ -49,7 +48,6 @@ public final class KeybindManager {
             return;
         }
 
-        // Layer 2: KeySetting rebinding
         for (Module module : ModuleManager.INSTANCE.getModules()) {
             for (var s : module.getSettings()) {
                 if (s instanceof KeySetting ks && ks.isListening()) {
@@ -60,7 +58,6 @@ public final class KeybindManager {
             }
         }
 
-        // Layer 3: module toggles — never fire while any screen is open
         if (Minecraft.getInstance().screen != null) return;
 
         for (Module module : ModuleManager.INSTANCE.getModules()) {

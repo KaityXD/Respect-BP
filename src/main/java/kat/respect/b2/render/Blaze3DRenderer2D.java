@@ -8,10 +8,6 @@ import org.joml.Vector4i;
 
 import java.util.Stack;
 
-/**
- * Universal Blaze3D 2D renderer for Minecraft 26.2+ Vulkan, VulkanMod, and non-GL platforms.
- * Translates 2D vector calls to engine-native vertex buffers and pipeline passes.
- */
 public class Blaze3DRenderer2D implements IRenderer2D {
 
     private GuiGraphicsExtractor graphics;
@@ -171,9 +167,9 @@ public class Blaze3DRenderer2D implements IRenderer2D {
         Font font = Minecraft.getInstance().font;
         int tw = font.width(text);
         float drawX = x;
-        if ((align & 2) != 0) { // NVG_ALIGN_CENTER
+        if ((align & 2) != 0) {
             drawX = x - tw / 2f;
-        } else if ((align & 4) != 0) { // NVG_ALIGN_RIGHT
+        } else if ((align & 4) != 0) {
             drawX = x - tw;
         }
         graphics.text(font, text, (int) drawX, (int) y, applyAlpha(argb), false);
@@ -220,6 +216,6 @@ public class Blaze3DRenderer2D implements IRenderer2D {
 
     @Override
     public void drawImage(int imgId, float x, float y, float w, float h, float alpha) {
-        // Fallback for textured quad
+
     }
 }

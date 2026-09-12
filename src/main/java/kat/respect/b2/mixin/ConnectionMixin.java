@@ -22,20 +22,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(Connection.class)
 public class ConnectionMixin {
-    /**
-     * The rotation the server currently believes we have — the rotation of the last
-     * rotation-carrying packet that reached it. Kept exact LiquidBounce-style: every
-     * rotation source updates it (rewritten move packets, use-item packets, and
-     * server-side rotation corrections).
-     */
+
     @Unique private static float respectB2$lastSentYaw = Float.NaN;
     @Unique private static float respectB2$lastSentPitch = Float.NaN;
 
     @Inject(method = "channelRead0", at = @At("HEAD"), cancellable = true)
     private void onPacketRecv(ChannelHandlerContext ctx, Packet<?> packet, CallbackInfo ci) {
-        // Server rotation corrections (teleports/setbacks) change what the server
-        // believes we look at — re-sync the tracked rotation so subsequent packets
-        // are validated against the corrected rotation instead of a stale one.
+
         if (packet instanceof ClientboundPlayerPositionPacket positionPacket) {
             boolean relativeYaw = positionPacket.relatives().contains(Relative.Y_ROT);
             boolean relativePitch = positionPacket.relatives().contains(Relative.X_ROT);
@@ -88,12 +81,7 @@ public class ConnectionMixin {
     )
     private Packet<?> respectB2$modifySilentRotationPacket(Packet<?> packet) {
         if (packet instanceof ServerboundMovePlayerPacket movePacket) {
-            // Track the rotation of EVERY rotation-carrying move packet — rewritten
-            // with the silent rotation while one is active, plain vanilla otherwise —
-            // so lastSent always equals the rotation the server actually has. The
-            // silentHeld linger tick intentionally passes through un-rewritten: that
-            // Rot carries the real rotation and cleanly re-syncs the server after the
-            // aim ends.
+
             if (movePacket.hasRotation()) {
                 if (RotationHandler.isSilentActive()) {
                     float silentYaw = RotationHandler.getSilentYaw();
@@ -116,10 +104,7 @@ public class ConnectionMixin {
                 }
             }
         } else if (packet instanceof ServerboundUseItemPacket useItemPacket) {
-            // The server snaps the player's rotation from use packets (the vanilla
-            // handleUseItem absSnapRotationTo), so they are a rotation source too: the
-            // rotation they carry — rewritten at construction to the same-tick silent
-            // aim by MixinServerboundUseItemPacket — becomes the server's rotation.
+
             respectB2$lastSentYaw = useItemPacket.getYRot();
             respectB2$lastSentPitch = useItemPacket.getXRot();
         }

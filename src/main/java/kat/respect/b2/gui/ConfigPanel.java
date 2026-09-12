@@ -14,11 +14,6 @@ import org.lwjgl.nanovg.NanoVG;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Config management panel. The one panel without a module counter — it
- * manages saved configs instead: a textbox + save for new configs, and a
- * per-config row of save / load / delete icons.
- */
 public class ConfigPanel {
     private static final int ROW_HEIGHT = 18;
     private static final int ICON_BTN = 18;
@@ -34,7 +29,6 @@ public class ConfigPanel {
 
     private int scrollOffset = 0;
 
-    /** Screen height from the last render — used to clip hit tests to the visible band. */
     private float lastScreenH = 720f;
 
     private String newConfigName = "";
@@ -57,17 +51,10 @@ public class ConfigPanel {
         this.width = width;
     }
 
-    /** Marks the config list for refresh on the next render. */
     public void refresh() {
         listDirty = true;
     }
 
-    /**
-     * Embedded mode: rendered inside the single Panel-mode panel. Skips its own
-     * header, drag and clamping — the host panel positions and clips it. The
-     * standalone geometry is saved on entry and restored on exit so switching
-     * back to Window mode leaves the panel exactly where it was.
-     */
     public void setEmbedded(boolean embedded, int visibleH) {
         if (embedded && !this.embedded) {
             standaloneX = x;
@@ -77,8 +64,7 @@ public class ConfigPanel {
         boolean wasEmbedded = this.embedded;
         this.embedded = embedded;
         this.embeddedVisibleH = visibleH;
-        // Restore the standalone geometry only on the transition back to
-        // window mode — once. Otherwise a per-frame call would stomp drags.
+
         if (!embedded && wasEmbedded) {
             x = standaloneX;
             y = standaloneY;
@@ -100,7 +86,6 @@ public class ConfigPanel {
         return y;
     }
 
-    /** Position to persist — the standalone spot, even while embedded in Panel mode. */
     public int getSavedX() {
         return embedded ? standaloneX : x;
     }
@@ -158,8 +143,6 @@ public class ConfigPanel {
         if (y > screenH - headerH - 4) y = Math.max(ClickGuiScreen.PANELS_TOP, (int) (screenH - headerH - 4));
     }
 
-    // ---- layout helpers -----------------------------------------------------
-
     private float contentTop() {
         return embedded ? y : y + getHeaderHeight();
     }
@@ -192,8 +175,6 @@ public class ConfigPanel {
         return iconsStartX() + iconIndex * ICON_BTN + ICON_BTN / 2f;
     }
 
-    // ---- actions ------------------------------------------------------------
-
     private void saveNewConfig() {
         String name = newConfigName.trim();
         if (name.isEmpty()) return;
@@ -225,8 +206,6 @@ public class ConfigPanel {
         NotificationManager.push("Config", "Deleted config: " + name, NotificationManager.Type.INFO);
     }
 
-    // ---- rendering ------------------------------------------------------------
-
     public void renderNanoVG(long vg, NVGColor col, NVGPaint paint, float mouseX, float mouseY,
                              int headerColor, int fontColor, int accentColor, String[] hoveredDescriptionOut,
                              float screenW, float screenH) {
@@ -243,8 +222,7 @@ public class ConfigPanel {
         boolean headerHovered = !embedded && isHeaderHovered((int) mouseX, (int) mouseY);
 
         if (embedded) {
-            // Embedded inside the Panel-mode host — the host positions and
-            // clips us, so only the rows are drawn here.
+
             if (!collapsed || embedded) {
                 NvgUtil.save(vg);
                 if (embeddedVisibleH > 0) {
@@ -256,9 +234,6 @@ public class ConfigPanel {
             return;
         }
 
-        // Standalone window — the panel only owns (draws and accepts clicks for)
-        // the region between its header and the bottom of the screen, so it can
-        // never overlap a category panel that sits below it.
         float contentH = getTotalContentHeight();
         float visibleContentH = Math.max(0f, screenH - y - headerH - 4f);
         float panelH = headerH + Math.min(contentH, visibleContentH);
@@ -271,14 +246,12 @@ public class ConfigPanel {
         GuiTheme theme = GuiTheme.current();
         float radius = GuiTheme.radius();
 
-        // Panel body + hairline border (same look as CategoryPanel)
         NvgUtil.drawShadow(vg, col, x, y, width, panelH, radius, 0xFF000000);
         NvgUtil.setColor(col, theme.panelBg);
         NvgUtil.fillRounded(vg, col, x, y, width, panelH, radius);
         NvgUtil.setColor(col, GuiTheme.BORDER);
         NvgUtil.strokeRounded(vg, col, x - 0.5f, y - 0.5f, width + 1f, panelH + 1f, radius, 1f);
 
-        // Header tint + accent underline
         NvgUtil.setColor(col, NvgUtil.withAlpha(headerColor, headerHovered ? 0x74 : 0x50));
         NvgUtil.fillRoundedTop(vg, col, x, y, width, headerH, radius);
         NvgUtil.setColor(col, accentColor | 0xFF000000);
@@ -321,14 +294,12 @@ public class ConfigPanel {
         float radius = GuiTheme.radius();
         boolean hovered = mouseX >= textboxX() && mouseX <= newSaveBtnX() + ICON_BTN && mouseY >= ry && mouseY <= ry + ROW_HEIGHT;
 
-        // Textbox background
         GuiTheme theme = GuiTheme.current();
         NvgUtil.setColor(col, textboxFocused ? theme.textboxFocusBg : theme.textboxBg);
         NvgUtil.fillRounded(vg, col, textboxX(), ry, textboxW(), ROW_HEIGHT, radius);
         NvgUtil.setColor(col, textboxFocused ? (accentColor | 0xFF000000) : theme.textboxBorder);
         NvgUtil.strokeRounded(vg, col, textboxX() - 0.5f, ry - 0.5f, textboxW() + 1f, ROW_HEIGHT + 1f, radius, 1f);
 
-        // Textbox text (with cursor when focused)
         float textY = ry + (ROW_HEIGHT - 10f) / 2f - 0.5f;
         String shown = textboxFocused ? newConfigName + "_" : newConfigName;
         if (shown.isEmpty()) shown = "name...";
@@ -336,7 +307,6 @@ public class ConfigPanel {
         NvgUtil.setColor(col, textColor);
         NvgUtil.drawText(vg, col, shown, textboxX() + 4f, textY, 9.5f, NvgUtil.ALIGN_LEFT_TOP);
 
-        // Save-new button
         boolean saveHovered = isIconHovered(mouseX, mouseY, newSaveBtnX(), ry);
         if (saveHovered) {
             NvgUtil.setColor(col, theme.rowHover);
@@ -362,7 +332,6 @@ public class ConfigPanel {
 
         float textY = ry + (ROW_HEIGHT - 10f) / 2f - 0.5f;
 
-        // Config name (clickable -> load)
         boolean nameHovered = mouseX >= x + 4 && mouseX <= iconsStartX() && rowHovered;
         NvgUtil.setColor(col, nameHovered ? (accentColor | 0xFF000000) : (fontColor | 0xFF000000));
         NvgUtil.drawText(vg, col, clipText(vg, name, iconsStartX() - x - 9f), x + 5f, textY, 10f, NvgUtil.ALIGN_LEFT_TOP);
@@ -371,7 +340,6 @@ public class ConfigPanel {
             hoveredDescriptionOut[0] = "Load '" + name + "'";
         }
 
-        // Icons: save (overwrite), load (apply), delete
         float iconY = ry;
         boolean saveHovered = isIconHovered(mouseX, mouseY, iconsStartX() + 0 * ICON_BTN, iconY);
         boolean loadHovered = isIconHovered(mouseX, mouseY, iconsStartX() + 1 * ICON_BTN, iconY);
@@ -409,8 +377,6 @@ public class ConfigPanel {
         return clipped + "...";
     }
 
-    // ---- icons (drawn with NanoVG paths) --------------------------------------
-
     private void drawIconSave(long vg, NVGColor col, float cx, float cy, int color) {
         if (vg <= 0) {
             NvgUtil.setColor(col, color);
@@ -423,7 +389,7 @@ public class ConfigPanel {
         NanoVG.nvgBeginPath(vg);
         NanoVG.nvgRoundedRect(vg, cx - 4.5f, cy - 4f, 9f, 8f, 1.2f);
         NanoVG.nvgFill(vg);
-        // inner label (floppy sticker)
+
         NvgUtil.setColor(col, GuiTheme.current().panelBg);
         NanoVG.nvgBeginPath(vg);
         NanoVG.nvgRect(vg, cx - 2.2f, cy - 2.6f, 4.4f, 4.4f);
@@ -459,13 +425,13 @@ public class ConfigPanel {
         }
         NvgUtil.setColor(col, color);
         NanoVG.nvgBeginPath(vg);
-        // lid
+
         NanoVG.nvgMoveTo(vg, cx - 4.5f, cy - 3.4f);
         NanoVG.nvgLineTo(vg, cx + 4.5f, cy - 3.4f);
-        // handle
+
         NanoVG.nvgMoveTo(vg, cx - 1.6f, cy - 4.4f);
         NanoVG.nvgLineTo(vg, cx + 1.6f, cy - 4.4f);
-        // body
+
         NanoVG.nvgMoveTo(vg, cx - 3.1f, cy - 1.9f);
         NanoVG.nvgLineTo(vg, cx - 2.5f, cy + 4.2f);
         NanoVG.nvgLineTo(vg, cx + 2.5f, cy + 4.2f);
@@ -475,8 +441,6 @@ public class ConfigPanel {
         NanoVG.nvgLineCap(vg, NanoVG.NVG_ROUND);
         NanoVG.nvgStroke(vg);
     }
-
-    // ---- input ------------------------------------------------------------------
 
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         int mouseX = (int) event.x();
@@ -504,31 +468,29 @@ public class ConfigPanel {
         float bottom = y + panelH;
         float top = contentTop();
 
-        // Clicks outside this panel's horizontal or vertical bounds are not consumed
         if (mouseX < x || mouseX > x + width || mouseY < top || mouseY > bottom) {
             return false;
         }
 
         float ry = newRowY();
         if (btn == 0) {
-            // Save-new button
+
             if (isIconHovered(mouseX, mouseY, newSaveBtnX(), ry)) {
                 saveNewConfig();
                 return true;
             }
-            // Textbox
+
             if (mouseX >= textboxX() && mouseX <= textboxX() + textboxW() && mouseY >= ry && mouseY <= ry + ROW_HEIGHT) {
                 textboxFocused = true;
                 return true;
             }
             textboxFocused = false;
 
-            // Config rows
             int rowCount = configs.size();
             for (int i = 0; i < rowCount; i++) {
                 float rowY = rowY(i);
-                if (rowY + ROW_HEIGHT < top) continue; // scrolled above the visible band
-                if (rowY > bottom) break;              // scrolled below the visible band
+                if (rowY + ROW_HEIGHT < top) continue;
+                if (rowY > bottom) break;
                 if (mouseY < rowY || mouseY > rowY + ROW_HEIGHT) continue;
                 String name = configs.get(i);
 
@@ -545,7 +507,6 @@ public class ConfigPanel {
             }
         }
 
-        // The config window owns every click inside its visible body
         if (!embedded && mouseY >= top && mouseY <= bottom
                 && mouseX >= x && mouseX <= x + width) {
             return true;

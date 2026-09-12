@@ -32,7 +32,6 @@ public final class AutoInventoryTotem extends Module {
     private final BooleanSetting silent = new BooleanSetting("Silent", "Swap totem without opening the inventory screen", false);
     private final NumberSetting stayOpenFor = new NumberSetting("Stay Open For", "Ticks to stay open after toteming", 0.0, 0.0, 20.0, 1.0);
 
-    /** Set by instant macros (DiveBomb/PearlCatch) to pause auto-totem while they hold the offhand. */
     public static boolean blocked = false;
 
     private int clock = -1;
@@ -66,15 +65,10 @@ public final class AutoInventoryTotem extends Module {
         if (mc.player == null) return;
         if (blocked) return;
 
-        // Silent is a sub-option of Auto Open (hidden when Auto Open is off),
-        // but a stale true value would keep doing background swaps with no
-        // visible toggle — force it off whenever Auto Open is off.
         if (!autoOpen.getValue() && silent.getValue()) {
             silent.setValue(false);
         }
 
-        // Silent was toggled: reset the state machine so nothing leaks between
-        // the background mode and the screen-based mode.
         boolean silentOn = autoOpen.getValue() && silent.getValue();
         if (silentOn != wasSilent) {
             wasSilent = silentOn;
@@ -89,10 +83,8 @@ public final class AutoInventoryTotem extends Module {
         }
     }
 
-    /** Background swaps straight on the player's inventory menu — no screen involved. */
     private void handleSilentTotem() {
-        // Never fight an open screen: with one up there's no way for the
-        // background clicks to stay visible to the player, so just idle.
+
         if (mc.screen != null) {
             clock = -1;
             closeClock = -1;
@@ -106,7 +98,6 @@ public final class AutoInventoryTotem extends Module {
         runTotemSwaps(mc.player.inventoryMenu);
     }
 
-    /** Screen-based toteming: opens a FakeInvScreen when allowed, swaps, closes. */
     private void handleVisibleTotem() {
         if (autoOpen.getValue() && mc.screen == null && shouldOpenScreen()) {
             mc.setScreen(new FakeInvScreen(mc.player));

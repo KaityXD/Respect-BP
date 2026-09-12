@@ -3,17 +3,6 @@ package kat.respect.b2.util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.Mth;
 
-/**
- * Tracks the per-tick yaw/pitch delta from the previous tick for use in Grim
- * DuplicateRotPlace bypass: the check gates on {@code deltaX > 2}, so as long as
- * we only fire interactions on a tick where last tick's delta was small, we
- * never trip the check regardless of what {@code lastPlacedDeltaX} held.
- *
- * <p>{@link #update()} must be called at HEAD of every tick (before
- * {@code MouseHandler.turnPlayer} applies this tick's rotation). It records both
- * the visible player rotation and the server-side silent rotation so
- * {@link #isSettled} can pick whichever is actually being sent this tick.
- */
 public final class RotationConvergenceTracker {
 
     private static final Minecraft mc = Minecraft.getInstance();
@@ -54,7 +43,7 @@ public final class RotationConvergenceTracker {
             lastDeltaServerYaw = Math.abs(Mth.wrapDegrees(curServerYaw - prevServerYaw));
             lastDeltaServerPitch = Math.abs(curServerPitch - prevServerPitch);
         } else {
-            // First sample of the session: no delta yet, force "not settled".
+
             lastDeltaPlayerYaw = lastDeltaPlayerPitch = Float.MAX_VALUE;
             lastDeltaServerYaw = lastDeltaServerPitch = Float.MAX_VALUE;
         }
@@ -66,7 +55,6 @@ public final class RotationConvergenceTracker {
         primed = true;
     }
 
-    /** True if last tick's per-tick yaw AND pitch delta were both under {@code threshold} degrees. */
     public boolean isSettled(float threshold) {
         if (!primed) return false;
         boolean silent = RotationHandler.isSilentActive();
@@ -75,12 +63,6 @@ public final class RotationConvergenceTracker {
         return deltaYaw < threshold && deltaPitch < threshold;
     }
 
-    /**
-     * Grim's DuplicateRotPlace check keys off XRot/pitch delta only. A stable
-     * low pitch delta is always fine, but while falling the required pitch can
-     * keep changing; allow that as long as it is not duplicating the previous
-     * interaction's pitch delta.
-     */
     public boolean isDuplicateRotPlaceSafe(float threshold) {
         if (!primed) return false;
         float deltaPitch = currentPitchDelta();

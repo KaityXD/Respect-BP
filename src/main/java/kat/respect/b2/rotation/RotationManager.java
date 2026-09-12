@@ -21,22 +21,6 @@ import net.minecraft.world.entity.player.Input;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 
-/**
- * Managed rotation engine — port of Vape's RotationManager onto the respect
- * event/mixin flow.
- *
- * Core idea: the rotation controller advances in mouse-pixel steps
- * (sensitivity-grid GCD quantization) and the resulting managed yaw/pitch is
- * applied to the player's REAL rotation during the tick (aiStep head) and
- * restored after the move packet (sendPosition return). Vanilla then sends the
- * rotation packets naturally — including while standing still — and every
- * packet yaw is an exact integer multiple of the mouse GCD, so the deltas are
- * always reachable by real mouse input.
- *
- * Movement correction (PROPER): while a controller is active the WASD key
- * states are remapped before ClientInput.tick so the player keeps moving in
- * the pre-flick direction even though the camera rotates.
- */
 public class RotationManager {
     public static final RotationManager INSTANCE = new RotationManager();
 
@@ -74,10 +58,6 @@ public class RotationManager {
     private RotationManager() {
     }
 
-    // =========================================================================
-    //  Public API for modules
-    // =========================================================================
-
     public void setMovementCorrection(boolean enabled) {
         this.movementCorrection = enabled;
     }
@@ -110,16 +90,6 @@ public class RotationManager {
         return hasAdaptiveController() ? managedPitch : (mc.player != null ? mc.player.getXRot() : 0.0f);
     }
 
-    /**
-     * The rotation rotation-carrying packets must claim right now — the single source
-     * of truth for packet rewriting, mirroring the LocalPlayerMixin hook priority
-     * exactly (ServerRotationHandler → eased RotationHandler → managed controller).
-     * A use-item packet rewritten with this rotation is always validated by the
-     * anti-cheat against the same tick's move packet, which carries the identical
-     * value, so the use never mismatches the movement rotation.
-     *
-     * @return {yaw, pitch} of the currently managed rotation, or null when none.
-     */
     public static float[] getPacketRotation() {
         if (ServerRotationHandler.isHasSilentRotation()) {
             return new float[]{ServerRotationHandler.getServerYaw(), ServerRotationHandler.getServerPitch()};
@@ -136,10 +106,6 @@ public class RotationManager {
         return null;
     }
 
-    /**
-     * Updates-per-tick scale that keeps rotation speed constant in game time
-     * across sensitivities: 50 updates/tick at sensitivity 0.5.
-     */
     public float getSensitivityTimeScale() {
         float sensitivityBase = mouseSensitivity * 0.6f + 0.2f;
         float currentScale = sensitivityBase * sensitivityBase * sensitivityBase * 8.0f;
@@ -170,7 +136,6 @@ public class RotationManager {
         activeController = controller;
     }
 
-    /** Releases a controller; adaptive controllers enter relative snap-back mode. */
     public void releaseController(MouseRotationController controller) {
         if (activeController != null && activeController == controller) {
             if (activeController instanceof AdaptiveRotationController adaptive) {
@@ -198,11 +163,6 @@ public class RotationManager {
         return strafeInvert;
     }
 
-    /**
-     * Camera mode: the managed rotation becomes the player's real view — the
-     * rotation is applied every tick and never restored, and WASD input is
-     * left untouched so movement follows the new view like vanilla.
-     */
     public void setCameraMode(boolean enabled) {
         this.cameraMode = enabled;
     }
@@ -211,7 +171,6 @@ public class RotationManager {
         return cameraMode;
     }
 
-    /** Releases a controller owned by the given module, plus its claim. */
     public void releaseOwned(Module requester) {
         if (rotationControlClaim.getCurrentOwner() == requester && activeController != null) {
             releaseController(activeController);
@@ -219,17 +178,11 @@ public class RotationManager {
         rotationControlClaim.release(requester);
     }
 
-    /** True while a released adaptive controller is still snapping back to the camera. */
     public boolean isStillReturning() {
         return activeController instanceof AdaptiveRotationController controller
                 && controller.isRelativeMode() && !controller.isComplete();
     }
 
-    // =========================================================================
-    //  Tick flow (called from LocalPlayerMixin)
-    // =========================================================================
-
-    /** Called at the very start of aiStep, before any other rotation handlers. */
     public void onPlayerTickHead(LocalPlayer player) {
         if (mc.options != null) {
             mouseSensitivity = mc.options.sensitivity().get().floatValue();
@@ -261,7 +214,6 @@ public class RotationManager {
         applyManagedRotation(true);
     }
 
-    /** Called at sendPosition return, after the move packet went out. */
     public void onSendPositionPost(LocalPlayer player) {
         if (cameraMode || MovementBridge.isChangeLook()) {
             playerYawRestorePending = false;
@@ -274,7 +226,6 @@ public class RotationManager {
         applyManagedRotation(false);
     }
 
-    /** Fallback restore at LocalPlayer.tick return (airborne ticks skip sendPosition). */
     public void onPlayerTickReturn(LocalPlayer player) {
         if (cameraMode || MovementBridge.isChangeLook()) {
             playerYawRestorePending = false;
@@ -287,7 +238,6 @@ public class RotationManager {
         applyManagedRotation(false);
     }
 
-    /** Recomputes the managed rotation from the active controller state. */
     private void refreshManagedRotation() {
         if (hasAdaptiveController()) {
             AdaptiveRotationController controller = (AdaptiveRotationController) activeController;
@@ -299,7 +249,6 @@ public class RotationManager {
         }
     }
 
-    /** Advances the active controller immediately and applies the rotation now. */
     public void advanceAndApplyNow(int iterations) {
         if (activeController == null || mc.player == null) {
             return;
@@ -312,7 +261,6 @@ public class RotationManager {
         applyManagedRotation(true);
     }
 
-    /** Instantly places the managed rotation at the target (BLATANT aim). */
     public void snapControllerToTarget(float yaw, float pitch) {
         if (!(activeController instanceof AdaptiveRotationController controller)) {
             return;
@@ -338,7 +286,6 @@ public class RotationManager {
         controllerUpdateAccumulator -= wholeUpdates;
     }
 
-    /** Applies/restores the managed rotation on the player's real yaw/pitch. */
     public void applyManagedRotation(boolean apply) {
         LocalPlayer player = mc.player;
         if (player == null) {
@@ -359,10 +306,6 @@ public class RotationManager {
             playerYawRestorePending = false;
         }
     }
-
-    // =========================================================================
-    //  Movement correction (PROPER): keep velocity direction during the flick
-    // =========================================================================
 
     @EventHandler(priority = EventPriority.LOWEST)
     public void onPlayerTick(PlayerTickEvent event) {
@@ -432,12 +375,6 @@ public class RotationManager {
         remappedKeys = null;
     }
 
-    /**
-     * Rotates the given yaw by the pressed WASD combination (LB's getMovementDirectionOfInput).
-     * The result feeds {@link kat.respect.b2.util.MovementUtil#withStrafe}, whose direction is
-     * (-sin(yaw), cos(yaw)): at yaw 0 (south) strafing left must land on +X (east), so left is a
-     * NEGATIVE offset. Vape's original had these signs flipped, which sent left-strafe boosts right.
-     */
     public float adjustMovementYaw(float yaw, boolean forward, boolean left, boolean right, boolean back) {
         float adjustedYaw = yaw;
         if (forward && left) {
@@ -458,15 +395,6 @@ public class RotationManager {
         return adjustedYaw;
     }
 
-    // =========================================================================
-    //  Managed mouse-over: the crosshair follows the managed rotation
-    // =========================================================================
-
-    /**
-     * Recomputes the vanilla crosshair pick under the managed rotation and
-     * writes it into Minecraft.hitResult / crosshairPickEntity, so the attack
-     * pipeline hits the target even though the real camera never moves.
-     */
     public void applyManagedMouseOver() {
         LocalPlayer player = mc.player;
         if (player == null || !hasAdaptiveController()) {
@@ -485,11 +413,6 @@ public class RotationManager {
         mc.crosshairPickEntity = hitResult instanceof EntityHitResult ehr ? ehr.getEntity() : null;
     }
 
-    /**
-     * Entity under the crosshair, raycast with the managed rotation (falls
-     * back to the real look when no controller is active). Honors the Reach /
-     * Hitbox modules through the vanilla pick mixins.
-     */
     public Entity rayTraceUsingManagedRotation() {
         LocalPlayer player = mc.player;
         if (player == null || mc.level == null) {
@@ -511,10 +434,6 @@ public class RotationManager {
         return hitResult instanceof EntityHitResult ehr ? ehr.getEntity() : null;
     }
 
-    // =========================================================================
-    //  Packet handling
-    // =========================================================================
-
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onPacketReceive(PacketEvent event) {
         if (!event.isReceive() || event.isCancelled() || !hasAdaptiveController()) {
@@ -523,9 +442,7 @@ public class RotationManager {
         if (!(event.getPacket() instanceof ClientboundPlayerPositionPacket)) {
             return;
         }
-        // Server teleported us mid-flick: a relative-mode controller just
-        // snap-backs, an absolute controller recomputes from the eye position
-        // on the next update, so neither fights the teleport.
+
         ((AdaptiveRotationController) activeController).setComplete(true);
     }
 }

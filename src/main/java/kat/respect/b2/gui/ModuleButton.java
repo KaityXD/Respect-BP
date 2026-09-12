@@ -22,10 +22,9 @@ public class ModuleButton {
     private final KeySetting moduleKeySetting;
     private final KeyComponent moduleKeybindComponent;
 
-    /** Smoothed 0..1 progress of the expanded settings (0 = collapsed, 1 = open). */
     private float expandAnim = 0f;
-    /** Smoothed 0..1 colour blend for the enabled state. */
     private float enableAnim = 0f;
+    private long lastAnimTime = -1L;
 
     public ModuleButton(Module module) {
         this.module = module;
@@ -96,20 +95,32 @@ public class ModuleButton {
         return h;
     }
 
-    /** Animated height — layouts below this button slide smoothly while expanding. */
     public int getHeight() {
         int rowH = getRowHeight();
+        if (!expanded && expandAnim <= 0f) {
+            return rowH;
+        }
         int full = fullHeight();
         return Math.round(rowH + (full - rowH) * expandAnim);
     }
 
-    private void updateAnimations() {
+    public void updateAnimations() {
+        long now = System.nanoTime();
+        if (lastAnimTime != -1L && (now - lastAnimTime) >= 0 && (now - lastAnimTime) < 1_000_000L) {
+            return;
+        }
+        lastAnimTime = now;
+
         float dt = ClickGuiScreen.lastDt;
         float rate = 1f - (float) Math.exp(-14.0 * dt);
 
         float target = expanded ? 1f : 0f;
         expandAnim += (target - expandAnim) * rate;
-        if (Math.abs(target - expandAnim) < 0.002f) expandAnim = target;
+        if (!expanded && (expandAnim < 0.005f || (fullHeight() - getRowHeight()) * expandAnim < 1.0f)) {
+            expandAnim = 0f;
+        } else if (expanded && 1f - expandAnim < 0.002f) {
+            expandAnim = 1f;
+        }
 
         float eTarget = module.isEnabled() ? 1f : 0f;
         enableAnim += (eTarget - enableAnim) * (1f - (float) Math.exp(-10.0 * dt));
@@ -130,13 +141,11 @@ public class ModuleButton {
         GuiTheme theme = GuiTheme.current();
         float radius = GuiTheme.radius();
 
-        // Row hover highlight — inset rounded pill so rows read as cards.
         if (hovered) {
             NvgUtil.setColor(col, theme.rowHover);
             NvgUtil.fillRounded(vg, col, x + 3f, y + 0.5f, width - 6f, rowH - 1f, radius);
         }
 
-        // Enabled state: short accent bar on the left edge.
         if (enabled) {
             NvgUtil.setColor(col, accentColor | 0xFF000000);
             NvgUtil.fillRect(vg, col, x + 3f, y + 2.5f, 2f, rowH - 5f);
@@ -145,14 +154,12 @@ public class ModuleButton {
         float fontSize = rowH >= 18 ? 10.5f : (rowH >= 16 ? 10.0f : 9.5f);
         float textOffsetY = (rowH - fontSize) / 2f - 0.5f;
 
-        // Module text: smooth blend into accent color when enabled
         int idleText = hovered ? 0xFFFFFFFF : theme.dimText;
         int activeText = NvgUtil.brighten(accentColor | 0xFF000000, 0.2f);
         int textCol = NvgUtil.lerpColor(idleText, activeText, enableAnim);
         NvgUtil.setColor(col, textCol);
         NvgUtil.drawText(vg, col, module.getName(), x + 9f, y + textOffsetY, fontSize, NvgUtil.ALIGN_LEFT_TOP);
 
-        // Chevron hint on the far right when the module has settings
         if (!settingComponents.isEmpty()) {
             NvgUtil.setColor(col, enabled ? (accentColor | 0xFF000000) : 0x70FFFFFF);
             if (expanded) {
@@ -162,20 +169,16 @@ public class ModuleButton {
             }
         }
 
-        // Expanded settings (clipped to the animated height so it slides open).
-        if (expanded || expandAnim > 0.001f) {
+        float dropH = (fullHeight() - rowH) * expandAnim;
+        if ((expanded || expandAnim > 0.001f) && dropH > 0.5f) {
             int childIndent = 6;
             int childWidth = width - childIndent;
 
             NvgUtil.save(vg);
-            float animH = rowH + (fullHeight() - rowH) * expandAnim;
-            if (animH > rowH + 0.5f) {
-                NvgUtil.intersectScissor(vg, x, y + rowH, width, animH - rowH);
-            }
+            NvgUtil.intersectScissor(vg, x, y + rowH, width, dropH);
 
-            // Accent guide line on the left of the settings block.
             NvgUtil.setColor(col, NvgUtil.withAlpha(accentColor | 0xFF000000, 0x55));
-            NvgUtil.fillRect(vg, col, x + 1f, y + rowH + 1f, 1.5f, Math.max(0f, animH - rowH - 2f));
+            NvgUtil.fillRect(vg, col, x + 1f, y + rowH + 1f, 1.5f, Math.max(0f, dropH - 2f));
 
             int currentY = y + rowH;
             for (SettingComponent sc : settingComponents) {
@@ -200,10 +203,10 @@ public class ModuleButton {
         int btn = event.buttonInfo().button();
 
         if (isHeaderHovered(mouseX, mouseY, x, y, width)) {
-            if (btn == 0) { // Left Click -> Toggle Module
+            if (btn == 0) {
                 module.toggle();
                 return true;
-            } else if (btn == 1) { // Right Click -> Expand/Collapse Settings
+            } else if (btn == 1) {
                 expanded = !expanded;
                 return true;
             }
@@ -217,7 +220,7 @@ public class ModuleButton {
             for (SettingComponent sc : settingComponents) {
                 if (sc.getSetting().isVisible()) {
                     sc.setPosition(x + childIndent, currentY, childWidth);
-                    // clipped out of view — ignore, so the panel below gets the click
+
                     if (currentY < visibleBottom && sc.mouseClicked(event, false)) return true;
                     currentY += sc.getHeight();
                 }

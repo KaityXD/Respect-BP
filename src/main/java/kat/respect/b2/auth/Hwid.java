@@ -10,11 +10,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-/**
- * Cross-platform machine fingerprint. Combines several hardware identifiers so
- * reinstalling the OS without changing parts still yields the same HWID, while
- * swapping the disk/board changes it.
- */
 public final class Hwid {
 
     private static String cached;

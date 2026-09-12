@@ -1,5 +1,3 @@
-// Generates the secrets the server needs and prints a config.json skeleton.
-//   deno task gen-keys
 
 import { generateEd25519 } from "../src/crypto.ts";
 import { b64 } from "../src/crypto.ts";

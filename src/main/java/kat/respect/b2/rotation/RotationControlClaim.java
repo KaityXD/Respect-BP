@@ -5,11 +5,6 @@ import kat.respect.b2.module.Module;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * Arbitration for ownership of the managed rotation engine. Modules that need
- * the rotation (HitFlick, future KillAura/AimAssist) acquire the claim; a
- * higher-priority module may preempt the current owner mid-flick.
- */
 public class RotationControlClaim {
     private final Map<Module, Integer> priorities = new ConcurrentHashMap<>();
     private Module owner;
@@ -68,7 +63,6 @@ public class RotationControlClaim {
         return hasPendingOwner() && !isPendingOwner(mod) && hasHigherPriorityThan(pendingOwner, owner);
     }
 
-    /** Tries to take the claim without preemption; queues as pending owner on failure. */
     private boolean tryAcquire(Module mod) {
         if (owner != null && owner != mod) {
             pendingOwner = mod;
@@ -83,11 +77,6 @@ public class RotationControlClaim {
         return acquire(mod, false);
     }
 
-    /**
-     * Attempts to acquire the rotation claim. With allowPreemption the current
-     * owner is released if the requester has higher priority or the active
-     * controller is in relative mode (idle snap-back, safe to interrupt).
-     */
     public boolean acquire(Module mod, boolean allowPreemption) {
         if (allowPreemption && isClaimed() && !isCurrentOwner(mod)
                 && RotationManager.INSTANCE.hasAdaptiveController()) {

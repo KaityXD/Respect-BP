@@ -48,15 +48,6 @@ import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.Map;
 
-/**
- * StorageESP — highlights chests, shulkers, barrels, spawners and other
- * storage/tile containers with per-type colors.
- *
- * Containers are found through the chunk block-entity map (cheap), and each
- * hit's geometry is derived from its live block state: chest-family boxes are
- * inset to the real model (lid space on top) and double chests merge into a
- * single box spanning both halves.
- */
 public class StorageESP extends Module {
 
     public enum Style {
@@ -82,8 +73,8 @@ public class StorageESP extends Module {
         }
     }
 
-    private static final int CHEST_INSET = 0x10;      // 0.0625 * 16
-    private static final int CHEST_LID = 2;           // 0.125 * 16 (lid space on top)
+    private static final int CHEST_INSET = 0x10;
+    private static final int CHEST_LID = 2;
     private static final int MAX_TILES = 6000;
     private static final int SCAN_INTERVAL_TICKS = 10;
 
@@ -131,10 +122,6 @@ public class StorageESP extends Module {
         cache.clear();
     }
 
-    // ------------------------------------------------------------------
-    // Scan (block-entity map per chunk — cheap)
-    // ------------------------------------------------------------------
-
     @EventHandler
     public void onTick(TickEvent event) {
         if (!event.isPre() || mc.player == null || mc.level == null || !isEnabled()) return;
@@ -180,7 +167,7 @@ public class StorageESP extends Module {
     }
 
     private Kind classify(BlockEntity be, BlockPos pos) {
-        // hopper colored class also covers dispensers, furnace covers brewing stands
+
         if (be instanceof ChestBlockEntity) {
             BlockState state = mc.level.getBlockState(pos);
             return state.is(net.minecraft.world.level.block.Blocks.TRAPPED_CHEST) ? Kind.TRAPPED : Kind.CHEST;
@@ -195,10 +182,6 @@ public class StorageESP extends Module {
         if (be instanceof BrewingStandBlockEntity) return Kind.FURNACE;
         return null;
     }
-
-    // ------------------------------------------------------------------
-    // Render
-    // ------------------------------------------------------------------
 
     @EventHandler
     public void onRender3D(Render3DEvent event) {
@@ -225,7 +208,6 @@ public class StorageESP extends Module {
                 float g = kindColor(kind).getGreen() / 255f;
                 float b = kindColor(kind).getBlue() / 255f;
 
-                // chest family: inset box + double-chest merge from live state
                 boolean chestLike = kind == Kind.CHEST || kind == Kind.TRAPPED || kind == Kind.ENDER;
                 double x0 = pos.getX();
                 double y0 = pos.getY();
@@ -243,7 +225,7 @@ public class StorageESP extends Module {
                         if (isSameChestFamily(otherState, kind) && state.getValue(ChestBlock.FACING) == otherState.getValue(ChestBlock.FACING)
                                 && otherState.hasProperty(ChestBlock.TYPE)
                                 && otherState.getValue(ChestBlock.TYPE) != ChestType.SINGLE) {
-                            if (pos.asLong() > other.asLong()) continue; // drawn from the lower half
+                            if (pos.asLong() > other.asLong()) continue;
                             x0 = Math.min(x0, other.getX());
                             z0 = Math.min(z0, other.getZ());
                             x1 = Math.max(x1, other.getX() + 1);
@@ -252,7 +234,7 @@ public class StorageESP extends Module {
                     }
                 }
                 if (chestLike) {
-                    // real chest model: inset on x/z and drop the lid space on top
+
                     x0 += 0.0625;
                     z0 += 0.0625;
                     x1 -= 0.0625;

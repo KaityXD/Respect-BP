@@ -1,8 +1,5 @@
 package kat.respect.b2.module.setting;
 
-/**
- * ARGB color (0xAARRGGBB).
- */
 public class ColorSetting extends Setting<Integer> {
     private int value;
 

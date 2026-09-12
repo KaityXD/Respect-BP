@@ -23,12 +23,6 @@ import net.minecraft.world.phys.Vec3;
 
 import java.util.List;
 
-/**
- * Loop mode: instead of the state machine (crystal seen -> attack, no crystal ->
- * place), always run attack -> place and loop no matter what. Every cycle a
- * targetable crystal is broken and a fresh one is placed right after, so the
- * cycle repeats regardless of the current crystal/no-crystal state.
- */
 public class LoopOptimizerMode implements ModuleMode {
 
     private static final Minecraft mc = Minecraft.getInstance();
@@ -55,7 +49,6 @@ public class LoopOptimizerMode implements ModuleMode {
         loopClock = 0;
     }
 
-    /** Runs from Crystal.doCrystalLogic so both Crystal and Dtap drive the loop. */
     public void tickLoop() {
         if (mc.player == null || mc.level == null || mc.screen != null) return;
         if (mc.player.isUsingItem()) return;
@@ -68,30 +61,25 @@ public class LoopOptimizerMode implements ModuleMode {
         HitResult target = mc.hitResult;
         if (target == null) return;
 
-        BlockPos placePos = null;
-
         if (target instanceof EntityHitResult entityHit) {
             Entity entity = entityHit.getEntity();
-            if (isBreakable(entity) && hasLineOfSight(entity)) {
+            if (isBreakable(entity)) {
                 breakCrystal(entity);
+                loopClock = loopDelay.getValue().intValue();
             }
-            placePos = BlockPos.containing(entity.getX(), entity.getY() - 1.0D, entity.getZ());
         } else if (target instanceof BlockHitResult blockHit && blockHit.getType() == HitResult.Type.BLOCK) {
             BlockPos pos = blockHit.getBlockPos();
             if (isValidBase(pos)) {
                 Entity crystalOnBlock = getCrystalOnBlock(pos);
                 if (crystalOnBlock != null && isLookingAtEntityHitbox(crystalOnBlock)) {
                     breakCrystal(crystalOnBlock);
+                    loopClock = loopDelay.getValue().intValue();
+                } else if (canPlaceCrystal(pos)) {
+                    BlockHitResult placement = new BlockHitResult(Vec3.atCenterOf(pos), Direction.UP, pos, false);
+                    if (PacketUtils.placeBlock(placement)) {
+                        loopClock = loopDelay.getValue().intValue();
+                    }
                 }
-                placePos = pos;
-            }
-        }
-
-        // Always place after the attack attempt — the loop continues no matter what.
-        if (placePos != null && canPlaceCrystal(placePos)) {
-            BlockHitResult placement = new BlockHitResult(Vec3.atCenterOf(placePos), Direction.UP, placePos, false);
-            if (PacketUtils.placeBlock(placement)) {
-                loopClock = loopDelay.getValue().intValue();
             }
         }
     }
@@ -163,27 +151,5 @@ public class LoopOptimizerMode implements ModuleMode {
         }
 
         return true;
-    }
-
-    private boolean hasLineOfSight(Entity entity) {
-        if (mc.player == null || mc.level == null || entity == null) return false;
-
-        Vec3 eyePos = mc.player.getEyePosition();
-        Vec3 entityCenter = entity.getBoundingBox().getCenter();
-        Vec3 entityTop = new Vec3(entityCenter.x, entity.getBoundingBox().maxY - 0.1, entityCenter.z);
-        Vec3 entityBottom = new Vec3(entityCenter.x, entity.getBoundingBox().minY + 0.1, entityCenter.z);
-
-        return isPointVisible(eyePos, entityCenter) || isPointVisible(eyePos, entityTop) || isPointVisible(eyePos, entityBottom);
-    }
-
-    private boolean isPointVisible(Vec3 eyePos, Vec3 targetPos) {
-        BlockHitResult result = mc.level.clip(new ClipContext(
-                eyePos,
-                targetPos,
-                ClipContext.Block.COLLIDER,
-                ClipContext.Fluid.NONE,
-                mc.player
-        ));
-        return result.getType() == HitResult.Type.MISS || result.getLocation().distanceToSqr(eyePos) >= targetPos.distanceToSqr(eyePos) - 0.05;
     }
 }

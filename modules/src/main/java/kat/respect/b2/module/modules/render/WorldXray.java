@@ -12,18 +12,6 @@ import net.minecraft.client.renderer.rendertype.RenderType;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 
-/**
- * World-space render types without a depth test, cloned from vanilla's
- * LINES / DEBUG_QUADS pipelines with the depth state swapped to
- * ALWAYS_PASS + no depth write. Everything drawn through these shows up
- * through walls (ESP boxes, tracers, block highlights).
- *
- * Vanilla keeps both the snippet fields on RenderPipelines and
- * RenderType.create(...) package-private, so they're reached by reflection
- * (the game runs as an unnamed module, setAccessible is fine). Built lazily
- * on first use because RenderPipelines is only initialized once the renderer
- * is up.
- */
 final class WorldXray {
 
     private static RenderType quadsType;

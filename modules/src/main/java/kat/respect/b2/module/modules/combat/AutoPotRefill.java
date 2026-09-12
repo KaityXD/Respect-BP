@@ -96,7 +96,6 @@ public final class AutoPotRefill extends Module {
         if (!refillTimer.delay((float) delay.getRandomValue())) return;
         refillTimer.reset();
 
-        // Inventory container slots 9-44 (main inventory + hotbar); one move per delay.
         for (int invSlot = 9; invSlot < 45; invSlot++) {
             ItemStack stack = inventoryScreen.getMenu().getSlot(invSlot).getItem();
             if (shouldRefillPotion(stack)) {
@@ -118,15 +117,12 @@ public final class AutoPotRefill extends Module {
             Holder<MobEffect> effectHolder = effect.getEffect();
             MobEffect mobEffect = effectHolder.value();
 
-            // Instant health (and other instants) are always worth having.
             if (mobEffect.isInstantenous() && mobEffect.isBeneficial()) {
                 return true;
             }
 
             if (!refillBuffPotions.getValue()) continue;
 
-            // Buff splashes: refill if the buff is missing and no potion for it is in
-            // the hotbar already.
             if (mobEffect.isBeneficial()
                     && !mobEffect.isInstantenous()
                     && !mc.player.hasEffect(effectHolder)
@@ -163,7 +159,7 @@ public final class AutoPotRefill extends Module {
     }
 
     private boolean isInHotbar(int slotIndex) {
-        // Hotbar occupies container slots 36-44 in the player inventory menu.
+
         return slotIndex >= 36 && slotIndex <= 44;
     }
 

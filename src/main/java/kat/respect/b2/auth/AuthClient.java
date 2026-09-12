@@ -5,13 +5,8 @@ import java.nio.charset.StandardCharsets;
 import java.security.PublicKey;
 import java.util.Base64;
 
-/**
- * Shared login routine used by both the standalone auth terminal and the
- * in-game auth screen.
- */
 public final class AuthClient {
 
-    /** Sentinel error for a 404 pending claim: keep polling. */
     public static final String PENDING_WAIT = "WAITING";
 
     public static final class LoginResult {
@@ -44,11 +39,6 @@ public final class AuthClient {
         }
     }
 
-    /**
-     * One-shot claim of a Discord-authorized launch. Returns the session when
-     * the bot authorized this machine, PENDING_WAIT while nothing is queued,
-     * or a failure message.
-     */
     public static LoginResult pending(String hwid) {
         try {
             HttpResponse<String> resp = PinnedHttpClient.get(
@@ -61,8 +51,6 @@ public final class AuthClient {
         }
     }
 
-    /** Uploads a config to the cloud, tied to the current session's account.
-     *  Returns the share code, or a message prefixed with "ERR:" on failure. */
     public static String uploadConfig(String name, String content) {
         SessionStore.Session s = AuthManager.INSTANCE.getSession();
         if (s == null) return "ERR:not authenticated";
@@ -79,7 +67,6 @@ public final class AuthClient {
         }
     }
 
-    /** Fetches a shared config by code. Returns {name, content} or null on failure. */
     public static String[] importConfig(String code) {
         SessionStore.Session s = AuthManager.INSTANCE.getSession();
         if (s == null) return null;
@@ -97,7 +84,6 @@ public final class AuthClient {
         }
     }
 
-    /** Parses + verifies a signed login/pending response into a session. */
     private static LoginResult parseSession(String raw) {
         String signature = JsonMini.strVal(raw, "signature");
         String pubkeyB64 = JsonMini.strVal(raw, "publicKey");
@@ -105,7 +91,6 @@ public final class AuthClient {
             return new LoginResult(null, "malformed server response");
         }
 
-        // verify the server identity when a public key is pinned in the build
         String pinned = AuthConfig.getServerPubkeyB64();
         if (pinned != null && !pinned.isBlank()) {
             if (!pubkeyB64.equals(pinned)) {
@@ -136,7 +121,6 @@ public final class AuthClient {
         return new LoginResult(s, null);
     }
 
-    /** Must match the server's canonical signing string exactly. */
     private static String canonicalLogin(String raw, String publicKey) {
         return String.join("\n",
                 JsonMini.strVal(raw, "token"),

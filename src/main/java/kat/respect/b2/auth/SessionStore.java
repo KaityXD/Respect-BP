@@ -4,13 +4,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-/**
- * The session blob on disk is encrypted with a key derived from the machine
- * HWID + an embedded salt, so copying the blob to another PC yields garbage
- * and forces a real login.
- *
- * Dependency-free (no Gson): this runs in the standalone auth terminal too.
- */
 public final class SessionStore {
 
     public static final class Session {
@@ -66,8 +59,6 @@ public final class SessionStore {
         } catch (Exception ignored) {
         }
     }
-
-    // ---- flat JSON (no Gson) ----
 
     static String serialize(Session s) {
         StringBuilder sb = new StringBuilder("{");

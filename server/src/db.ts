@@ -2,21 +2,17 @@ import { sha256B64, sha256Hex, b64 } from "./crypto.ts";
 
 const kv = await Deno.openKv(new URL("../data/kv.db", import.meta.url).pathname);
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 export type KeyStatus = "UNCLAIMED" | "CLAIMED" | "BOUND" | "REVOKED";
 
 export interface LicenseKey {
-  id: string;            // internal id (sha256 of raw key)
-  keyHash: string;       // sha256 hex of raw key
-  masked: string;        // first group shown in listings (RESPECT-XXXX-...)
+  id: string;
+  keyHash: string;
+  masked: string;
   plan: string;
   durationDays: number;
   createdAt: number;
-  expiresAt: number | null; // null = never
-  createdBy: string;     // "panel" | discord username
+  expiresAt: number | null;
+  createdBy: string;
   status: KeyStatus;
   discordUserId: string | null;
   discordTag: string | null;
@@ -24,8 +20,8 @@ export interface LicenseKey {
 }
 
 export interface Account {
-  username: string;      // lowercase, unique — also the account id
-  passwordHash: string;  // scrypt salt:hash
+  username: string;
+  passwordHash: string;
   discordUserId: string | null;
   discordTag: string | null;
   keyId: string;
@@ -35,29 +31,25 @@ export interface Account {
 }
 
 export interface User {
-  hwidHash: string;      // sha256 hex of client HWID
-  accountId: string;     // username
+  hwidHash: string;
+  accountId: string;
   createdAt: number;
   lastLoginAt: number;
   lastIp: string;
-  hwidReset: boolean;    // when set, next login rebinds HWID
+  hwidReset: boolean;
   resetRequestedAt: number;
   loginCount: number;
 }
 
 export interface Session {
-  tokenHash: string;     // sha256 hex of token
-  userKey: string;       // hwidHash
+  tokenHash: string;
+  userKey: string;
   accountId: string;
   createdAt: number;
   expiresAt: number;
   lastSeenAt: number;
   ip: string;
 }
-
-// ---------------------------------------------------------------------------
-// Keys
-// ---------------------------------------------------------------------------
 
 const KKEY = ["keys"];
 
@@ -90,10 +82,6 @@ export async function deleteKey(keyHash: string): Promise<void> {
   await kv.delete([...KKEY, keyHash]);
 }
 
-// ---------------------------------------------------------------------------
-// Accounts (username + scrypt password)
-// ---------------------------------------------------------------------------
-
 const AKEY = ["acc"];
 
 export async function putAccount(a: Account): Promise<void> {
@@ -117,17 +105,12 @@ export async function listAccounts(): Promise<Account[]> {
   return out;
 }
 
-/** Accounts are indexed by username; Discord linkage needs a scan. Small N, fine. */
 export async function findAccountByDiscordId(discordUserId: string): Promise<Account | null> {
   for (const a of await listAccounts()) {
     if (a.discordUserId === discordUserId) return a;
   }
   return null;
 }
-
-// ---------------------------------------------------------------------------
-// Users (bound HWIDs)
-// ---------------------------------------------------------------------------
 
 const UKEY = ["users2"];
 
@@ -159,10 +142,6 @@ export async function listUsers(): Promise<User[]> {
   out.sort((a, b) => b.lastLoginAt - a.lastLoginAt);
   return out;
 }
-
-// ---------------------------------------------------------------------------
-// Sessions
-// ---------------------------------------------------------------------------
 
 const SKEY = ["sessions"];
 
@@ -200,15 +179,11 @@ export async function cleanupSessions(now: number): Promise<void> {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Shared configs (account-scoped, shareable by code)
-// ---------------------------------------------------------------------------
-
 export interface SharedConfig {
-  accountId: string;   // username
+  accountId: string;
   name: string;
-  content: string;     // raw config JSON
-  shareCode: string;   // CFG-XXXX-XXXX
+  content: string;
+  shareCode: string;
   updatedAt: number;
 }
 
@@ -243,10 +218,6 @@ export async function deleteConfig(accountId: string, name: string): Promise<voi
   if (existing) await kv.delete([...CODEKEY, existing.shareCode]);
   await kv.delete([...CKEY, accountId, name]);
 }
-
-// ---------------------------------------------------------------------------
-// Misc helpers
-// ---------------------------------------------------------------------------
 
 export function newId(): string {
   return crypto.randomUUID().replaceAll("-", "");

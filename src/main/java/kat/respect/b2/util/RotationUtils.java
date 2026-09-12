@@ -15,18 +15,11 @@ import net.minecraft.world.phys.Vec3;
 import java.util.Optional;
 import java.util.concurrent.ThreadLocalRandom;
 
-/**
- * 1:1 Complete Port of Echo's RotationUtils.
- * Provides unified rotation arbitration, multi-point optimal target resolution,
- * windmouse simulation, GCD normalization with remainder compensation, and priority-based ownership.
- */
 public final class RotationUtils {
 
     private static final Minecraft mc = Minecraft.getInstance();
 
     private RotationUtils() {}
-
-    // -- Enums --
 
     public enum EntityPoints {
         STRAIGHT,
@@ -54,8 +47,6 @@ public final class RotationUtils {
         public int getValue() { return value; }
     }
 
-    // -- State --
-
     private static float[] lastRotations = new float[]{0f, 0f};
     private static float[] lastSentRotations = new float[]{0f, 0f};
 
@@ -74,11 +65,8 @@ public final class RotationUtils {
     private static Module currentController = null;
     private static Priority currentPriority = Priority.LOWEST;
 
-    // Sticky alt-point: prevents jitter when the primary candidate is blocked.
     private static LivingEntity stickyAltTarget = null;
     private static Vec3 stickyAltOffset = null;
-
-    // -- Delta time --
 
     private static float getDeltaSeconds() {
         long now = System.nanoTime();
@@ -91,8 +79,6 @@ public final class RotationUtils {
         lastNanoTime = now;
         return Math.min(delta, 0.1f);
     }
-
-    // -- State management --
 
     public static void resetState() {
         if (mc.player != null) {
@@ -159,8 +145,6 @@ public final class RotationUtils {
         return lastRotations.clone();
     }
 
-    // -- Core rotation: entity target --
-
     public static boolean rotateTo(LivingEntity target, float yawSpeed, float pitchSpeed,
                                    boolean silent, AimType aimType, EntityPoints pointsMode, float multipoint) {
         return rotateTo(target, yawSpeed, pitchSpeed, silent, aimType, pointsMode, multipoint, false, false, null, Priority.NORMAL);
@@ -207,8 +191,6 @@ public final class RotationUtils {
         return true;
     }
 
-    // -- Core rotation: position target --
-
     public static boolean rotateTo(Vec3 position, float yawSpeed, float pitchSpeed,
                                    boolean silent, AimType aimType) {
         return rotateTo(position, yawSpeed, pitchSpeed, silent, aimType, null, Priority.NORMAL);
@@ -239,8 +221,6 @@ public final class RotationUtils {
         applyRotations(lastRotations, silent);
         return true;
     }
-
-    // -- Rotate back to client view --
 
     public static boolean rotateBack(boolean silent) {
         return rotateBack(silent, 150f, 150f, AimType.REGULAR);
@@ -308,8 +288,6 @@ public final class RotationUtils {
         return true;
     }
 
-    // -- Sync silent rotation to client view, then run action --
-
     public static void syncToClientAndRun(Module requester, Priority priority,
                                           AimType aimType, float yawSpeed, float pitchSpeed,
                                           Runnable action) {
@@ -366,8 +344,6 @@ public final class RotationUtils {
         }
     }
 
-    // -- Rotation application --
-
     public static void applySilentRotations(float[] rotations) {
         float yawDiff = Math.abs(Mth.wrapDegrees(rotations[0] - lastSentRotations[0]));
         float enforcedPitch = Mth.clamp(rotations[1], -90f, 90f);
@@ -421,8 +397,6 @@ public final class RotationUtils {
         }
     }
 
-    // -- Angle calculation --
-
     public static float[] calculate(Vec3 from, Vec3 to) {
         Vec3 diff = to.subtract(from);
         double distance = Math.hypot(diff.x, diff.z);
@@ -437,14 +411,10 @@ public final class RotationUtils {
         return entity.position().add(CustomGetVelocity.get(entity).scale(ticks)).add(offset);
     }
 
-    // -- Interpolation helpers --
-
     public static AABB getInterpolatedAABB(Entity entity, float partialTick) {
         Vec3 pos = entity.getPosition(partialTick);
         return entity.getDimensions(entity.getPose()).makeBoundingBox(pos);
     }
-
-    // -- Point / box utilities --
 
     public static Vec3 closestPointToBox(AABB box, float partialTick) {
         if (mc.player == null) return box.getCenter();
@@ -496,8 +466,6 @@ public final class RotationUtils {
             case FEET -> new Vec3(center.x, box.minY + 0.1, center.z);
         };
     }
-
-    // -- Aim point resolution --
 
     public static Optional<Vec3> getPossiblePoints(LivingEntity entity, float shrink, EntityPoints entityPoints,
                                                    boolean useRandom, boolean throughWalls, float partialTick) {
@@ -621,15 +589,11 @@ public final class RotationUtils {
         return candidate.lerp(randomPoint, 0.50);
     }
 
-    // -- Ray tracing --
-
     public static HitResult rayTraceTo(Vec3 end, float partialTick) {
         if (mc.player == null || mc.level == null) return null;
         Vec3 start = mc.player.getEyePosition(partialTick);
         return mc.level.clip(new ClipContext(start, end, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, mc.player));
     }
-
-    // -- Lerp helpers --
 
     public static float lerpAngle(float current, float target, float deltaSeconds, float speed) {
         float diff = Mth.wrapDegrees(target - current);
@@ -643,8 +607,6 @@ public final class RotationUtils {
         float factor = 1.0f - (float) Math.exp(-Math.max(0.0f, speed) * deltaSeconds * 0.01f);
         return current + diff * factor;
     }
-
-    // -- Aim math selection --
 
     public static float[] getTargetRotations(float[] lastRot, float[] targetRot,
                                              float yawSpeed, float pitchSpeed,
@@ -666,8 +628,6 @@ public final class RotationUtils {
                     new float[]{yaw, pitch}, targetRot, yawSpeed, pitchSpeed, delta, silent);
         };
     }
-
-    // -- WindMouse --
 
     private static float[] getWindMouseRotations(float[] currentRot, float[] targetRot,
                                                  float yawSpeed, float pitchSpeed,
@@ -749,8 +709,6 @@ public final class RotationUtils {
         };
     }
 
-    // -- GCD fix --
-
     public static float[] getFixedRotations(float[] prev, float[] current) {
         float yawDiff = Mth.wrapDegrees(current[0] - prev[0]);
         float pitchDiff = Mth.wrapDegrees(current[1] - prev[1]);
@@ -783,8 +741,6 @@ public final class RotationUtils {
         return new float[]{lastYaw + diff, Mth.clamp(targetRot[1], -90f, 90f)};
     }
 
-    // -- Silent rotation accessors --
-
     public static float getSilentYaw() {
         return lastSentRotations[0];
     }
@@ -796,8 +752,6 @@ public final class RotationUtils {
     public static boolean hasSilentRotation() {
         return ServerRotationHandler.isHasSilentRotation();
     }
-
-    // -- Priority system --
 
     public static boolean tryTakeControl(Module requester, Priority priority) {
         if (currentController == null || currentController == requester) {
@@ -840,8 +794,6 @@ public final class RotationUtils {
         releaseControl(requester);
         return false;
     }
-
-    // -- Builder --
 
     public static RotationBuilder aim(Module requester) {
         return new RotationBuilder(requester);
@@ -887,8 +839,6 @@ public final class RotationUtils {
             return rotateTo(target, yawSpeed, pitchSpeed, silent, aimType, points, multipoint, random, throughWalls, requester, priority);
         }
     }
-
-    // -- Raycast helpers --
 
     public static BlockHitResult raycastFromRotation(float yaw, float pitch, float partialTick) {
         if (mc.player == null || mc.level == null) return null;

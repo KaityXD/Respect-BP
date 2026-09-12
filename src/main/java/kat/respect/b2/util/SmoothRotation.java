@@ -5,16 +5,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 
-/**
- * Frame-driven smooth rotation — the same math the reference camera-mode macro
- * uses: real frame delta time, degrees-per-second speed and an ease-out curve,
- * advanced once per rendered frame so there is no tick stepping.
- *
- * <p>The current rotation is applied to the real view: the FreeLook camera when
- * it owns the view (see {@link FreeLookBridge}), otherwise the player body.
- * A world-space target is re-resolved every frame from the player's live eye
- * position, so the rotation keeps tracking the point even while walking.</p>
- */
 public final class SmoothRotation {
 
     private static final Minecraft mc = Minecraft.getInstance();
@@ -43,10 +33,6 @@ public final class SmoothRotation {
         reset();
     }
 
-    // ===================================================================
-    //  Configuration
-    // ===================================================================
-
     public SmoothRotation setSpeed(float degPerSecond) {
         this.speed = Math.max(1.0f, degPerSecond);
         return this;
@@ -62,7 +48,6 @@ public final class SmoothRotation {
         return this;
     }
 
-    /** Reseeds the rotation from the player's live view and drops any target. */
     public void reset() {
         if (mc.player != null) {
             currentYaw = mc.player.getYRot();
@@ -79,11 +64,6 @@ public final class SmoothRotation {
         lastFrameTime = -1L;
     }
 
-    // ===================================================================
-    //  Targeting
-    // ===================================================================
-
-    /** Aims at a world-space point, re-resolved from the eye position every frame. */
     public void setTarget(Vec3 worldPos) {
         this.worldTargetX = worldPos.x;
         this.worldTargetY = worldPos.y;
@@ -91,7 +71,6 @@ public final class SmoothRotation {
         recalculateTarget();
     }
 
-    /** Aims at fixed absolute angles. */
     public void setTargetAngles(float yaw, float pitch) {
         this.worldTargetX = Double.NaN;
         this.targetYaw = yaw;
@@ -123,11 +102,6 @@ public final class SmoothRotation {
         needsRotation = true;
     }
 
-    // ===================================================================
-    //  Per-frame advance
-    // ===================================================================
-
-    /** Advances the rotation with the real frame delta time. Call once per rendered frame. */
     public void update() {
         long now = System.nanoTime();
         float deltaTime = lastFrameTime == -1L ? 1.0f / 60.0f
@@ -136,7 +110,6 @@ public final class SmoothRotation {
         update(deltaTime);
     }
 
-    /** Advances the rotation by {@code deltaSeconds}. */
     public void update(float deltaSeconds) {
         if (!needsRotation) {
             return;
@@ -152,10 +125,6 @@ public final class SmoothRotation {
         currentYaw = Mth.wrapDegrees(startYaw + yawDiff * eased);
         currentPitch = Mth.clamp(startPitch + (targetPitch - startPitch) * eased, -90.0f, 90.0f);
     }
-
-    // ===================================================================
-    //  State
-    // ===================================================================
 
     public boolean isActive() {
         return needsRotation;
@@ -175,11 +144,6 @@ public final class SmoothRotation {
         return currentPitch;
     }
 
-    /**
-     * Applies the current rotation to the real view: the FreeLook camera when
-     * it owns the view, and the player body either way (so move packets and
-     * raycasts follow the aim).
-     */
     public void apply() {
         if (mc.player == null) {
             return;

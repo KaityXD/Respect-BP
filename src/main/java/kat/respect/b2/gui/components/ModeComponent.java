@@ -38,11 +38,9 @@ public class ModeComponent extends SettingComponent {
             modeVal = es.getValue().name();
         }
 
-        // Name (indented left) - Font color
         NvgUtil.setColor(col, fontColor | 0xFF000000);
         NvgUtil.drawText(vg, col, name, x + 10f, y + 2.5f, 9.0f, NvgUtil.ALIGN_LEFT_TOP);
 
-        // Value text (inside sleek rounded pill on right)
         float textW = NvgUtil.textWidth(vg, modeVal, 8.5f);
         float pillW = Math.max(36f, textW + 14f);
         float pillH = 12f;

@@ -1,6 +1,4 @@
 #!/bin/sh
-# One-time Cloudflare Tunnel setup for the Respect auth server.
-# usage: ./scripts/tunnel.sh auth.yourdomain.com
 set -e
 
 DOMAIN="${1:?usage: ./scripts/tunnel.sh <your-subdomain.yourdomain.com>}"

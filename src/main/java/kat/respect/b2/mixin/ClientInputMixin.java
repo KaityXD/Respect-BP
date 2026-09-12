@@ -11,10 +11,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(ClientInput.class)
 public abstract class ClientInputMixin {
 
-    /**
-     * Sprint needs a forward impulse. SILENT can rotate a held W into a strafe, which would drop
-     * sprint every time the aura swings, so the sprint checks read the keys the player really held.
-     */
     @Inject(method = "hasForwardImpulse", at = @At("HEAD"), cancellable = true)
     private void respectB2$keepSprintWhileCorrecting(CallbackInfoReturnable<Boolean> cir) {
         if (!MovementBridge.shouldKeepSprint() || !MovementBridge.rawHasForwardImpulse()) return;

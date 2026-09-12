@@ -2,10 +2,6 @@ package kat.respect.b2.bridge;
 
 import net.minecraft.world.entity.player.Input;
 
-/**
- * Framework hook for the global movement correction owned by the remote
- * MovementFix module.
- */
 public final class MovementBridge {
 
     public interface Hook {
@@ -17,10 +13,8 @@ public final class MovementBridge {
 
         boolean rawHasForwardImpulse();
 
-        /** True when the user opted into keeping sprint alive during corrected strafes. */
         boolean isSprintFixActive();
 
-        /** True when ChangeLook is active: the real view follows the aim (no correction needed). */
         boolean isChangeLook();
     }
 
@@ -32,11 +26,6 @@ public final class MovementBridge {
         hook = h;
     }
 
-    /**
-     * Stops the player's movement input for the given number of ticks — the
-     * same effect as opening the inventory. Lets modules perform packet-level
-     * actions (container clicks, etc.) without Grim flagging inventory move.
-     */
     public static void freezeInput(int ticks) {
         inputFreezeTicks = Math.max(inputFreezeTicks, ticks);
     }

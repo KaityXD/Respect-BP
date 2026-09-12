@@ -252,9 +252,6 @@ public final class PacketUtils {
             }
         }
 
-        // MC 26.x sends HeldItemChange only from MultiPlayerGameMode.ensureHasSentCarriedItem()
-        // (compares Inventory.selected with carriedIndex). Let vanilla send the packet so a
-        // manual send here can never produce a duplicate slot id (Grim BadPacketsA) at tick end.
         if (mc.gameMode != null) {
             try {
                 ((kat.respect.b2.mixin.IMultiPlayerGameModeAccessor) mc.gameMode).invokeEnsureHasSentCarriedItem();

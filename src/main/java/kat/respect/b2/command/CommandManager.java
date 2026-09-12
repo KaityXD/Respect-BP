@@ -18,7 +18,7 @@ public final class CommandManager {
     }
 
     public void init() {
-        // Registered to bus
+
     }
 
     @EventHandler

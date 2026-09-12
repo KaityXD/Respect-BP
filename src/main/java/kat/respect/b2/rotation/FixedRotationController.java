@@ -3,10 +3,6 @@ package kat.respect.b2.rotation;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.Mth;
 
-/**
- * Rotates toward a fixed target yaw/pitch in mouse-pixel steps. Acceleration
- * modes (linear/cubic/angle-based) shape the step curve to look human.
- */
 public class FixedRotationController extends MouseRotationController {
     public static final float UNSET_ROTATION = -999.0f;
 

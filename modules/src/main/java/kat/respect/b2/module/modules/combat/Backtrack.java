@@ -31,17 +31,6 @@ import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.function.Predicate;
 
-/**
- * Backtrack — port of LiquidBounce's ModuleBacktrack + BlinkManager.
- *
- * While a valid target is being tracked, ALL incoming packets are queued and delayed
- * for `delay` ms: the whole world freezes on the client, so enemies stay hittable at
- * their previous positions. Smart flush: if the target's real (delayed) position is
- * actually CLOSER to us than its stuck one, the backlog is flushed immediately — we
- * want to hit the enemy, not the opposite. Backtracking is gated by chance, a
- * cooldown after release (Next Backtrack Delay), a tracking buffer, a hurt-time pause
- * and an attack window (Last Attack Time To Work), keeping it anti-cheat-safe.
- */
 public final class Backtrack extends Module {
 
     private final RangeSetting delayMs = new RangeSetting("Delay", 0.0, 1000.0, 100.0, 150.0, 10.0);
@@ -68,10 +57,6 @@ public final class Backtrack extends Module {
         }
     }
 
-    /**
-     * Tracks the delayed position of the target from vanilla movement packets
-     * (ported from LB's TrackedEntityPosition, incl. the VecDeltaCodec delta decode).
-     */
     private static final class TrackedEntityPosition {
         private final VecDeltaCodec codec = new VecDeltaCodec();
 
@@ -83,7 +68,6 @@ public final class Backtrack extends Module {
             codec.setBase(entity.getPositionCodec().getBase());
         }
 
-        /** Decodes the position the packet would move {@code target} to, or null. */
         Vec3 handlePacket(Packet<?> packet, ClientLevel level, Entity target) {
             Vec3 tracked;
             if (packet instanceof ClientboundMoveEntityPacket movePacket
@@ -183,10 +167,8 @@ public final class Backtrack extends Module {
         boolean shouldCancel = shouldCancelPackets();
         boolean hasQueued = hasQueuedIncoming();
 
-        // Not lagging: let everything pass through
         if (!hasQueued && !shouldCancel) return;
 
-        // Pass message-related packets and own hurt sounds
         if (packet instanceof ClientboundSystemChatPacket
                 || packet instanceof ClientboundDisguisedChatPacket
                 || packet instanceof ClientboundSoundPacket soundPacket
@@ -194,7 +176,6 @@ public final class Backtrack extends Module {
             return;
         }
 
-        // Flush everything on teleport, disconnect, respawn or login
         if (packet instanceof ClientboundPlayerPositionPacket
                 || packet instanceof ClientboundDisconnectPacket
                 || packet instanceof ClientboundRespawnPacket
@@ -204,16 +185,12 @@ public final class Backtrack extends Module {
             return;
         }
 
-        // Flush everything on our own death
         if (packet instanceof ClientboundSetHealthPacket healthPacket && healthPacket.getHealth() <= 0.0f) {
             flushAll();
             clear(true, false);
             return;
         }
 
-        // Smart flush: if the target's real position (from the delayed packet) is closer
-        // to us than its stuck client position, process the backlog immediately — we
-        // want to be able to hit the enemy, not the opposite.
         if (target != null) {
             Vec3 trackedPos = position.handlePacket(packet, mc.level, target);
             if (trackedPos != null
@@ -235,7 +212,6 @@ public final class Backtrack extends Module {
             return;
         }
 
-        // Reset on enemy change and instantly track its position so the box is not stale
         if (enemy != target) {
             clear(true, false);
             position.setBaseFrom(enemy);

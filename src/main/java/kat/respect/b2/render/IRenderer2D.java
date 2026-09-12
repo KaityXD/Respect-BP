@@ -1,8 +1,5 @@
 package kat.respect.b2.render;
 
-/**
- * Universal 2D rendering interface supported across OpenGL, Vulkan, and Mobile.
- */
 public interface IRenderer2D {
 
     void begin(float screenW, float screenH, float scale, float alpha);

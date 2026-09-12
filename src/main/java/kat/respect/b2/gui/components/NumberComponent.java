@@ -43,7 +43,6 @@ public class NumberComponent extends SettingComponent {
         NvgUtil.setColor(col, accentColor | 0xFF000000);
         NvgUtil.drawText(vg, col, valStr, x + width - 8f, y + 2.0f, 9.0f, NvgUtil.ALIGN_RIGHT_TOP);
 
-        // Modern rounded track bar
         float trackX = x + 10f;
         float trackW = width - 20f;
         float trackY = y + 12.5f;
@@ -64,7 +63,6 @@ public class NumberComponent extends SettingComponent {
             NvgUtil.fillRounded(vg, col, trackX, trackY, fillW, trackH, trackR);
         }
 
-        // Circular knob with shadow
         float knobCx = trackX + fillW;
         float knobCy = trackY + trackH * 0.5f;
         float knobR = (hovered || dragging) ? 5.0f : 4.0f;
@@ -106,8 +104,7 @@ public class NumberComponent extends SettingComponent {
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
         if (dragging) {
-            // Track the absolute mouse position — immune to accumulated-delta
-            // semantics, so the slider follows the cursor exactly at any scale.
+
             updateValue((float) event.x());
             return true;
         }

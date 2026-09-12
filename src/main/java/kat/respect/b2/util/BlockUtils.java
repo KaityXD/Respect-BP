@@ -17,11 +17,6 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
-/**
- * Block interaction/placement helpers, ported from echo's BlockUtils.
- * Unlike the older {@link BlockUtil} (void interact), interactions return the
- * {@link InteractionResult} so callers can react to success/failure.
- */
 public final class BlockUtils {
 
     private static final Minecraft mc = Minecraft.getInstance();
@@ -56,7 +51,6 @@ public final class BlockUtils {
                 && mc.level.getBlockState(blockPos).getValue(RespawnAnchorBlock.CHARGE) == 0;
     }
 
-    /** Use-item-on-block; swings the hand if the interaction consumed the action. */
     public static InteractionResult interactWithBlock(BlockHitResult blockHitResult, boolean shouldSwingHand) {
         if (mc.player == null || mc.gameMode == null) return InteractionResult.PASS;
 
@@ -84,12 +78,10 @@ public final class BlockUtils {
         return willPlacedBlockPlacementCollideWithEntity(blockPos, block.defaultBlockState());
     }
 
-    /** True if the player's hitbox occupies the block AABB at {@code pos}. */
     public static boolean collidesWithPlayer(BlockPos pos) {
         return mc.player != null && pos != null && mc.player.getBoundingBox().intersects(new AABB(pos));
     }
 
-    /** True if an entity that blocks building overlaps the block AABB at {@code pos}. */
     public static boolean collidesWithBlockingEntity(BlockPos pos) {
         if (pos == null || mc.level == null) return false;
         return hasBlockingEntity(new AABB(pos));
@@ -151,11 +143,6 @@ public final class BlockUtils {
         return findPlacementHit(pos, true) != null;
     }
 
-    /**
-     * Finds the best (closest to eye) supporting face + sample point for placing
-     * at {@code pos}. When {@code requireRaycast} is set the face point must
-     * raycast cleanly from the eye, so the placement actually hits.
-     */
     public static PlacementHit findPlacementHit(BlockPos pos, boolean requireRaycast) {
         if (pos == null || mc.level == null || mc.player == null) return null;
         float pt = mc.getDeltaTracker().getGameTimeDeltaPartialTick(false);

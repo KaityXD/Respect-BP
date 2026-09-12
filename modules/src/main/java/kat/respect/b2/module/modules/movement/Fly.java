@@ -13,19 +13,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.player.Abilities;
 import net.minecraft.world.phys.Vec3;
 
-/**
- * Fly — two flavours:
- *
- * VANILLA: creative-style flight. The flying ability flag is set client-side and
- * re-announced to the server with an abilities packet, and the flying speed is
- * scaled by the Speed setting (1.0 = vanilla creative speed). Up/down comes from
- * the vanilla jump/shift handling.
- *
- * VELOCITY: pure motion spoofing. Every tick the delta movement is set from the
- * pressed keys (jump = up, shift = down) at the configured speeds, and the move
- * packets claim onGround so the server keeps applying gravity-free positions.
- * Works without any fly permission.
- */
 public final class Fly extends Module {
 
     private final EnumSetting<Mode> mode = new EnumSetting<>("Mode", Mode.VELOCITY);

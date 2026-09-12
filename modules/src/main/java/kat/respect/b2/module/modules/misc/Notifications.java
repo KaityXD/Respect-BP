@@ -16,16 +16,6 @@ import kat.respect.b2.util.NotificationManager;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Notifications — custom popups for anything. Client code and other modules
- * push entries through {@link NotificationManager}; this module renders them
- * in a corner with slide-in and fade animations. Position, size, duration,
- * colors and style are all configurable.
- *
- * Drawing goes through {@link NvgUtil}: on the NanoVG (OpenGL) renderer the
- * popups are drawn in the pre-flip overlay pass exactly like the ClickGUI,
- * and on the Blaze3D (Vulkan / mobile) renderer in the HUD extraction pass.
- */
 public final class Notifications extends Module {
 
     public enum Position {
@@ -47,13 +37,12 @@ public final class Notifications extends Module {
     private final ColorSetting warningColor = new ColorSetting("Warning Color", 0xFFFACC15);
     private final ColorSetting errorColor = new ColorSetting("Error Color", 0xFFEF4444);
 
-    // Layout (GUI-scaled pixels, same space the ClickGUI draws in)
     private static final float MARGIN = 4f;
     private static final float GAP = 4f;
     private static final float PAD_X = 10f;
     private static final float PAD_TOP = 6.5f;
     private static final float PAD_BOTTOM = 6.5f;
-    private static final float ROW = 13f;         // vertical slot per text line
+    private static final float ROW = 13f;
     private static final float TEXT_OFFSET_Y = 2.5f;
     private static final float TITLE_SIZE = 10.5f;
     private static final float TEXT_SIZE = 9.5f;
@@ -68,17 +57,15 @@ public final class Notifications extends Module {
                 background, textColor, infoColor, successColor, warningColor, errorColor);
     }
 
-    /** Blaze3D path (Vulkan / mobile): drawn at the tail of the in-game HUD extraction. */
     @EventHandler
     public void onRender2D(Render2DEvent event) {
-        if (Renderer2D.isNanoVGActive()) return; // NanoVG path owns this frame
+        if (Renderer2D.isNanoVGActive()) return;
         drawNotifications(0L, event.getGraphics().guiWidth(), event.getGraphics().guiHeight());
     }
 
-    /** NanoVG path (OpenGL): drawn in the pre-flip overlay pass, same look as the ClickGUI. */
     @EventHandler
     public void onOverlayRender(OverlayRenderEvent event) {
-        if (!Renderer2D.isNanoVGActive()) return; // Blaze3D path owns this frame
+        if (!Renderer2D.isNanoVGActive()) return;
         drawNotifications(event.getVg(), event.getScreenW(), event.getScreenH());
     }
 
@@ -92,7 +79,6 @@ public final class Notifications extends Module {
         boolean fromTop = position.getValue() == Position.TOP_RIGHT || position.getValue() == Position.TOP_LEFT;
         boolean fromRight = position.getValue() == Position.TOP_RIGHT || position.getValue() == Position.BOTTOM_RIGHT;
 
-        // Newest popup sits closest to the edge, older ones stack inward.
         long now = System.currentTimeMillis();
         List<NotificationManager.Notification> visible = new ArrayList<>();
         for (NotificationManager.Notification n : all) {
@@ -122,17 +108,12 @@ public final class Notifications extends Module {
         }
     }
 
-    // ===================================================================
-    //  Layout
-    // ===================================================================
-
     private float measureHeight(long vg, String message, float popupW) {
         float textW = popupW - PAD_X * 2 - (icon.getValue() ? 5f : 0f);
         int lines = Math.max(1, wrap(vg, message, textW).size());
         return PAD_TOP + (lines + 1) * ROW + PAD_BOTTOM;
     }
 
-    /** Word-wraps the text to the popup width (font metrics from the active renderer). */
     private List<String> wrap(long vg, String text, float maxW) {
         List<String> lines = new ArrayList<>();
         StringBuilder line = new StringBuilder();
@@ -153,11 +134,6 @@ public final class Notifications extends Module {
         return lines;
     }
 
-    // ===================================================================
-    //  Animation
-    // ===================================================================
-
-    /** 0..1: fades in at birth, fades out before death. */
     private float alphaFor(NotificationManager.Notification n, long now) {
         long age = n.getAge(now);
         long total = n.durationMs();
@@ -171,7 +147,6 @@ public final class Notifications extends Module {
         return 1.0f;
     }
 
-    /** GUI-pixels of slide-in travel from the screen edge (eased out). */
     private float slideFor(NotificationManager.Notification n, long now, boolean fromRight) {
         long age = n.getAge(now);
         float t = Math.min(1.0f, age / (float) FADE_MS);
@@ -180,11 +155,6 @@ public final class Notifications extends Module {
         return fromRight ? travel : -travel;
     }
 
-    // ===================================================================
-    //  Drawing
-    // ===================================================================
-
-    /** Scales the alpha channel by fade, keeps RGB untouched. */
     private static int faded(int argb, float fade) {
         int a = Math.round(((argb >>> 24) & 0xFF) * Math.max(0f, Math.min(1f, fade)));
         return (a << 24) | (argb & 0x00FFFFFF);
@@ -213,12 +183,10 @@ public final class Notifications extends Module {
         float textW = w - PAD_X * 2 - (icon.getValue() ? 5f : 0f);
         float rowY = y + PAD_TOP;
 
-        // Title
         NvgUtil.drawText(vg, n.title(), textX, rowY + TEXT_OFFSET_Y, TITLE_SIZE,
                 faded(textColor.getValue(), alpha), NvgUtil.ALIGN_LEFT_TOP);
         rowY += ROW;
 
-        // Message (dimmed so the title leads the eye)
         int dim = NvgUtil.withAlpha(NvgUtil.darken(textColor.getValue(), 0.25f),
                 Math.round(215 * alpha));
         for (String line : wrap(vg, n.message(), textW)) {
@@ -228,7 +196,6 @@ public final class Notifications extends Module {
         }
     }
 
-    /** Layered expanding rounded rects — cheap soft shadow, fades with the popup. */
     private void drawSoftShadow(long vg, float x, float y, float w, float h, float corner, float alpha) {
         float[] offset = { 5f, 3.5f, 2f, 1f };
         int[] alphas = { 6, 13, 22, 34 };

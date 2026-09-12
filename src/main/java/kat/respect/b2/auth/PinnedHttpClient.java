@@ -18,12 +18,6 @@ import java.security.cert.X509Certificate;
 import java.time.Duration;
 import java.util.Base64;
 
-/**
- * HTTP client that pins the auth server's TLS public key (SPKI). Normal
- * certificate-chain validation still runs; on top of it the leaf's SPKI
- * SHA-256 must equal the pin baked into {@link AuthConstants}. When no pin is
- * configured (dev builds) plain validation applies.
- */
 public final class PinnedHttpClient {
 
     private static final HttpClient CLIENT = build();
@@ -83,11 +77,6 @@ public final class PinnedHttpClient {
             checkPin(chain);
         }
 
-        /**
-         * The pin may match ANY cert in the chain. Pinning the intermediate
-         * (e.g. Cloudflare's WE1) survives leaf-certificate rotations, which
-         * pinning only the leaf would break every few months.
-         */
         private void checkPin(X509Certificate[] chain) throws CertificateException {
             if (chain.length == 0) throw new CertificateException("empty chain");
             for (X509Certificate cert : chain) {

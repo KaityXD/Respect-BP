@@ -136,7 +136,6 @@ public class InventoryUtil {
         return -1;
     }
 
-    /** Finds a splash potion matching the predicate in the hotbar, or -1. */
     public static int findSplashPotionInHotbar(Predicate<Holder<Potion>> predicate) {
         if (mc.player == null) return -1;
         for (int i = 0; i < 9; i++) {
@@ -150,7 +149,6 @@ public class InventoryUtil {
         return -1;
     }
 
-    /** Finds the first hotbar slot holding a stack matching the predicate, or -1. */
     public static int findItemWithPredicateInHotbar(Predicate<ItemStack> predicate) {
         if (mc.player == null) return -1;
         for (int i = 0; i < 9; i++) {
@@ -159,7 +157,6 @@ public class InventoryUtil {
         return -1;
     }
 
-    /** True if the offhand holds a splash potion matching the predicate. */
     public static boolean hasPotionInOffhand(Predicate<Holder<Potion>> predicate) {
         if (mc.player == null) return false;
         ItemStack stack = mc.player.getOffhandItem();

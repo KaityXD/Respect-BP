@@ -63,7 +63,6 @@ public final class KeyPearlMacro extends Module {
         restoreHitResultNextTick = false;
     }
 
-    /** Swaps to the pearl and remembers the slot to return to. */
     private boolean swapToPearl(int slot) {
         if (mc.player == null || slot < 0 || slot > 8) return false;
         if (PacketUtils.getSelectedSlot() == slot) return true;
@@ -72,19 +71,14 @@ public final class KeyPearlMacro extends Module {
         return true;
     }
 
-    /**
-     * If the activation key is a hotbar slot key, zero its queued click so vanilla doesn't
-     * also select a slot this tick (that would cancel the macro's swap).
-     */
     private void suppressHotbarKeys() {
         int activateKeyCode = activateKey.getValue();
-        if (activateKeyCode < GLFW.GLFW_KEY_SPACE) return; // mouse button or unbound
+        if (activateKeyCode < GLFW.GLFW_KEY_SPACE) return;
         for (int i = 0; i < 9; i++) {
             KeyMapping hotbarKey = mc.options.keyHotbarSlots[i];
             InputConstants.Key key = KeyUtils.keyOf(hotbarKey);
             if (key != null && key.getValue() == activateKeyCode) {
-                // This is what tells the game the key was never pressed,
-                // which prevents manual swapping.
+
                 KeyUtils.clearClickCount(hotbarKey);
                 break;
             }
@@ -96,8 +90,6 @@ public final class KeyPearlMacro extends Module {
         if (!event.isPre()) return;
         if (mc.player == null || mc.level == null || mc.screen != null) return;
 
-        // The spoofed miss hit result covers the whole tick (handleKeybinds ran with it),
-        // so restore it at the start of the next tick.
         if (restoreHitResultNextTick) {
             mc.hitResult = savedHitResult;
             savedHitResult = null;
@@ -128,15 +120,13 @@ public final class KeyPearlMacro extends Module {
 
         if (swapped && !thrown && timer.delay(throwDelay.getValue().floatValue() * 50f)) {
             if (clickSimulation.getValue()) {
-                // Go through the real input pipeline: queued click edge, handled by
-                // handleKeybinds later this tick with the spoofed miss hit result.
+
                 HitResult original = spoofEntityToMiss();
                 savedHitResult = original;
                 restoreHitResultNextTick = true;
                 KeyUtils.simulateClick(mc.options.keyUse);
             } else {
-                // Direct startUseItem with a synchronous miss spoof so looking at an
-                // entity throws the pearl instead of attacking it.
+
                 HitResult original = spoofEntityToMiss();
                 try {
                     ((IMinecraftAccessor) mc).invokeStartUseItem();
@@ -167,7 +157,6 @@ public final class KeyPearlMacro extends Module {
         return BlockHitResult.miss(eye, mc.player.getDirection(), BlockPos.containing(eye));
     }
 
-    /** Replaces an entity hit result with a miss so use() throws instead of attacking. */
     private HitResult spoofEntityToMiss() {
         if (mc.hitResult == null || mc.hitResult.getType() != HitResult.Type.ENTITY) {
             return mc.hitResult;

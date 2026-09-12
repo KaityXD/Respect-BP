@@ -31,16 +31,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * ChunkFinder — Donut SMP base signal at chunk granularity.
- *
- * Flags a whole chunk when it contains a fully-honeyed beehive or bee nest
- * (honey level 5 — never natural, so it marks an active base). Chunks are
- * re-checked continuously but only after they have been loaded for a while,
- * so streaming chunks can't cause false flags. Nearby flagged chunks merge
- * into one marker so a base doesn't spam markers. The marker is a flat
- * 16x16 quad at a fixed height so you can find the chunk while flying.
- */
 public class ChunkFinder extends Module {
 
     private static final int MIN_CHUNK_AGE_TICKS = 200;
@@ -91,10 +81,6 @@ public class ChunkFinder extends Module {
         dirty = false;
     }
 
-    // ------------------------------------------------------------------
-    // Scan
-    // ------------------------------------------------------------------
-
     @EventHandler
     public void onTick(TickEvent event) {
         if (!event.isPre() || mc.player == null || mc.level == null || !isEnabled()) return;
@@ -116,7 +102,6 @@ public class ChunkFinder extends Module {
         int pcx = mc.player.chunkPosition().x();
         int pcz = mc.player.chunkPosition().z();
 
-        // prune flags + age entries that left the scanned area
         if (tickCounter % 100 == 0) {
             flagged.removeIf(key -> {
                 int dx = Math.abs(chunkX(key) - pcx);
@@ -168,7 +153,6 @@ public class ChunkFinder extends Module {
         }
     }
 
-    /** Beehives/bee nests are block entities, so the check is cheap per chunk. */
     private boolean chunkHasFullHive(LevelChunk chunk) {
         for (var entry : chunk.getBlockEntities().entrySet()) {
             if (!(entry.getValue() instanceof BeehiveBlockEntity)) continue;
@@ -180,10 +164,6 @@ public class ChunkFinder extends Module {
         }
         return false;
     }
-
-    // ------------------------------------------------------------------
-    // Cluster merge
-    // ------------------------------------------------------------------
 
     private void rebuildDisplay() {
         int merge = mergeRadius.getValue().intValue();
@@ -230,10 +210,6 @@ public class ChunkFinder extends Module {
         NotificationManager.push("ChunkFinder", msg, NotificationManager.Type.INFO, 6000);
         ChatUtils.info("§e[ChunkFinder] §f" + msg);
     }
-
-    // ------------------------------------------------------------------
-    // Render
-    // ------------------------------------------------------------------
 
     @EventHandler
     public void onRender3D(Render3DEvent event) {

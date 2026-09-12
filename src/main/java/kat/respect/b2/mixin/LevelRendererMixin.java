@@ -10,11 +10,6 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Slice;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/**
- * Fires {@link Render3DEvent} after all entity features (solid + translucent)
- * have been rendered and flushed, so module geometry is drawn on top of
- * entities instead of underneath them. Still runs before translucent terrain.
- */
 @Mixin(LevelRenderer.class)
 public class LevelRendererMixin {
     @Inject(
@@ -31,8 +26,7 @@ public class LevelRendererMixin {
     )
     private void respectB2$onAfterEntityFeatures(CallbackInfo ci) {
         try {
-            // Cheap listener check first: skip the per-frame allocation + dispatch
-            // entirely while nothing (e.g. SafeAnchor's CAMERA mode) is subscribed.
+
             if (!EventBus.INSTANCE.hasListeners(Render3DEvent.class)) return;
             Minecraft mc = Minecraft.getInstance();
             if (mc.level != null && mc.gameRenderer != null) {

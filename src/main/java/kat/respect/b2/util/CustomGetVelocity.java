@@ -10,11 +10,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * Frame-accurate velocity estimator using EMA smoothing.
- * Ported from Echo client.
- * get() returns blocks/tick, getPerSecond() returns blocks/second.
- */
 public final class CustomGetVelocity {
     private CustomGetVelocity() {}
 

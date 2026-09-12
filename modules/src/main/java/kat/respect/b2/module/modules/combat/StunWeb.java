@@ -24,15 +24,6 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 
-/**
- * StunWeb — after a shield stun (ShieldStun module or a manual axe hit on a
- * blocking player), swaps to cobweb and places it at the opponent's feet.
- * Finds a solid block face to click and rotates to it like AutoDrain.
- *
- * When ShieldStun breaks the shield it skips its own swap back and StunWeb
- * restores the original slot instead, one tick after placing — tick 0 axe +
- * attack, tick 1 follow-up attack, tick 3 web + place, tick 4 swap back.
- */
 public class StunWeb extends Module {
 
     private final NumberSetting range = new NumberSetting("Range", "Max distance to the placement face", 4.5, 1.0, 5.0, 0.1);
@@ -49,9 +40,8 @@ public class StunWeb extends Module {
     private boolean switchSent = false;
     private long restoreAt = 0L;
 
-    /** Slot the player held before ShieldStun swapped to the axe, or -1 when the hit was manual. */
     private int shieldOriginalSlot = -1;
-    /** PRE ticks elapsed since ShieldStun finished its break sequence (placement is held 2 ticks). */
+
     private int postStunTicks = 0;
 
     public StunWeb() {
@@ -59,7 +49,6 @@ public class StunWeb extends Module {
         addSettings(range, aimSpeed, stunWindow, swapBack);
     }
 
-    /** True while a shield stun is pending a web placement (ShieldStun skips its swap back then). */
     public boolean isEngaged() {
         return pendingTarget != null;
     }
@@ -95,11 +84,6 @@ public class StunWeb extends Module {
         RotationHandler.clearSilent();
     }
 
-    // =====================================================================
-    //  Stun detection — axe hit on a blocking player stuns the shield,
-    //  whether the hit came from ShieldStun or was done manually.
-    // =====================================================================
-
     @EventHandler
     public void onAttack(AttackEvent event) {
         if (!isEnabled() || mc.player == null || mc.level == null) return;
@@ -121,16 +105,12 @@ public class StunWeb extends Module {
         currentFeet = null;
         aimTicks = 0;
 
-        // This hit came from ShieldStun (it just swapped to the axe and attacks
-        // right here). It skips its own swap back, so remember the pre-axe slot
-        // to restore after the web goes down. -1 = manual axe hit.
         ShieldStun shieldStun = ModuleManager.INSTANCE.getModule(ShieldStun.class);
         shieldOriginalSlot = (shieldStun != null && shieldStun.getOriginalSlot() != -1)
                 ? shieldStun.getOriginalSlot() : -1;
         postStunTicks = 0;
     }
 
-    /** Target is actively blocking with a shield that faces us (so the axe hit will stun it). */
     private boolean isShieldBlockingUs(Player target) {
         if (!target.isBlocking()) return false;
 
@@ -143,10 +123,6 @@ public class StunWeb extends Module {
         Vec3 facing = target.calculateViewVector(0.0F, target.getYHeadRot());
         return facing.dot(toPlayerHorizontal) >= 0.0;
     }
-
-    // =====================================================================
-    //  Placement — AutoDrain-style rotate-then-click on a neighbor face
-    // =====================================================================
 
     @EventHandler
     public void onMotion(MotionEvent event) {
@@ -172,10 +148,6 @@ public class StunWeb extends Module {
             return;
         }
 
-        // Wait for the ShieldStun sequence to finish (it skips its swap back
-        // when we're engaged, so no slot packet can collide), then hold two
-        // full PRE ticks so the web goes down after the break settled:
-        // tick 0 axe + attack, tick 1 follow-up attack, tick 3 web + place.
         ShieldStun shieldStun = ModuleManager.INSTANCE.getModule(ShieldStun.class);
         boolean shieldEngaged = shieldOriginalSlot != -1;
         if (shieldStun != null && shieldStun.isBusy()) {
@@ -201,7 +173,7 @@ public class StunWeb extends Module {
 
         BlockHitResult hit = findPlacementHit(feet);
         if (hit == null) {
-            // No clickable face yet — keep the window open but don't rotate.
+
             currentFeet = null;
             aimTicks = 0;
             return;
@@ -213,14 +185,11 @@ public class StunWeb extends Module {
         }
         aimTicks++;
 
-        // KillAura-style GCD-quantized silent rotation toward the face center
         float[] rotations = rotationsTo(hit.getLocation());
         float[] finalRotations = applyGCDMouseFix(player.getYRot(), player.getXRot(), rotations[0], rotations[1]);
         RotationHandler.setSilent(finalRotations[0], finalRotations[1], aimSpeed.getValue().floatValue());
         player.setYBodyRot(finalRotations[0]);
 
-        // Click once the rotation has reached the server via a move packet
-        // (aimTicks >= 2) and the silent rotation's ray actually hits the face.
         if (aimTicks < 2) return;
         if (!rayHitsBlock(hit.getBlockPos(), ClipContext.Fluid.NONE)) return;
 
@@ -242,19 +211,15 @@ public class StunWeb extends Module {
             clearPending();
             return;
         }
-        // ShieldStun skipped its swap back — restore the pre-axe slot, not the
-        // axe slot that is currently held.
+
         if (shieldOriginalSlot != -1) savedSlot = shieldOriginalSlot;
 
-        // useItemOn only — ServerboundUseItemOnPacket carries no rotation, the
-        // server trusts the clicked face and the aim was already sent in the
-        // previous tick's move packet (see the aimTicks >= 2 gate above).
         if (mc.gameMode != null && mc.gameMode.useItemOn(player, hand, hit).consumesAction()) {
             player.swing(hand);
         }
         clearPending();
         if (swapBack.getValue() && switchSent && savedSlot != -1) {
-            // One tick later — tick 4 swap back, never in the placement tick.
+
             restoreAt = System.currentTimeMillis() + 50L;
         } else {
             savedSlot = -1;
@@ -262,8 +227,7 @@ public class StunWeb extends Module {
     }
 
     private void clearPending() {
-        // If the web never went down (expired, no face, ...) and ShieldStun
-        // skipped its swap back, the player would be stuck holding the axe.
+
         if (shieldOriginalSlot != -1 && savedSlot == -1 && mc.player != null) {
             PacketUtils.setSelectedSlot(shieldOriginalSlot);
         }
@@ -285,11 +249,6 @@ public class StunWeb extends Module {
         return -1;
     }
 
-    /**
-     * Find a solid neighbor of the feet block whose face points into it, so a
-     * right-click places the cobweb exactly at the opponent's feet (the feet
-     * block is replaceable). Null when nothing to click against.
-     */
     private BlockHitResult findPlacementHit(BlockPos feetPos) {
         if (mc.level == null || mc.player == null) return null;
         Vec3 eye = mc.player.getEyePosition();
@@ -310,10 +269,6 @@ public class StunWeb extends Module {
         }
         return null;
     }
-
-    // =====================================================================
-    //  Rotation (same math as AutoDrain)
-    // =====================================================================
 
     private float[] rotationsTo(Vec3 point) {
         Vec3 eyes = mc.player.getEyePosition();
@@ -338,7 +293,6 @@ public class StunWeb extends Module {
         return new float[]{finalYaw, finalPitch};
     }
 
-    /** True when the current silent rotation's ray reaches the given block. */
     private boolean rayHitsBlock(BlockPos pos, ClipContext.Fluid fluid) {
         if (mc.player == null || mc.level == null) return false;
         Vec3 eye = mc.player.getEyePosition();

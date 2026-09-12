@@ -5,10 +5,6 @@ import kat.respect.b2.render.Renderer2D;
 import org.lwjgl.nanovg.NVGColor;
 import org.lwjgl.nanovg.NanoVG;
 
-/**
- * High-performance, anti-aliased vector icon renderer for ClickGUI and HUD.
- * Renders smoothly at any resolution and scale across NanoVG and Blaze3D.
- */
 public final class UIIcon {
 
     private static final NVGColor SHARED = NVGColor.create();
@@ -76,7 +72,7 @@ public final class UIIcon {
         float s = size * 0.45f;
         if (Renderer2D.isNanoVGActive() && vg > 0) {
             NVGColor c = col != null ? col : SHARED;
-            // Blade line
+
             NanoVG.nvgBeginPath(vg);
             NanoVG.nvgMoveTo(vg, cx + s * 0.85f, cy - s * 0.85f);
             NanoVG.nvgLineTo(vg, cx - s * 0.25f, cy + s * 0.25f);
@@ -84,7 +80,6 @@ public final class UIIcon {
             NanoVG.nvgStrokeWidth(vg, 1.8f);
             NanoVG.nvgStroke(vg);
 
-            // Crossguard
             NanoVG.nvgBeginPath(vg);
             NanoVG.nvgMoveTo(vg, cx - s * 0.55f, cy + s * 0.05f);
             NanoVG.nvgLineTo(vg, cx - s * 0.05f, cy + s * 0.55f);
@@ -92,7 +87,6 @@ public final class UIIcon {
             NanoVG.nvgStrokeWidth(vg, 1.6f);
             NanoVG.nvgStroke(vg);
 
-            // Hilt handle
             NanoVG.nvgBeginPath(vg);
             NanoVG.nvgMoveTo(vg, cx - s * 0.30f, cy + s * 0.30f);
             NanoVG.nvgLineTo(vg, cx - s * 0.70f, cy + s * 0.70f);
@@ -149,7 +143,6 @@ public final class UIIcon {
             NanoVG.nvgStrokeWidth(vg, 1.4f);
             NanoVG.nvgStroke(vg);
 
-            // Pupil
             NanoVG.nvgBeginPath(vg);
             NanoVG.nvgCircle(vg, cx, cy, ry * 0.6f);
             NanoVG.nvgFillColor(vg, c);
@@ -166,7 +159,7 @@ public final class UIIcon {
         float dy = s * 0.55f;
         if (Renderer2D.isNanoVGActive() && vg > 0) {
             NVGColor c = col != null ? col : SHARED;
-            // Top diamond
+
             NanoVG.nvgBeginPath(vg);
             NanoVG.nvgMoveTo(vg, cx, cy - s);
             NanoVG.nvgLineTo(vg, cx + s * 0.866f, cy - dy * 0.5f);
@@ -177,15 +170,14 @@ public final class UIIcon {
             NanoVG.nvgStrokeWidth(vg, 1.3f);
             NanoVG.nvgStroke(vg);
 
-            // Center vertical edge
             NanoVG.nvgBeginPath(vg);
             NanoVG.nvgMoveTo(vg, cx, cy);
             NanoVG.nvgLineTo(vg, cx, cy + s);
-            // Left edge
+
             NanoVG.nvgMoveTo(vg, cx - s * 0.866f, cy - dy * 0.5f);
             NanoVG.nvgLineTo(vg, cx - s * 0.866f, cy + dy * 0.5f);
             NanoVG.nvgLineTo(vg, cx, cy + s);
-            // Right edge
+
             NanoVG.nvgMoveTo(vg, cx + s * 0.866f, cy - dy * 0.5f);
             NanoVG.nvgLineTo(vg, cx + s * 0.866f, cy + dy * 0.5f);
             NanoVG.nvgLineTo(vg, cx, cy + s);
@@ -203,27 +195,26 @@ public final class UIIcon {
         float h = size * 0.35f;
         if (Renderer2D.isNanoVGActive() && vg > 0) {
             NVGColor c = col != null ? col : SHARED;
-            // Track 1
+
             NanoVG.nvgBeginPath(vg);
             NanoVG.nvgMoveTo(vg, cx - w, cy - h * 0.55f);
             NanoVG.nvgLineTo(vg, cx + w, cy - h * 0.55f);
             NanoVG.nvgStrokeColor(vg, c);
             NanoVG.nvgStrokeWidth(vg, 1.4f);
             NanoVG.nvgStroke(vg);
-            // Knob 1
+
             NanoVG.nvgBeginPath(vg);
             NanoVG.nvgCircle(vg, cx - w * 0.3f, cy - h * 0.55f, 2.2f);
             NanoVG.nvgFillColor(vg, c);
             NanoVG.nvgFill(vg);
 
-            // Track 2
             NanoVG.nvgBeginPath(vg);
             NanoVG.nvgMoveTo(vg, cx - w, cy + h * 0.55f);
             NanoVG.nvgLineTo(vg, cx + w, cy + h * 0.55f);
             NanoVG.nvgStrokeColor(vg, c);
             NanoVG.nvgStrokeWidth(vg, 1.4f);
             NanoVG.nvgStroke(vg);
-            // Knob 2
+
             NanoVG.nvgBeginPath(vg);
             NanoVG.nvgCircle(vg, cx + w * 0.3f, cy + h * 0.55f, 2.2f);
             NanoVG.nvgFillColor(vg, c);

@@ -11,18 +11,6 @@ import java.nio.file.Path;
 import java.security.PublicKey;
 import java.util.Base64;
 
-/**
- * Orchestrates the whole lifecycle:
- *
- *   waiting → (terminal login) → authed → [modules load] → heartbeat loop
- *   heartbeat failure/kick → locked → (terminal re-login) → authed → ...
- *
- * The gate is HARD: without a valid session the client never boots. The auth
- * terminal is the only way in — no in-game fallback. Closing the terminal
- * without authenticating kills the game.
- *
- * Dev environments skip auth entirely and load plaintext module jars.
- */
 public final class AuthManager {
     public static final AuthManager INSTANCE = new AuthManager();
 
@@ -42,11 +30,6 @@ public final class AuthManager {
         return base.resolve("session.bin");
     }
 
-    /**
-     * BLOCKS the calling (client init) thread until the client is
-     * authenticated. If no valid session can be established the JVM exits —
-     * Minecraft simply does not run without auth.
-     */
     public void begin() {
         String hwid = Hwid.get();
         System.out.println("[respect] ============================================");
@@ -79,17 +62,6 @@ public final class AuthManager {
         gate("boot");
     }
 
-    /**
-     * Blocking authentication gate. Runs on whatever thread calls it (boot:
-     * the client init thread, before the game window even opens; kick: the
-     * heartbeat thread).
-     *
-     * Path 1: spawn the auth terminal (preferred).
-     * Path 2: no terminal emulator available — the HWID is printed to the
-     *         client console; the user authorizes it via the Discord bot's
-     *         /login and the client polls /api/auth/pending until approved.
-     * Either path ending without a session kills the process.
-     */
     private void gate(String reason) {
         SessionStore.Session restored;
         try {
@@ -117,7 +89,6 @@ public final class AuthManager {
             try {
                 Thread.sleep(300);
 
-                // --- path 1: terminal writes session.bin ---
                 if (terminal != null) {
                     SessionStore.Session s = SessionStore.load(file);
                     if (s != null && s.expiresAt > System.currentTimeMillis()) {
@@ -140,7 +111,6 @@ public final class AuthManager {
                     }
                 }
 
-                // --- path 2: discord /login authorization (console) ---
                 if (terminal == null) {
                     long now = System.currentTimeMillis();
                     if (now - lastPoll > 2_000) {
@@ -170,7 +140,6 @@ public final class AuthManager {
         }
     }
 
-    /** Authenticates and boots the module pipeline. False = must keep waiting. */
     private boolean applySession(SessionStore.Session s) {
         try {
             session = s;
@@ -190,10 +159,6 @@ public final class AuthManager {
         }
     }
 
-    /**
-     * True when a still-valid session from a previous run restores cleanly.
-     * Returns the session, or null to force a terminal login.
-     */
     private SessionStore.Session restoreSession() {
         SessionStore.Session s = SessionStore.load(sessionFile());
         if (s == null || s.expiresAt <= System.currentTimeMillis()) return null;
@@ -205,10 +170,6 @@ public final class AuthManager {
         return null;
     }
 
-    /**
-     * Opens the auth terminal in a new window and returns its process.
-     * Returns null when no terminal emulator could be spawned.
-     */
     private Process openAuthTerminal() {
         try {
             Path file = sessionFile();
@@ -222,10 +183,6 @@ public final class AuthManager {
             return null;
         }
     }
-
-    // ------------------------------------------------------------------
-    // Heartbeat
-    // ------------------------------------------------------------------
 
     private void startHeartbeat() {
         Thread t = new Thread(this::heartbeatLoop, "respect-heartbeat");
@@ -262,7 +219,7 @@ public final class AuthManager {
                 kick(code);
                 return;
             } catch (Exception e) {
-                // server unreachable — grace period, then lock
+
                 long graceMs = s.offlineGraceHours * 3600_000;
                 if (offlineSince == 0) offlineSince = System.currentTimeMillis();
                 if (System.currentTimeMillis() - offlineSince > graceMs) {
@@ -283,11 +240,6 @@ public final class AuthManager {
         }
     }
 
-    /**
-     * Verifies the heartbeat response's Ed25519 signature (same canonical
-     * format as the server). Skipped in dev builds where no public key is
-     * pinned; in prod a missing/bad signature is fatal.
-     */
     private boolean verifyHeartbeat(com.google.gson.JsonObject obj, SessionStore.Session s) {
         String pinned = AuthConfig.getServerPubkeyB64();
         if (pinned == null || pinned.isBlank()) return true;

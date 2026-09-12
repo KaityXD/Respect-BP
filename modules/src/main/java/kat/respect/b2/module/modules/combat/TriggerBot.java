@@ -25,15 +25,6 @@ import net.minecraft.world.phys.HitResult;
 import org.lwjgl.glfw.GLFW;
 import org.lwjgl.glfw.GLFWMouseButtonCallback;
 
-/**
- * TriggerBot — port of Starware's TriggerBot.
- *
- * Attacks entities under the crosshair with humanized behavior: randomized
- * click speed (CPS), instant attack on target acquisition,
- * tiered attack-cooldown handling, vanilla critical conditions, and a
- * "Legit Click" mode that clicks through Minecraft's real MouseHandler via
- * GLFW so the input is indistinguishable from a physical click.
- */
 public class TriggerBot extends Module {
 
     private final RangeSetting cps = new RangeSetting("CPS", 1.0, 20.0, 8.0, 12.0, 0.5);
@@ -56,7 +47,6 @@ public class TriggerBot extends Module {
     private long lastAttackTime = 0L;
     private long currentReactionDelay = 0L;
 
-    // Legit click state
     private boolean pendingRelease = false;
     private long releaseAt = 0L;
 
@@ -93,7 +83,6 @@ public class TriggerBot extends Module {
             return;
         }
 
-        // Finish a legit click that's currently held down
         if (pendingRelease && System.currentTimeMillis() >= releaseAt) {
             releaseLeftClick();
             pendingRelease = false;
@@ -151,7 +140,7 @@ public class TriggerBot extends Module {
 
                     if (prioritizeCrit.getValue()) {
                         if (critOnly.getValue()) {
-                            // Crit Only: never attack unless this hit is a real vanilla crit
+
                             canAttack = canCrit(player);
                         } else if (!player.onGround()) {
                             boolean isFalling = player.getDeltaMovement().y < 0 && player.fallDistance > 0 && !player.onClimbable() && !player.isInWater() && !player.isInLava();
@@ -186,10 +175,6 @@ public class TriggerBot extends Module {
         }
     }
 
-    /**
-     * Vanilla critical-hit conditions (mirrors Player.attack): fully charged,
-     * falling, airborne, not climbing/in liquid/blind/slow-falling/riding.
-     */
     private boolean canCrit(LocalPlayer player) {
         return player.getAttackStrengthScale(0.0F) > 0.9F
                 && player.fallDistance > 0.0F
@@ -201,8 +186,6 @@ public class TriggerBot extends Module {
                 && !player.hasEffect(MobEffects.SLOW_FALLING)
                 && !player.isPassenger();
     }
-
-    // ==================== Legit GLFW clicks ====================
 
     private void pressLeftClick() {
         invokeMouseCallback(GLFW.GLFW_MOUSE_BUTTON_LEFT, GLFW.GLFW_PRESS);
@@ -222,7 +205,7 @@ public class TriggerBot extends Module {
     private void invokeMouseCallback(int button, int action) {
         long window = mc.getWindow().handle();
         if (window == 0L) return;
-        // Goes through Minecraft's real MouseHandler — identical to a physical click
+
         GLFWMouseButtonCallback callback = GLFW.glfwSetMouseButtonCallback(window, null);
         GLFW.glfwSetMouseButtonCallback(window, callback);
         if (callback != null) {

@@ -12,10 +12,6 @@ import org.lwjgl.opengl.GL20;
 import org.lwjgl.opengl.GL30;
 import org.lwjgl.opengl.GL33;
 
-/**
- * Renders NanoVG content in user units matching Minecraft's GUI scaled
- * coordinates (so screen mouse coords map 1:1), saving/restoring GL state.
- */
 public final class NanoVGFrame {
 
     @FunctionalInterface
@@ -43,7 +39,6 @@ public final class NanoVGFrame {
 
         try {
 
-        // --- Save GL state --------------------------------------------------
         int[] prevProgram = new int[1];
         GL11.glGetIntegerv(GL20.GL_CURRENT_PROGRAM, prevProgram);
         int[] prevVao = new int[1];
@@ -79,7 +74,6 @@ public final class NanoVGFrame {
         int[] prevTex0 = new int[1];
         GL11.glGetIntegerv(GL11.GL_TEXTURE_BINDING_2D, prevTex0);
 
-        // --- Prepare NanoVG GL state ---------------------------------------
         GL20.glUseProgram(0);
         GL30.glBindVertexArray(0);
         GL11.glDisable(GL11.GL_DEPTH_TEST);
@@ -90,7 +84,6 @@ public final class NanoVGFrame {
         GL15.glBindBuffer(GL15.GL_ELEMENT_ARRAY_BUFFER, 0);
         GL33.glBindSampler(0, 0);
 
-        // --- Frame -----------------------------------------------------------
         float guiScale = window.getGuiScale();
         float guiW = fbW / guiScale;
         float guiH = fbH / guiScale;
@@ -102,7 +95,6 @@ public final class NanoVGFrame {
             NanoVG.nvgEndFrame(vg);
         }
 
-        // --- Cleanup + restore GL state --------------------------------------
         GL13.glActiveTexture(GL13.GL_TEXTURE0);
         GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
         GL33.glBindSampler(0, 0);

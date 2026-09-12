@@ -11,10 +11,6 @@ import org.lwjgl.nanovg.NVGPaint;
 
 import java.util.function.Consumer;
 
-/**
- * Text input entity (like HTML <input type="text">).
- * Features placeholder, animated focus ring, blinking cursor, and clear button.
- */
 public class UITextInput extends UIEntity {
 
     private String text = "";
@@ -61,17 +57,14 @@ public class UITextInput extends UIEntity {
         GuiTheme theme = GuiTheme.current();
         int accentColor = theme.accentColor | 0xFF000000;
 
-        // Background
         int curBg = NvgUtil.lerpColor(bg, 0xFF1E1C2E, focusP);
         NvgUtil.setColor(col, curBg);
         NvgUtil.fillRounded(vg, col, x, y, width, height, radius);
 
-        // Border: glow accent when focused
         int curBorder = NvgUtil.lerpColor(border, accentColor, focusP);
         NvgUtil.setColor(col, curBorder);
         NvgUtil.strokeRounded(vg, col, x - 0.5f, y - 0.5f, width + 1f, height + 1f, radius, 1f);
 
-        // Left Icon
         float textX = x + 12f;
         if (hasSearchIcon) {
             float iconCx = x + 16f;
@@ -83,7 +76,6 @@ public class UITextInput extends UIEntity {
 
         float textY = y + (height - 10f) * 0.5f - 0.5f;
 
-        // Text or placeholder
         if (text.isEmpty() && !focused) {
             NvgUtil.setColor(col, 0x50FFFFFF);
             NvgUtil.drawText(vg, col, placeholder, textX, textY, 10f, NvgUtil.ALIGN_LEFT_TOP);
@@ -91,7 +83,6 @@ public class UITextInput extends UIEntity {
             NvgUtil.setColor(col, 0xFFFFFFFF);
             NvgUtil.drawText(vg, col, text, textX, textY, 10f, NvgUtil.ALIGN_LEFT_TOP);
 
-            // Blinking caret when focused
             if (focused) {
                 long now = System.currentTimeMillis();
                 boolean showCaret = (now % 1000) < 500;
@@ -104,7 +95,6 @@ public class UITextInput extends UIEntity {
             }
         }
 
-        // Clear button (✕) if text is not empty
         if (!text.isEmpty()) {
             float clearCx = x + width - 16f;
             float clearCy = y + height * 0.5f;
@@ -122,7 +112,7 @@ public class UITextInput extends UIEntity {
         float my = (float) event.y();
 
         if (contains(mx, my) && btn == 0) {
-            // Check clear button click
+
             if (!text.isEmpty()) {
                 float clearCx = x + width - 16f;
                 float clearCy = y + height * 0.5f;

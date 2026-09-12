@@ -1,17 +1,12 @@
 package kat.respect.b2.auth;
 
-/**
- * Global authentication state. While locked, the module system refuses to
- * enable anything (see Module#setEnabled veto) — this is what makes a
- * kicked/banned session actually stop working.
- */
 public final class AuthGate {
 
     public enum State {
-        WAITING,   // waiting for the auth terminal to produce a session
-        AUTHED,    // session valid, modules loaded
-        LOCKED,    // kicked by server (reset/ban/revoke) — modules disabled
-        DEV        // development environment, no auth
+        WAITING,
+        AUTHED,
+        LOCKED,
+        DEV
     }
 
     private static volatile State state = State.WAITING;

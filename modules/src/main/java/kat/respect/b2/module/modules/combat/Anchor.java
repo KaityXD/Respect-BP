@@ -156,8 +156,6 @@ public class Anchor extends Module {
         boolean activateKeyDown = KeyUtils.isKeyPressed(activateKey.getValue());
         boolean placeHeld = KeyUtils.isKeyPressed(placeKey.getValue());
 
-        // CLICK mode: one press latches a single place→charge→explode cycle;
-        // HOLD mode: the macro follows the key state like before.
         boolean activateHeld;
         if (activation.isMode("CLICK")) {
             if (activateKeyDown && !activateWasDown) {
@@ -201,8 +199,7 @@ public class Anchor extends Module {
                     placeTimeout = 0;
                 } else {
                     mc.options.keyUse.setDown(false);
-                    // The physical click that triggered us also queued a click edge in keyUse;
-                    // discard it so handleKeybinds can't fire a second vanilla use this tick.
+
                     mc.options.keyUse.consumeClick();
                     if (!mc.player.getMainHandItem().is(Items.RESPAWN_ANCHOR)) {
                     if (switchCounter < switchDelay.getValue().intValue()) {
@@ -233,8 +230,7 @@ public class Anchor extends Module {
             }
             targetPos = placedAnchorPos;
         } else {
-            // Activate mode — vanilla, crosshair-driven cycle (looks like a real
-            // player): place, charge, explode, then re-place after a human pause.
+
             BlockPos aimed = mc.hitResult instanceof BlockHitResult h
                     && mc.level.getBlockState(h.getBlockPos()).is(Blocks.RESPAWN_ANCHOR)
                     ? h.getBlockPos() : null;
@@ -257,7 +253,7 @@ public class Anchor extends Module {
             } else {
                 if (placedAnchorPos != null) {
                     if (!exploded) {
-                        // Placement never confirmed — give up and retry.
+
                         if (++placeTimeout > 10) {
                             placedAnchorPos = null;
                             placeTimeout = 0;
@@ -265,15 +261,12 @@ public class Anchor extends Module {
                     }
                     return;
                 }
-                // No anchor yet. A CLICK-mode press with nothing to act on
-                // expires on its own so a stray click can't latch the macro.
+
                 if (activation.isMode("CLICK") && ++latchWaitTicks > 20) {
                     activateLatched = false;
                     latchWaitTicks = 0;
                 }
-                // When the Activate Key is the Use Key the player's own click
-                // does the placement — just wait. With a custom key we place
-                // it ourselves at the crosshair.
+
                 if (keyUseIsActivateKey()) return;
                 if (!(mc.hitResult instanceof BlockHitResult hit)) return;
                 BlockPos hitPos = hit.getBlockPos();
@@ -304,18 +297,14 @@ public class Anchor extends Module {
         if (targetPos == null || !mc.level.getBlockState(targetPos).is(Blocks.RESPAWN_ANCHOR)) return;
 
         mc.options.keyUse.setDown(false);
-        // setDown only clears the held state -- the press also queued a click edge
-        // (KeyMapping.clickCount) that handleKeybinds turns into a second, vanilla
-        // startUseItem later this tick. Discard it: 2 actions/tick = anticheat flag.
+
         mc.options.keyUse.consumeClick();
 
         if (activation.isMode("CLICK")) {
             if (aimOnTarget(targetPos)) {
                 noAimTicks = 0;
             } else if (++noAimTicks > 15) {
-                // The crosshair left the anchor mid-cycle: the macro can't charge
-                // or explode without it. Abandon the cycle so the player keeps
-                // control of their clicks (they can still use the anchor manually).
+
                 activateLatched = false;
                 latchWaitTicks = 0;
                 chargedGlowstone = false;
@@ -350,8 +339,7 @@ public class Anchor extends Module {
                     return;
                 }
                 glowstoneCounter = 0;
-                // The anchor is only ever charged with the crosshair on it —
-                // no silent/packet charging. Swap + click in the same tick.
+
                 if (aimOnTarget(targetPos)) {
                     ((kat.respect.b2.mixin.IMinecraftAccessor) mc).invokeStartUseItem();
                     chargedGlowstone = true;
@@ -460,7 +448,6 @@ public class Anchor extends Module {
         return shield && keyHeld;
     }
 
-    /** Whether the Activate Key is bound to the vanilla Use Key (right click). */
     private boolean keyUseIsActivateKey() {
         int bind = activateKey.getValue();
         if (bind < 0) return false;
@@ -477,14 +464,6 @@ public class Anchor extends Module {
         }
     }
 
-    /**
-     * A block can't be placed into fire, and anchor explosions leave fire on
-     * flammable surfaces (netherrack never goes out). Returns true while the
-     * spot is being cleared: drives the vanilla breaking sequence through the
-     * client game mode (start + continue), which waits out the destroy delay
-     * and only then sends the real break — raw START/STOP packets get cancelled
-     * server-side because the server tracks destroy progress itself.
-     */
     private boolean waitForFireClear(BlockPos pos) {
         if (mc.level == null || pos == null) return false;
         BlockState state = mc.level.getBlockState(pos);
@@ -508,7 +487,6 @@ public class Anchor extends Module {
         return true;
     }
 
-    /** Whether the crosshair is directly on the tracked anchor block. */
     private boolean aimOnTarget(BlockPos pos) {
         if (mc.level == null || pos == null) return false;
         if (!mc.level.getBlockState(pos).is(Blocks.RESPAWN_ANCHOR)) return false;

@@ -16,12 +16,6 @@ import org.lwjgl.nanovg.NVGPaint;
 
 import java.util.*;
 
-/**
- * High-polish modern ClickGUI in Panel Mode.
- * Built entirely with the declarative UIEntity architecture.
- * Features 2-column module cards, iOS-style switches, sidebar category rail,
- * integrated module settings inspector, live search, and resizable window.
- */
 public class PanelModeGui {
 
     private static final float SIDEBAR_W = 54f;
@@ -39,14 +33,12 @@ public class PanelModeGui {
     };
     private static final int CONFIG_INDEX = CATEGORIES.length;
 
-    // Window geometry
     private float x = 100f;
     private float y = 60f;
     private float width = 670f;
     private float height = 430f;
     private boolean initialized = false;
 
-    // Window dragging & resizing
     private boolean dragging = false;
     private float dragOffsetX = 0f;
     private float dragOffsetY = 0f;
@@ -56,30 +48,23 @@ public class PanelModeGui {
     private float resizeStartMouseX = 0f;
     private float resizeStartMouseY = 0f;
 
-    // Navigation state
     private int selectedCategoryIndex = 0;
     private Module inspectingModule = null;
 
-    // Search
     private final UITextInput searchInput;
 
-    // Scroll containers
     private final UIScrollContainer moduleScrollContainer;
     private final UIScrollContainer settingsScrollContainer;
     private final UIScrollContainer configScrollContainer;
 
-    // Config creation input
     private final UITextInput newConfigInput;
 
-    // Entities cache
     private final Map<Category, List<UIModuleCard>> categoryCards = new EnumMap<>(Category.class);
     private final Map<Category, List<UIModuleCard>> filteredCards = new EnumMap<>(Category.class);
     private boolean needsRebuild = true;
 
-    // Animation states
     private final Map<String, Float> animMap = new HashMap<>();
 
-    // Sidebar hover tooltip (deferred so it paints on top of the content area)
     private String sidebarTipText = null;
     private float sidebarTipY = 0f;
 
@@ -215,7 +200,6 @@ public class PanelModeGui {
             title.fillWidth(true);
             card.add(title);
 
-            // Load Button
             UIButton loadBtn = new UIButton("Load").fontSize(9f).textColor(0xFFFFFFFF);
             loadBtn.size(46f, 22f);
             loadBtn.bg(0xFF2B2648);
@@ -230,7 +214,6 @@ public class PanelModeGui {
             });
             card.add(loadBtn);
 
-            // Save / Overwrite Button
             UIButton saveBtn = new UIButton("Save").fontSize(9f).textColor(0xFFFFFFFF);
             saveBtn.size(46f, 22f);
             saveBtn.bg(0xFF222033);
@@ -240,7 +223,6 @@ public class PanelModeGui {
             });
             card.add(saveBtn);
 
-            // Delete Button
             UIButton delBtn = new UIButton("Del").fontSize(9f).textColor(0xFFEF4444);
             delBtn.size(38f, 22f);
             delBtn.bg(0xFF261820);
@@ -269,8 +251,6 @@ public class PanelModeGui {
         if (y + height > screenH - 8f) y = Math.max(ClickGuiScreen.PANELS_TOP, screenH - height - 8f);
     }
 
-    // --- Main Render Pass ------------------------------------------------------
-
     public void renderNanoVG(long vg, NVGColor col, NVGPaint paint, float mouseX, float mouseY,
                              int headerColor, int fontColor, int accentColor,
                              String[] hoveredDescriptionOut, float screenW, float screenH) {
@@ -288,13 +268,11 @@ public class PanelModeGui {
             rebuildCards();
         }
 
-        // Handle window drag
         if (dragging) {
             x = mouseX - dragOffsetX;
             y = mouseY - dragOffsetY;
         }
 
-        // Handle window resize
         if (resizing) {
             float dw = mouseX - resizeStartMouseX;
             float dh = mouseY - resizeStartMouseY;
@@ -304,42 +282,32 @@ public class PanelModeGui {
 
         clampWindow(screenW, screenH);
 
-        // Window Outer Drop Shadow
         NvgUtil.drawShadow(vg, col, x, y, width, height, 12f, 0x80000000);
 
-        // Window Glass Base
         GuiTheme theme = GuiTheme.current();
         int winBg = 0xF8110F1D;
         NvgUtil.setColor(col, winBg);
         NvgUtil.fillRounded(vg, col, x, y, width, height, 12f);
 
-        // Window 1px Hairline Border
         NvgUtil.setColor(col, 0x18FFFFFF);
         NvgUtil.strokeRounded(vg, col, x - 0.5f, y - 0.5f, width + 1f, height + 1f, 12f, 1.0f);
 
-        // 1. Header Bar
         renderHeader(vg, col, paint, mouseX, mouseY, accentColor);
 
-        // 2. Left Sidebar (Category Rail)
         renderSidebar(vg, col, paint, mouseX, mouseY, accentColor, hoveredDescriptionOut);
 
-        // 3. Main Content Area
         renderContent(vg, col, paint, mouseX, mouseY, accentColor, hoveredDescriptionOut);
 
-        // 4. Floating sidebar tooltip — painted LAST so it always sits on top of
-        //    the search bar / grid / settings instead of being covered by them.
         renderSidebarTooltip(vg, col);
 
-        // 5. Resize Grip (bottom-right)
         renderResizeHandle(vg, col, mouseX, mouseY);
     }
 
     private void renderHeader(long vg, NVGColor col, NVGPaint paint, float mouseX, float mouseY, int accentColor) {
-        // Header background separator
+
         NvgUtil.setColor(col, 0x12FFFFFF);
         NvgUtil.drawLine(vg, col, x, y + HEADER_H, x + width, y + HEADER_H, 1.0f);
 
-        // Monogram Logo badge: stylized rounded square with "R"
         float logoX = x + 14f;
         float logoY = y + 8f;
         float logoS = 22f;
@@ -349,11 +317,9 @@ public class PanelModeGui {
         NvgUtil.setColor(col, 0xFFFFFFFF);
         NvgUtil.drawText(vg, col, "R", logoX + logoS * 0.5f, logoY + 4.5f, 12f, NvgUtil.ALIGN_CENTER_TOP);
 
-        // Client Title
         NvgUtil.setColor(col, 0xFFFFFFFF);
         NvgUtil.drawText(vg, col, "RESPECT", x + 44f, y + 13f, 11.5f, NvgUtil.ALIGN_LEFT_TOP);
 
-        // Right side buttons: Windows Mode switch + Close button
         float closeX = x + width - 26f;
         float closeY = y + HEADER_H * 0.5f;
         boolean closeHover = mouseX >= closeX - 10f && mouseX <= closeX + 10f && mouseY >= closeY - 10f && mouseY <= closeY + 10f;
@@ -366,7 +332,6 @@ public class PanelModeGui {
         int closeCol = NvgUtil.lerpColor(0x80FFFFFF, 0xFFEF4444, closeHoverP);
         UIIcon.drawClose(vg, col, closeX, closeY, 9f, closeCol);
 
-        // Mode switch icon button
         float modeX = closeX - 26f;
         float modeY = closeY;
         boolean modeHover = mouseX >= modeX - 10f && mouseX <= modeX + 10f && mouseY >= modeY - 10f && mouseY <= modeY + 10f;
@@ -384,15 +349,12 @@ public class PanelModeGui {
         float sidebarY = y + HEADER_H;
         float sidebarH = height - HEADER_H;
 
-        // Sidebar background
         NvgUtil.setColor(col, 0xF80B0A14);
         NvgUtil.fillRoundedVarying(vg, col, x, sidebarY, SIDEBAR_W, sidebarH, 0f, 0f, 0f, 12f);
 
-        // Vertical divider
         NvgUtil.setColor(col, 0x12FFFFFF);
         NvgUtil.drawLine(vg, col, x + SIDEBAR_W, sidebarY, x + SIDEBAR_W, y + height, 1.0f);
 
-        // Category Icon Buttons
         int totalItems = CATEGORIES.length + 1;
         float iconSize = 34f;
         float gap = 6f;
@@ -410,11 +372,10 @@ public class PanelModeGui {
             String animKey = "catHover_" + i;
             float hoverP = anim(animKey, (itemHover || selected) ? 1.0f : 0.0f, 16.0f);
 
-            // Active / Hover background pill
             if (selected) {
                 NvgUtil.setColor(col, accentColor | 0xFF000000);
                 NvgUtil.fillRounded(vg, col, itemX, itemY, iconSize, iconSize, 8.5f);
-                // Subtle glow outline
+
                 NvgUtil.setColor(col, 0x40FFFFFF);
                 NvgUtil.strokeRounded(vg, col, itemX - 0.5f, itemY - 0.5f, iconSize + 1f, iconSize + 1f, 8.5f, 1.0f);
             } else if (hoverP > 0.01f) {
@@ -422,7 +383,6 @@ public class PanelModeGui {
                 NvgUtil.fillRounded(vg, col, itemX, itemY, iconSize, iconSize, 8.5f);
             }
 
-            // Draw category icon
             int iconCol = selected ? 0xFFFFFFFF : NvgUtil.lerpColor(0xFF7A798C, 0xFFFFFFFF, hoverP);
             float iconCx = itemX + iconSize * 0.5f;
             float iconCy = itemY + iconSize * 0.5f;
@@ -448,7 +408,6 @@ public class PanelModeGui {
             }
         }
 
-        // Sidebar Hover Tooltip (deferred to renderSidebarTooltip so it stays on top)
         if (hoveredTooltip != null) {
             this.sidebarTipText = hoveredTooltip;
             this.sidebarTipY = tooltipY;
@@ -467,11 +426,10 @@ public class PanelModeGui {
         float tipX = x + SIDEBAR_W + 8f;
         float tipY = sidebarTipY - tipH * 0.5f;
 
-        // Keep the tooltip fully inside the window vertically.
         float sidebarBottom = y + height;
         if (tipY < y + HEADER_H) tipY = y + HEADER_H;
         if (tipY + tipH > sidebarBottom) tipY = sidebarBottom - tipH;
-        // And keep it from poking past the right edge of the window.
+
         if (tipX + tipW > x + width - 4f) tipX = x + width - tipW - 4f;
 
         NvgUtil.drawShadow(vg, col, tipX, tipY, tipW, tipH, 4f, 0x60000000);
@@ -490,16 +448,14 @@ public class PanelModeGui {
         float contentW = width - SIDEBAR_W - 32f;
         float contentH = height - HEADER_H - 24f;
 
-        // 1. Search Bar at top
         searchInput.pos(contentX, contentY);
         searchInput.size(contentW, 32f);
         searchInput.render(vg, col, paint, mouseX, mouseY);
 
         float listTop = contentY + 32f + 14f;
 
-        // 2. Category Title Header / Breadcrumbs
         if (inspectingModule != null) {
-            // Back Button (< Back to Category)
+
             float backBtnW = 60f;
             float backBtnH = 20f;
             boolean backHover = mouseX >= contentX && mouseX <= contentX + backBtnW && mouseY >= listTop && mouseY <= listTop + backBtnH;
@@ -509,11 +465,9 @@ public class PanelModeGui {
             NvgUtil.drawChevronRight(vg, col, contentX + 4f, listTop + 10f, -3f);
             NvgUtil.drawText(vg, col, "Back", contentX + 14f, listTop + 4f, 10f, NvgUtil.ALIGN_LEFT_TOP);
 
-            // Module Title
             NvgUtil.setColor(col, accentColor | 0xFF000000);
             NvgUtil.drawText(vg, col, inspectingModule.getName(), contentX + 68f, listTop + 3.5f, 12f, NvgUtil.ALIGN_LEFT_TOP);
 
-            // Settings scroll container
             float settingsY = listTop + 26f;
             float settingsH = height - (settingsY - y) - 14f;
             settingsScrollContainer.bounds(contentX, settingsY, contentW, settingsH);
@@ -521,11 +475,10 @@ public class PanelModeGui {
             settingsScrollContainer.render(vg, col, paint, mouseX, mouseY);
 
         } else if (isConfigSelected()) {
-            // Config Management View
+
             NvgUtil.setColor(col, 0xFFFFFFFF);
             NvgUtil.drawText(vg, col, "Config Profiles", contentX, listTop + 2f, 12.5f, NvgUtil.ALIGN_LEFT_TOP);
 
-            // New Config row
             float cfgInputY = listTop + 20f;
             float btnW = 58f;
             newConfigInput.bounds(contentX, cfgInputY, contentW - btnW - 8f, 28f);
@@ -545,7 +498,6 @@ public class PanelModeGui {
             });
             saveNewBtn.render(vg, col, paint, mouseX, mouseY);
 
-            // Config list container
             float cfgListY = cfgInputY + 36f;
             float cfgListH = height - (cfgListY - y) - 14f;
             configScrollContainer.bounds(contentX, cfgListY, contentW, cfgListH);
@@ -553,7 +505,7 @@ public class PanelModeGui {
             configScrollContainer.render(vg, col, paint, mouseX, mouseY);
 
         } else {
-            // Category Module Grid View
+
             Category cat = CATEGORIES[selectedCategoryIndex];
             List<UIModuleCard> cards = filteredCards.getOrDefault(cat, Collections.emptyList());
 
@@ -562,16 +514,13 @@ public class PanelModeGui {
                 if (c.getModule().isEnabled()) enabledCount++;
             }
 
-            // Category Title
             NvgUtil.setColor(col, 0xFFFFFFFF);
             NvgUtil.drawText(vg, col, cat.getDisplayName(), contentX, listTop + 2f, 12.5f, NvgUtil.ALIGN_LEFT_TOP);
 
-            // Module count badge (right edge of the grid, aligned with the cards)
             String counterText = cards.size() + " modules • " + enabledCount + " active";
             NvgUtil.setColor(col, 0x70FFFFFF);
             NvgUtil.drawText(vg, col, counterText, contentX + contentW - 6f, listTop + 4f, 9.0f, NvgUtil.ALIGN_RIGHT_TOP);
 
-            // Scroll container holding 2-column cards
             float gridY = listTop + 22f;
             float gridH = height - (gridY - y) - 14f;
             moduleScrollContainer.bounds(contentX, gridY, contentW, gridH);
@@ -589,7 +538,6 @@ public class PanelModeGui {
     private void renderResizeHandle(long vg, NVGColor col, float mouseX, float mouseY) {
         boolean gripHover = isInResizeGrip(mouseX, mouseY) || resizing;
 
-        // Hover / active affordance so the grab corner is actually discoverable
         float hl = RESIZE_HIT;
         if (gripHover) {
             NvgUtil.setColor(col, 0x14FFFFFF);
@@ -623,8 +571,6 @@ public class PanelModeGui {
         this.initialized = true;
     }
 
-    // --- Input Handling --------------------------------------------------------
-
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         return mouseClicked(event);
     }
@@ -634,7 +580,6 @@ public class PanelModeGui {
         float my = (float) event.y();
         int btn = event.buttonInfo().button();
 
-        // 1. Check Resize Handle click
         if (isInResizeGrip(mx, my) && btn == 0) {
             resizing = true;
             resizeStartW = width;
@@ -644,7 +589,6 @@ public class PanelModeGui {
             return true;
         }
 
-        // 2. Check Header click (Close button, Mode switch, Window drag)
         if (my >= y && my <= y + HEADER_H && mx >= x && mx <= x + width) {
             float closeX = x + width - 26f;
             float closeY = y + HEADER_H * 0.5f;
@@ -668,7 +612,6 @@ public class PanelModeGui {
             }
         }
 
-        // 3. Check Sidebar category clicks
         float sidebarY = y + HEADER_H;
         if (mx >= x && mx <= x + SIDEBAR_W && my >= sidebarY && my <= y + height && btn == 0) {
             int totalItems = CATEGORIES.length + 1;
@@ -689,12 +632,10 @@ public class PanelModeGui {
             return true;
         }
 
-        // 4. Check Search input
         if (searchInput.mouseClicked(event)) {
             return true;
         }
 
-        // 5. Check Back button in Settings inspection
         if (inspectingModule != null) {
             float contentX = x + SIDEBAR_W + 16f;
             float listTop = y + HEADER_H + 14f + 32f + 14f;
@@ -711,7 +652,7 @@ public class PanelModeGui {
             if (newConfigInput.mouseClicked(event)) return true;
             if (configScrollContainer.mouseClicked(event)) return true;
         } else {
-            // Category Module Grid
+
             if (moduleScrollContainer.mouseClicked(event)) {
                 return true;
             }

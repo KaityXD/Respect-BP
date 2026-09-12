@@ -11,11 +11,6 @@ import org.lwjgl.nanovg.NVGPaint;
 import java.util.*;
 import java.util.function.Consumer;
 
-/**
- * Fundamental UI Entity (DOM-like element) for declarative, customizable Minecraft mod GUIs.
- * Supports nesting, CSS/HTML-like box layout (Row, Column, 2-Column Grid), styling,
- * smooth built-in animations, and unified event dispatching.
- */
 public class UIEntity {
 
     public enum LayoutMode {
@@ -26,25 +21,21 @@ public class UIEntity {
     protected UIEntity parent;
     protected final List<UIEntity> children = new ArrayList<>();
 
-    // Geometry
     protected float x = 0;
     protected float y = 0;
     protected float width = 0;
     protected float height = 0;
 
-    // Box model
     protected float padTop = 0, padRight = 0, padBottom = 0, padLeft = 0;
     protected float marginTop = 0, marginRight = 0, marginBottom = 0, marginLeft = 0;
     protected boolean fillParentWidth = false;
     protected boolean fillParentHeight = false;
 
-    // Layout
     protected LayoutMode layoutMode = LayoutMode.NONE;
     protected float gapX = 0;
     protected float gapY = 0;
     protected int gridColumns = 2;
 
-    // Styling
     protected int bg = 0;
     protected int border = 0;
     protected float borderWidth = 0;
@@ -56,20 +47,16 @@ public class UIEntity {
     protected boolean visible = true;
     protected boolean enabled = true;
 
-    // State & animations
     protected boolean hovered = false;
     protected boolean focused = false;
     protected boolean active = false;
     protected final Map<String, Float> animMap = new HashMap<>();
 
-    // Event listeners
     protected Consumer<MouseButtonEvent> clickListener;
     protected Consumer<MouseButtonEvent> rightClickListener;
     protected Consumer<Boolean> hoverListener;
 
     public UIEntity() {}
-
-    // --- Fluent Builder API (HTML-like construction) --------------------------
 
     public UIEntity id(String id) {
         this.id = id;
@@ -207,8 +194,6 @@ public class UIEntity {
         return this;
     }
 
-    // --- Hierarchy -------------------------------------------------------------
-
     public UIEntity add(UIEntity child) {
         if (child != null) {
             child.parent = this;
@@ -263,8 +248,6 @@ public class UIEntity {
         return null;
     }
 
-    // --- Geometry & Layout Engine ----------------------------------------------
-
     public float getX() { return x; }
     public float getY() { return y; }
     public float getWidth() { return width; }
@@ -289,9 +272,6 @@ public class UIEntity {
         return px >= x && px <= x + width && py >= y && py <= y + height;
     }
 
-    /**
-     * Smooth animation interpolator helper (exponential approach with delta time).
-     */
     public float anim(String key, float target, float speed) {
         float current = animMap.getOrDefault(key, target);
         float dt = ClickGuiScreen.lastDt;
@@ -306,9 +286,6 @@ public class UIEntity {
         return animMap.getOrDefault(key, 0.0f);
     }
 
-    /**
-     * Flexbox/Grid-like layout engine. Recurses through children and computes their bounding boxes.
-     */
     public void layout() {
         if (!visible) return;
 
@@ -331,10 +308,7 @@ public class UIEntity {
                 }
             }
             case ROW -> {
-                // Flex-row semantics: fixed-size children stack from the left,
-                // fill-parent-width children absorb all leftover space (keeps
-                // switches/buttons anchored to the right edge), and fixed-height
-                // children are vertically centered inside the row.
+
                 float innerW = width - padLeft - padRight;
                 float innerH = height - padTop - padBottom;
                 int visCount = 0;
@@ -407,9 +381,6 @@ public class UIEntity {
         }
     }
 
-    /**
-     * Calculates the minimum content height occupied by children.
-     */
     public float computeContentHeight() {
         if (children.isEmpty()) return height;
         float maxBottom = 0;
@@ -421,8 +392,6 @@ public class UIEntity {
         return maxBottom + padBottom;
     }
 
-    // --- Rendering Lifecycle ---------------------------------------------------
-
     public void render(long vg, NVGColor col, NVGPaint paint, float mouseX, float mouseY) {
         if (!visible) return;
 
@@ -432,12 +401,10 @@ public class UIEntity {
             hoverListener.accept(hovered);
         }
 
-        // Draw shadow
         if (shadowColor != 0 && shadowRadius > 0) {
             NvgUtil.drawShadow(vg, col, x, y, width, height, radius, shadowColor);
         }
 
-        // Draw background
         if (bg != 0) {
             NvgUtil.setColor(col, bg);
             if (radius > 0) {
@@ -447,7 +414,6 @@ public class UIEntity {
             }
         }
 
-        // Draw border
         if (border != 0 && borderWidth > 0) {
             NvgUtil.setColor(col, border);
             if (radius > 0) {
@@ -458,10 +424,8 @@ public class UIEntity {
             }
         }
 
-        // Custom self-rendering
         renderSelf(vg, col, paint, mouseX, mouseY);
 
-        // Render children
         if (!children.isEmpty()) {
             if (clipToBounds) {
                 NvgUtil.save(vg);
@@ -480,17 +444,11 @@ public class UIEntity {
         }
     }
 
-    /**
-     * Override in subclasses to draw entity-specific contents.
-     */
     protected void renderSelf(long vg, NVGColor col, NVGPaint paint, float mouseX, float mouseY) {}
-
-    // --- Input Event Dispatching -----------------------------------------------
 
     public boolean mouseClicked(MouseButtonEvent event) {
         if (!visible || !enabled) return false;
 
-        // Dispatch to children in reverse order (topmost first)
         for (int i = children.size() - 1; i >= 0; i--) {
             UIEntity child = children.get(i);
             if (child.visible && child.enabled && child.mouseClicked(event)) {

@@ -3,12 +3,6 @@ package kat.respect.b2.module;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Registry of loaded modules. Module implementations are delivered encrypted
- * from the auth server and instantiated reflectively by
- * {@code RemoteModuleManager} — this class holds no compile-time reference to
- * them.
- */
 public final class ModuleManager {
     public static final ModuleManager INSTANCE = new ModuleManager();
 

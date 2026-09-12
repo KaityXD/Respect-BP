@@ -9,9 +9,6 @@ import org.lwjgl.system.MemoryUtil;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
 
-/**
- * NanoVG hardware-accelerated 2D renderer implementation.
- */
 public class NanoVGRenderer2D implements IRenderer2D {
 
     private final NVGColor col1 = NVGColor.create();

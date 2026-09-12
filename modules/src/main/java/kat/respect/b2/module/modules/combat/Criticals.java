@@ -17,14 +17,6 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.block.WebBlock;
 import net.minecraft.world.phys.EntityHitResult;
 
-/**
- * Criticals — port of LiquidBounce's ModuleCriticals (Jump + Packet modes).
- *
- * JUMP: while on the ground with a full attack strength and an enemy in range, jumps so
- * the next attack lands mid-fall. Sprinting is dropped while prepping the crit (sprinting
- * kills crits). PACKET: right before every attack sends a rotation packet claiming
- * onGround=false, so the server credits the fall-damage crit without any jump.
- */
 public final class Criticals extends Module {
 
     private final EnumSetting<Mode> mode = new EnumSetting<>("Mode", Mode.JUMP);
@@ -53,7 +45,6 @@ public final class Criticals extends Module {
         if (onlyWithEnemy.getValue() && !isEnemyInRange()) return;
         if (!canCrit()) return;
 
-        // Sprinting prevents critical hits — drop it while prepping.
         mc.player.setSprinting(false);
         mc.player.jumpFromGround();
     }
@@ -64,7 +55,6 @@ public final class Criticals extends Module {
         if (mode.getValue() != Mode.PACKET) return;
         if (!canCrit()) return;
 
-        // Claim airborne right before the attack: the server credits the crit without a jump.
         PacketUtils.send(new ServerboundMovePlayerPacket.Rot(
                 mc.player.getYRot(), mc.player.getXRot(), false, mc.player.horizontalCollision
         ));
@@ -82,7 +72,6 @@ public final class Criticals extends Module {
                 && !AntiBot.isBot(living);
     }
 
-    /** Nothing blocking the crit: no liquids, climbing, effects, flying, hands busy. */
     private boolean canCrit() {
         if (mc.player == null) return false;
         if (mc.player.isInLiquid() || mc.player.isPassenger()) return false;

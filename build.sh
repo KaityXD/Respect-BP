@@ -1,14 +1,4 @@
 #!/usr/bin/env bash
-# ==============================================================================
-# Respect b2 — one-shot production build
-# ==============================================================================
-#   ./build.sh               build modules + client jar & upload to Discord
-#   ./build.sh --deploy      also copy the jar into the Prism Launcher instance
-#   ./build.sh --dev         build with dev defaults (no prod secrets needed)
-#   ./build.sh --self-contained   self-contained build: modules bundled, no auth/server needed
-#   ./build.sh --no-send     skip uploading the build to Discord
-#   ./build.sh --notes "..." attach changelog / notes to the Discord message
-# ==============================================================================
 
 set -euo pipefail
 
@@ -97,7 +87,6 @@ echo "==> building + deploying modules"
 cd "$ROOT"
 ./gradlew :modules:deployModules --console=plain
 
-# the running server caches the manifest — refresh it so hashes match the new jars
 ADMIN_TOKEN="$(read_js "['adminToken']")"
 if curl -s -m 5 -o /dev/null -X POST \
     -H "Authorization: Bearer ${ADMIN_TOKEN}" \

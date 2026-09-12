@@ -1,5 +1,3 @@
-// HTTP API: auth endpoints, signed manifest, per-session encrypted module
-// delivery, and the admin panel.
 
 import { config } from "./config.ts";
 import {
@@ -8,6 +6,7 @@ import {
 } from "./crypto.ts";
 import * as db from "./db.ts";
 import { buildManifest, encryptJarForSession, reloadModules, loadModules } from "./modules.ts";
+import * as webhook from "./webhook.ts";
 
 const te = new TextEncoder();
 
@@ -47,22 +46,18 @@ function bearer(req: Request): string | null {
   return h.slice(7);
 }
 
-// ---------------------------------------------------------------------------
-// Rate limiting (in-memory per IP)
-// ---------------------------------------------------------------------------
-
 const loginHits = new Map<string, number[]>();
 function checkRate(ip: string): void {
   const now = Date.now();
   const windowMs = config.rateLimit.windowSeconds * 1000;
   const hits = (loginHits.get(ip) ?? []).filter((t) => now - t < windowMs);
   if (hits.length >= config.rateLimit.loginPerWindow) {
+    webhook.notifyLoginFailure("unknown", "rate-limit", ip, "IP_RATE_LIMITED");
     throw new ApiError(429, "RATE_LIMITED", "too many attempts, try again later");
   }
   loginHits.set(ip, hits);
 }
 
-/** Records a FAILED login attempt only — successes never lock anyone out. */
 function recordFailure(ip: string): void {
   const now = Date.now();
   const windowMs = config.rateLimit.windowSeconds * 1000;
@@ -70,10 +65,6 @@ function recordFailure(ip: string): void {
   hits.push(now);
   loginHits.set(ip, hits);
 }
-
-// ---------------------------------------------------------------------------
-// Auth
-// ---------------------------------------------------------------------------
 
 interface LoginBody {
   username?: string;
@@ -98,36 +89,36 @@ export async function handleLogin(req: Request): Promise<Response> {
 
   const hwidHash = db.hashHwid(hwid);
   const account = await db.getAccount(username);
-  // identical error for unknown user and wrong password — no account oracle
+
   if (!account || !(await verifyPassword(password, account.passwordHash))) {
     recordFailure(ip);
+    webhook.notifyLoginFailure(username, hwidHash.slice(0, 12), ip, "INVALID_CREDENTIALS");
     throw new ApiError(401, "INVALID_CREDENTIALS", "invalid username or password");
   }
   if (account.banned) {
     recordFailure(ip);
+    webhook.notifyLoginFailure(username, hwidHash.slice(0, 12), ip, `BANNED: ${account.banReason ?? "no reason"}`);
     throw new ApiError(403, "BANNED", `banned: ${account.banReason ?? "no reason"}`);
   }
 
   const key = await db.getKeyById(account.keyId);
   if (!key || key.status === "REVOKED") {
     recordFailure(ip);
+    webhook.notifyLoginFailure(username, hwidHash.slice(0, 12), ip, "KEY_REVOKED");
     throw new ApiError(401, "REVOKED", "key revoked");
   }
   if (key.expiresAt && key.expiresAt < Date.now()) {
     recordFailure(ip);
+    webhook.notifyLoginFailure(username, hwidHash.slice(0, 12), ip, "KEY_EXPIRED");
     throw new ApiError(401, "EXPIRED", "key expired");
   }
 
   const payload = await bindAndIssue(account, key, hwidHash, ip);
+  webhook.notifyLoginSuccess(account.username, hwidHash.slice(0, 12), ip, key.plan);
   console.log(`[auth] login ok  user=${account.username} hwid=${hwidHash.slice(0, 12)}… ip=${ip}`);
   return json(req, 200, payload);
 }
 
-/**
- * HWID ⇄ account binding + single-session enforcement + session issuance.
- * Shared by the terminal login and the Discord /login flow. Returns the
- * signed session payload the client consumes byte-for-byte.
- */
 async function bindAndIssue(
   account: db.Account, key: db.LicenseKey, hwidHash: string, ip: string,
 ): Promise<Record<string, unknown>> {
@@ -135,17 +126,15 @@ async function bindAndIssue(
   const hwidUser = await db.getUser(hwidHash);
   const accountUser = await db.findUserByAccount(account.username);
 
-  // Conflicts without an admin-approved reset:
-  //   machine already on another account -> HWID_BOUND
-  //   account already on another machine -> HWID_MISMATCH
   if (hwidUser && hwidUser.accountId !== account.username && !hwidUser.hwidReset) {
+    webhook.notifyLoginFailure(account.username, hwidHash.slice(0, 12), ip, "HWID_BOUND (machine bound to another user)");
     throw new ApiError(401, "HWID_BOUND", "this machine is bound to a different account");
   }
   if (accountUser && accountUser.hwidHash !== hwidHash && !accountUser.hwidReset) {
+    webhook.notifyLoginFailure(account.username, hwidHash.slice(0, 12), ip, "HWID_MISMATCH (account bound to another machine)");
     throw new ApiError(401, "HWID_MISMATCH", "hwid mismatch — ask admin to reset your hwid");
   }
 
-  // A reset (on either side) frees the conflicting binding entirely.
   if (hwidUser && hwidUser.accountId !== account.username) {
     await db.deleteUser(hwidHash);
     await db.revokeSessionsForUser(hwidHash);
@@ -155,7 +144,6 @@ async function bindAndIssue(
     await db.revokeSessionsForUser(accountUser.hwidHash);
   }
 
-  // ensure the binding exists
   const existing = await db.getUser(hwidHash);
   if (!existing) {
     const user: db.User = {
@@ -173,7 +161,6 @@ async function bindAndIssue(
     await db.putKey(key);
   }
 
-  // single session enforcement
   if (config.auth.singleSession) {
     await db.revokeSessionsForUser(hwidHash);
   }
@@ -209,8 +196,7 @@ async function bindAndIssue(
     offlineGraceHours: config.auth.offlineGraceHours,
     publicKey: config.ed25519.publicKey,
   };
-  // Signature over a canonical string both sides rebuild byte-for-byte
-  // (JSON key order is not stable across implementations).
+
   const canonical = [
     payload.token, payload.hwidHash, payload.keyId, payload.plan,
     String(payload.expiresAt), String(payload.issuedAt),
@@ -221,24 +207,14 @@ async function bindAndIssue(
   return { ...payload, signature };
 }
 
-// ---------------------------------------------------------------------------
-// Discord /login — passwordless HWID authorization
-// ---------------------------------------------------------------------------
-
 interface PendingLaunch {
   payload: Record<string, unknown>;
   expiresAt: number;
 }
 
-// hwidHash -> signed session payload waiting for the client to claim it
 const pendingLaunches = new Map<string, PendingLaunch>();
-const PENDING_WINDOW_MS = 10 * 60_000; // a /login permit is valid for 10 minutes
+const PENDING_WINDOW_MS = 10 * 60_000;
 
-/**
- * Called by the Discord bot after the user submits their HWID. Binds the
- * machine to the Discord-linked account (same rules as terminal login) and
- * queues a session for the client to collect.
- */
 export async function handleDiscordAuthorize(req: Request): Promise<Response> {
   requireAdmin(req);
   const ip = req.headers.get("x-forwarded-for")?.split(",")[0] ?? "local";
@@ -267,15 +243,6 @@ export async function handleDiscordAuthorize(req: Request): Promise<Response> {
   return json(req, 200, { ok: true, hwidHash });
 }
 
-/**
- * One-shot claim of a Discord-authorized launch. The client polls this while
- * waiting on its login window. Returns the same signed session payload as
- * /api/auth/login so the client can't tell the difference.
- *
- * No credential rate limit here: permits are only created by the admin-gated
- * authorize endpoint, are keyed by hwidHash and consumed one-shot, so a poll
- * flood can never mint a session.
- */
 export async function handlePending(req: Request): Promise<Response> {
   const url = new URL(req.url);
   const hwid = (url.searchParams.get("hwid") ?? "").trim();
@@ -284,7 +251,7 @@ export async function handlePending(req: Request): Promise<Response> {
 
   const entry = pendingLaunches.get(hwidHash);
   if (!entry) throw new ApiError(404, "PENDING_NONE", "no pending launch for this machine");
-  pendingLaunches.delete(hwidHash); // one-shot
+  pendingLaunches.delete(hwidHash);
   if (entry.expiresAt < Date.now()) {
     throw new ApiError(404, "PENDING_NONE", "pending launch expired — run /login again");
   }
@@ -292,7 +259,6 @@ export async function handlePending(req: Request): Promise<Response> {
   return json(req, 200, entry.payload);
 }
 
-/** Purge expired pending launches (called with the session cleanup interval). */
 export function purgePendingLaunches(): void {
   const now = Date.now();
   for (const [hwidHash, entry] of pendingLaunches) {
@@ -348,8 +314,7 @@ export async function handleHeartbeat(req: Request): Promise<Response> {
   const issuedAt = Date.now();
   const heartbeatSeconds = config.auth.heartbeatSeconds;
   const publicKey = config.ed25519.publicKey;
-  // Signed like the login payload so the client can tell a real server's
-  // heartbeat from a forged one (defense in depth on top of TLS pinning).
+
   const canonical = [
     String(expiresAt), String(heartbeatSeconds), String(issuedAt), publicKey,
   ].join("\n");
@@ -362,10 +327,6 @@ export async function handleLogout(req: Request): Promise<Response> {
   if (token) await db.deleteSession(db.hashToken(token));
   return json(req, 200, { ok: true });
 }
-
-// ---------------------------------------------------------------------------
-// Modules
-// ---------------------------------------------------------------------------
 
 async function sessionFromToken(token: string | null): Promise<db.Session> {
   if (!token) throw new ApiError(401, "NO_TOKEN", "missing bearer token");
@@ -399,11 +360,7 @@ export async function handleModuleDownload(req: Request, id: string): Promise<Re
   return json(req, 200, blob);
 }
 
-// ---------------------------------------------------------------------------
-// Shared configs (session-gated for the client, admin-gated for the bot)
-// ---------------------------------------------------------------------------
-
-const CFG_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // no ambiguous chars
+const CFG_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const CFG_MAX_BYTES = 256 * 1024;
 
 function sanitizeConfigName(name: string): string {
@@ -472,8 +429,6 @@ export async function handleConfigDelete(req: Request): Promise<Response> {
   return json(req, 200, { ok: true });
 }
 
-// --- bot-facing (admin token) ---
-
 export async function handleAdminConfigUpload(req: Request): Promise<Response> {
   requireAdmin(req);
   const body = await readJson<{ discordUserId?: string; name?: string; content?: string }>(req);
@@ -517,10 +472,6 @@ export async function handleAdminConfigDelete(req: Request): Promise<Response> {
   return json(req, 200, { ok: true });
 }
 
-// ---------------------------------------------------------------------------
-// Admin
-// ---------------------------------------------------------------------------
-
 function requireAdmin(req: Request): void {
   const token = bearer(req);
   if (!token || token !== config.adminToken) {
@@ -528,7 +479,7 @@ function requireAdmin(req: Request): void {
   }
 }
 
-const KEY_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // no ambiguous chars
+const KEY_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
 function generateRawKey(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(16));
@@ -565,6 +516,7 @@ export async function adminCreateKeys(req: Request): Promise<Response> {
     created.push({ key: raw, plan, durationDays, expiresAt: key.expiresAt });
   }
   console.log(`[admin] created ${count} key(s)`);
+  webhook.notifyKeyCreated(count, plan, durationDays, "admin");
   return json(req, 201, { created });
 }
 
@@ -592,7 +544,7 @@ export async function adminKeyAction(req: Request, keyHash: string, action: stri
   if (action === "revoke") {
     key.status = "REVOKED";
     await db.putKey(key);
-    // revoking kills the license and frees the machine for a new key
+
     for (const acc of await db.listAccounts()) {
       if (acc.keyId === key.id) {
         await db.revokeSessionsForAccount(acc.username);
@@ -623,6 +575,7 @@ export async function adminKeyAction(req: Request, keyHash: string, action: stri
   } else {
     throw new ApiError(400, "BAD_ACTION", "unknown action");
   }
+  webhook.notifyKeyAction(key.masked || keyHash.slice(0, 12), action, "admin");
   return json(req, 200, { ok: true });
 }
 
@@ -686,7 +639,7 @@ export async function adminUserAction(req: Request, hwidHash: string, action: st
     await db.putUser(user);
     await db.revokeSessionsForUser(hwidHash);
   } else if (action === "unbind") {
-    // frees the machine entirely — next login with any account rebinds
+
     await db.deleteUser(hwidHash);
     await db.revokeSessionsForUser(hwidHash);
   } else if (action === "ban") {
@@ -711,11 +664,6 @@ export async function adminUserAction(req: Request, hwidHash: string, action: st
   return json(req, 200, { ok: true });
 }
 
-/**
- * Creates an account directly (admin panel / manual sales) — the same thing
- * the Discord /register flow does. The key must be UNCLAIMED.
- */
-/** Key lookup by raw key (used by the discord bot's /register). */
 export async function adminLookupKey(req: Request): Promise<Response> {
   requireAdmin(req);
   const body = await readJson<{ key: string }>(req);
@@ -782,8 +730,7 @@ export async function adminAccountAction(req: Request, username: string, action:
     acc.banReason = null;
     await db.putAccount(acc);
   } else if (action === "rekey") {
-    // swap the license on an existing account — keeps username, discord link
-    // and hwid binding; the new key must be unclaimed and unexpired
+
     const body = await readJson<{ key?: string }>(req);
     const rawKey = (body.key ?? "").trim().toUpperCase();
     const newKey = await db.getKeyByHash(db.hashToken(rawKey));
@@ -829,6 +776,7 @@ export async function adminAccountAction(req: Request, username: string, action:
   } else {
     throw new ApiError(400, "BAD_ACTION", "unknown action");
   }
+  webhook.notifyUserAction(username, action, "admin");
   return json(req, 200, { ok: true });
 }
 export async function adminCreateAccount(req: Request): Promise<Response> {
@@ -873,6 +821,7 @@ export async function adminCreateAccount(req: Request): Promise<Response> {
   key.discordTag = discordTag;
   await db.putKey(key);
   console.log(`[admin] account created: ${username} (discord: ${discordTag ?? "none"})`);
+  webhook.notifyRegistration(username, key.masked || key.id, discordTag ?? undefined);
   return json(req, 201, { ok: true, username });
 }
 
@@ -970,3 +919,78 @@ document.getElementById("status").textContent="account "+r.username+" created"}c
 async function keyAct(hash,action){await api("/api/admin/keys/"+hash+"/"+action,{method:"POST",body:"{}"});loadKeys()}
 async function userAct(hwid,action){await api("/api/admin/users/"+hwid+"/"+action,{method:"POST",body:"{}"});loadKeys()}
 </script></body></html>`;
+
+export async function handleIncomingWebhook(req: Request): Promise<Response> {
+  const authHeader = bearer(req);
+  const url = new URL(req.url);
+  const secretParam = url.searchParams.get("secret");
+  const secretHeader = req.headers.get("x-webhook-secret");
+  const configuredSecret = config.discord.webhookSecret || config.adminToken;
+
+  const authorized = (authHeader && authHeader === config.adminToken) ||
+    (secretParam && secretParam === configuredSecret) ||
+    (secretHeader && secretHeader === configuredSecret);
+
+  if (!authorized) {
+    throw new ApiError(401, "UNAUTHORIZED", "invalid webhook authorization");
+  }
+
+  const body = await readJson<{
+    orderId?: string;
+    email?: string;
+    plan?: string;
+    durationDays?: number;
+  }>(req);
+
+  const orderId = (body.orderId ?? `ORD-${Date.now().toString(36)}`).trim();
+  const email = (body.email ?? "unknown@customer").trim();
+  const plan = (body.plan ?? "Standard").trim();
+  const durationDays = Math.max(1, Math.min(3650, Math.floor(body.durationDays ?? 30)));
+
+  const rawKey = generateRawKey();
+  const key: db.LicenseKey = {
+    id: db.newId(),
+    keyHash: db.hashToken(rawKey),
+    masked: db.maskKey(rawKey),
+    plan,
+    durationDays,
+    createdAt: Date.now(),
+    expiresAt: Date.now() + durationDays * 86400_000,
+    createdBy: `webhook:${orderId}`,
+    status: "UNCLAIMED",
+    discordUserId: null,
+    discordTag: null,
+    claimedAt: null,
+  };
+  await db.putKey(key);
+
+  webhook.notifyIncomingWebhookKey(orderId, email, rawKey, plan);
+  console.log(`[webhook] issued key for order ${orderId} (${email}): ${key.masked}`);
+
+  return json(req, 201, {
+    ok: true,
+    orderId,
+    key: rawKey,
+    masked: key.masked,
+    plan,
+    durationDays,
+    expiresAt: key.expiresAt,
+  });
+}
+
+export async function handleTestWebhook(req: Request): Promise<Response> {
+  requireAdmin(req);
+  const sent = await webhook.sendWebhook(
+    "auth",
+    "🔔 Webhook Test Event",
+    "Respect Sentinel Webhook connectivity verified successfully.",
+    [
+      { name: "Status", value: "Operational", inline: true },
+      { name: "Public URL", value: config.publicUrl, inline: true },
+      { name: "Timestamp", value: new Date().toISOString(), inline: false },
+    ],
+    0x2ecc71,
+  );
+  return json(req, 200, { ok: sent });
+}
+

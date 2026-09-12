@@ -1,6 +1,3 @@
-// Respect modules subproject. Module implementations are compiled here into
-// per-module jars and shipped to the auth server — they never live inside the
-// main client jar. The server delivers them encrypted per-session.
 
 plugins {
     id 'net.fabricmc.fabric-loom' version "${loom_version}"
@@ -16,15 +13,15 @@ repositories {
 
 dependencies {
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
-    // framework API (Module, settings, bridges, event bus, gui) at compile time only.
-    // MC ships unobfuscated official names, so no remapping is required.
+
     compileOnly project(':')
-    // NvgUtil's signatures reference NVGColor; provided at runtime by the client jar.
+
     compileOnly "org.lwjgl:lwjgl-nanovg:3.4.1"
 }
 
 tasks.withType(JavaCompile).configureEach {
     it.options.release = 25
+    it.options.compilerArgs << "-g:none"
 }
 
 java {
@@ -32,17 +29,8 @@ java {
     targetCompatibility = JavaVersion.VERSION_25
 }
 
-// ---------------------------------------------------------------------------
-// Per-module packaging
-//
-// Every registered module main class becomes its own jar. A jar contains the
-// main class, the non-main classes of its package, and any subpackage
-// (e.g. crystaloptimizer helpers). Cross-module references resolve at runtime
-// because all jars are loaded into one shared ModuleClassLoader.
-// ---------------------------------------------------------------------------
-
 def moduleMains = [
-        // id                          main class
+
         'client.clickgui'           : 'kat.respect.b2.module.modules.client.ClickGUI',
         'combat.killaura'           : 'kat.respect.b2.module.modules.combat.KillAura',
         'combat.aimassist'          : 'kat.respect.b2.module.modules.combat.AimAssist',
@@ -56,6 +44,7 @@ def moduleMains = [
         'combat.anchor'             : 'kat.respect.b2.module.modules.combat.Anchor',
         'combat.safeanchor'         : 'kat.respect.b2.module.modules.combat.SafeAnchor',
         'combat.maceswap'           : 'kat.respect.b2.module.modules.combat.MaceSwap',
+        'combat.macekiller'         : 'kat.respect.b2.module.modules.combat.MaceKiller',
         'combat.lungeassist'        : 'kat.respect.b2.module.modules.combat.LungeAssist',
         'combat.automace'           : 'kat.respect.b2.module.modules.combat.AutoMace',
         'combat.wtap'               : 'kat.respect.b2.module.modules.combat.WTap',
@@ -126,9 +115,13 @@ task packageModules(dependsOn: classes) {
                 def rel = pkgDir.toPath().relativize(f.toPath()).toString()
                 def simple = f.name - '.class'
                 def fq = pkg + '.' + simple
-                // subpackage helper (e.g. crystaloptimizer), the main itself,
-                // or a same-package non-main helper class
-                if (rel.contains('/') || simple == mainSimple || !mains.contains(fq)) {
+
+                def subfolder = mainSimple.toLowerCase() + '/'
+                def matchesSubfolder = rel.toLowerCase().replace('\\', '/').startsWith(subfolder)
+                def matchesMainOrInner = simple == mainSimple || simple.startsWith(mainSimple + '$')
+                def matchesSpecialHelper = (mainSimple == 'XRay' && simple == 'WorldXray')
+
+                if (matchesMainOrInner || matchesSubfolder || matchesSpecialHelper) {
                     files << f
                 }
             }
@@ -153,7 +146,6 @@ task packageModules(dependsOn: classes) {
     }
 }
 
-// Copies plaintext module jars + manifest to the auth server's module dir.
 task deployModules(dependsOn: packageModules) {
     group = 'respect'
     description = 'Copies module jars + manifest into server/modules/'

@@ -16,21 +16,6 @@ import net.minecraft.util.Mth;
 
 import java.util.List;
 
-/**
- * FreeLook. Lets the camera orbit the body while the server-facing rotation stays locked.
- *
- * The camera rotation is detached from the player inside {@code Camera#alignWithEntity} (see
- * CameraMixin): camera direction and third-person orbit follow the freelook angles, while the
- * player's own rotation is untouched by default — raycast, attacks and move packets keep the real
- * body yaw. Mouse deltas are routed into the camera instead of the body by cancelling
- * {@code Entity#turn} (see FreeLookMixin); the game sensitivity and invert settings still apply
- * because vanilla scaled the delta before it reached the turn. On release the camera eases back
- * to the body.
- *
- * The Player Control option changes how the body relates to the camera: Sync snaps it to the view,
- * Smooth eases it after the camera, Attack snaps it on attack/interact — the mouse then drives the
- * player's real rotation through the freelook camera.
- */
 public class FreeLook extends Module implements kat.respect.b2.bridge.FreeLookBridge.Hook {
 
     private static FreeLook instance;
@@ -88,9 +73,6 @@ public class FreeLook extends Module implements kat.respect.b2.bridge.FreeLookBr
         return instance;
     }
 
-    // ---- camera overrides (called from CameraMixin) ----
-
-    /** Runs once per rendered frame while the camera could be owned (CameraMixin). */
     public void onFrame() {
         if (!freeLooking) return;
         ensureActive();
@@ -103,7 +85,6 @@ public class FreeLook extends Module implements kat.respect.b2.bridge.FreeLookBr
         }
     }
 
-    /** The body rotates toward the camera at Follow Speed degrees per second. */
     private void smoothFollow() {
         if (mc.player == null) return;
         long now = System.currentTimeMillis();
@@ -118,7 +99,6 @@ public class FreeLook extends Module implements kat.respect.b2.bridge.FreeLookBr
         mc.player.setXRot(mc.player.getXRot() + Mth.clamp(dPitch, -maxStep, maxStep));
     }
 
-    /** Snaps the body to the camera on attack/interact (Perspective-style). */
     private void snapBodyToCamera() {
         if (!freeLooking || mc.player == null) return;
         mc.player.setYRot(cameraYaw);
@@ -135,13 +115,11 @@ public class FreeLook extends Module implements kat.respect.b2.bridge.FreeLookBr
         if (playerControl.isMode("Attack")) snapBodyToCamera();
     }
 
-    /** The camera is detached whenever the module is on (toggle state doubles as camera ownership). */
     @Override
     public boolean isCameraActive() {
         return isEnabled();
     }
 
-    /** NaN when the vanilla camera rotation should be used. */
     @Override
     public float getCameraYaw() {
         ensureActive();
@@ -150,7 +128,6 @@ public class FreeLook extends Module implements kat.respect.b2.bridge.FreeLookBr
         return Float.NaN;
     }
 
-    /** NaN when the vanilla camera rotation should be used. */
     @Override
     public float getCameraPitch() {
         ensureActive();
@@ -159,7 +136,6 @@ public class FreeLook extends Module implements kat.respect.b2.bridge.FreeLookBr
         return Float.NaN;
     }
 
-    /** Kicks the camera in for modules loaded from config, where onEnable never ran. */
     private void ensureActive() {
         if (isEnabled() && !freeLooking && !returning && mc.player != null) {
             freeLooking = true;
@@ -168,13 +144,6 @@ public class FreeLook extends Module implements kat.respect.b2.bridge.FreeLookBr
         }
     }
 
-    // ---- mouse routing (called from FreeLookMixin, which cancels Entity#turn) ----
-
-    /**
-     * Re-routes an already sensitivity-scaled mouse turn into the camera. Vanilla applied the
-     * game sensitivity, invert and smoothing before {@code Entity#turn} was reached, so the
-     * deltas here match exactly what the body would have gotten.
-     */
     public void applyTurn(double xDelta, double yDelta) {
         if (mc.player == null) return;
         ensureActive();
@@ -187,18 +156,12 @@ public class FreeLook extends Module implements kat.respect.b2.bridge.FreeLookBr
         }
     }
 
-    /**
-     * Lets other modules (e.g. Actual aim assist) pull the freelook camera while it is active,
-     * so the aim rotates the player cam instead of fighting a detached body.
-     */
     @Override
     public void steerCamera(float yaw, float pitch) {
         if (!freeLooking || returning) return;
         cameraYaw = yaw;
         cameraPitch = Mth.clamp(pitch, -90.0f, 90.0f);
     }
-
-    // ---- lifecycle ----
 
     @Override
     protected void onEnable() {
@@ -247,8 +210,6 @@ public class FreeLook extends Module implements kat.respect.b2.bridge.FreeLookBr
         }
     }
 
-    // ---- smooth return ----
-
     private float easeReturn(boolean isYaw) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null) return Float.NaN;
@@ -262,7 +223,7 @@ public class FreeLook extends Module implements kat.respect.b2.bridge.FreeLookBr
             return target;
         }
         progress = Mth.clamp(progress, 0.0f, 1.0f);
-        float eased = 1.0f - (1.0f - progress) * (1.0f - progress); // easeOutQuad
+        float eased = 1.0f - (1.0f - progress) * (1.0f - progress);
 
         float current;
         if (isYaw) {

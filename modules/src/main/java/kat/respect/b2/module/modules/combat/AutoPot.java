@@ -86,14 +86,12 @@ public final class AutoPot extends Module {
         }
     }
 
-    /** True while we want to keep the potion slot selected (still healing). */
     private boolean holdingPotionSlot() {
         return throwPot.getValue() && isLowHealth() && hasAnyHealthPotion() && potsRemaining > 0;
     }
 
     private void mainLogic() {
-        // Pot Count: each low-health episode starts with a fresh budget of
-        // throws. The budget refills once health recovers above the threshold.
+
         if (isLowHealth()) {
             if (potsRemaining < 0) potsRemaining = potCount.getValue().intValue();
         } else {
@@ -104,7 +102,7 @@ public final class AutoPot extends Module {
         if (!shouldUseHealthPotion()) return;
 
         boolean thrown;
-        // Offhand instant health: no item swap needed.
+
         if (hasInstantHealthPotionInOffhand()) {
             thrown = usePotionFromOffhand();
         } else {
@@ -122,7 +120,6 @@ public final class AutoPot extends Module {
         if (angleCheck.getValue() && mc.player.getXRot() < 90 - fov.getRandomValue()) return;
         if (mc.player.hasEffect(MobEffects.SPEED) && mc.player.hasEffect(MobEffects.STRENGTH)) return;
 
-        // Stale-throw guards: only rethrow on a later tick than the last throw attempt.
         if (lastSpeedThrowTick != -1 && mc.player.tickCount <= lastSpeedThrowTick) lastSpeedThrowTick = -1;
         if (lastStrengthThrowTick != -1 && mc.player.tickCount <= lastStrengthThrowTick) lastStrengthThrowTick = -1;
 
@@ -163,10 +160,6 @@ public final class AutoPot extends Module {
         return Math.min(89.5f, (float) (90 - fov.getRandomValue()));
     }
 
-    /**
-     * Swaps to the potion slot and throws it from the main hand. Returns true
-     * only when a potion actually left the hand.
-     */
     private boolean usePotionFromHotbar(int potionSlot) {
         if (swapBack.getValue() && prevSlot == -1) {
             prevSlot = PacketUtils.getSelectedSlot();
@@ -181,7 +174,7 @@ public final class AutoPot extends Module {
             }
             return false;
         }
-        // No auto-throw: just hand the player the potion.
+
         if (slotChanged) swapBackTimer.reset();
         return true;
     }
@@ -193,11 +186,6 @@ public final class AutoPot extends Module {
         return true;
     }
 
-    /**
-     * Throws the potion held in the given hand through the vanilla use-item
-     * path (prediction + packet). Delays are sampled once per throw instead of
-     * re-rolling a new random delay every tick.
-     */
     private boolean tryThrowPotion(InteractionHand hand) {
         if (mc.player == null || mc.gameMode == null) return false;
         if (sampledThrowDelay < 0f) sampledThrowDelay = (float) throwDelay.getRandomValue();
@@ -224,7 +212,6 @@ public final class AutoPot extends Module {
         }
     }
 
-    /** Frame-driven camera aim: eases the real view down to the throw pitch per frame. */
     @EventHandler
     public void onRender3D(Render3DEvent event) {
         if (mc.player == null || aimMode.getValue() != AimMode.CAMERA || !throwPot.getValue()) return;

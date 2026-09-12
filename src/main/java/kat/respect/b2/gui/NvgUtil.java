@@ -10,10 +10,6 @@ import org.lwjgl.system.MemoryUtil;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
 
-/**
- * Universal 2D drawing facade for the ClickGUI.
- * Seamlessly routes drawing calls to NanoVG (OpenGL) or Blaze3D / Vulkan (Minecraft 26.2+ / Mobile).
- */
 public final class NvgUtil {
 
     public static final int ALIGN_LEFT_TOP = NanoVG.NVG_ALIGN_LEFT | NanoVG.NVG_ALIGN_TOP;
@@ -22,12 +18,9 @@ public final class NvgUtil {
 
     private static final float[] textBounds = new float[4];
 
-    /** Reusable color object for the ARGB-int convenience overloads below. */
     private static final NVGColor SHARED = NVGColor.create();
 
     private NvgUtil() {}
-
-    // --- Colors --------------------------------------------------------------
 
     public static void setColor(NVGColor c, int argb) {
         if (c == null) return;
@@ -87,8 +80,6 @@ public final class NvgUtil {
         return ((argb >> 24) & 0xFF) << 24 | (r << 16) | (g << 8) | b;
     }
 
-    // --- State / Scissor ------------------------------------------------------
-
     public static void save(long vg) {
         if (Renderer2D.isNanoVGActive() && vg > 0) {
             NanoVG.nvgSave(vg);
@@ -124,11 +115,6 @@ public final class NvgUtil {
             Renderer2D.getBlaze3D().popScissor();
         }
     }
-
-    // --- Shapes ----------------------------------------------------------------
-
-    // ARGB-int convenience overloads (no NVGColor juggling needed by callers).
-    // Note: SHARED is mutated per call — do not stash the color between calls.
 
     public static void fillRect(long vg, float x, float y, float w, float h, int argb) {
         setColor(SHARED, argb);
@@ -329,7 +315,6 @@ public final class NvgUtil {
         drawLine(vg, SHARED, x1, y1, x2, y2, lineW);
     }
 
-    /** Linear blend between two packed ARGB colors (t 0..1). */
     public static int lerpColor(int a, int b, float t) {
         t = Math.max(0f, Math.min(1f, t));
         int ar = (a >> 16) & 0xFF, ag = (a >> 8) & 0xFF, ab = a & 0xFF, aa = (a >> 24) & 0xFF;
@@ -366,13 +351,6 @@ public final class NvgUtil {
         }
     }
 
-    /**
-     * Drop shadow for sharp/rectangular panels.
-     * Each ring is an offset copy of the shape. For the rings to stay
-     * concentric with the base shape, the corner radius must grow by the
-     * same amount as the rect expands — otherwise the glow visibly pulls
-     * inwards at the rounded corners.
-     */
     public static void drawShadow(long vg, NVGColor c, float x, float y, float w, float h, float radius, int shadowArgb) {
         if (w <= 0 || h <= 0) return;
         if (Renderer2D.isNanoVGActive() && vg > 0) {
@@ -392,8 +370,6 @@ public final class NvgUtil {
         }
     }
 
-    // --- Text -------------------------------------------------------------------
-
     public static void drawText(long vg, NVGColor c, String text, float x, float y, float size, int align) {
         if (text == null || text.isEmpty()) return;
         if (Renderer2D.isNanoVGActive() && vg > 0) {
@@ -407,9 +383,6 @@ public final class NvgUtil {
         }
     }
 
-    /**
-     * Draws text with a soft shadow (draws a translucent copy offset down-right first).
-     */
     public static void drawTextShadow(long vg, NVGColor c, NVGColor shadowC, String text, float x, float y, float size, int align) {
         if (text == null || text.isEmpty()) return;
         if (Renderer2D.isNanoVGActive() && vg > 0) {
@@ -436,8 +409,6 @@ public final class NvgUtil {
             return Renderer2D.getBlaze3D().textWidth(text, size);
         }
     }
-
-    // --- Chevrons -----------------------------------------------------------------
 
     public static void drawChevronDown(long vg, NVGColor c, float cx, float cy, float size) {
         if (Renderer2D.isNanoVGActive() && vg > 0) {
@@ -466,8 +437,6 @@ public final class NvgUtil {
             Renderer2D.getBlaze3D().drawChevronRight(cx, cy, size, toArgb(c));
         }
     }
-
-    // --- Images / Textures --------------------------------------------------------
 
     public static int loadTexture(long vg, String resourcePath) {
         try (var is = NvgUtil.class.getResourceAsStream(resourcePath)) {

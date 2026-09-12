@@ -33,11 +33,11 @@ public class KeySetting extends Setting<Integer> {
     public boolean onKey(int key) {
         if (!listening) return false;
         if (key == GLFW.GLFW_KEY_ESCAPE) {
-            // ESC cancels binding - keep existing value
+
             listening = false;
             return true;
         } else if (key == GLFW.GLFW_KEY_BACKSPACE) {
-            // BACKSPACE unbinds / removes keybind
+
             setValue(GLFW.GLFW_KEY_UNKNOWN);
             listening = false;
             return true;

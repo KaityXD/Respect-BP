@@ -5,11 +5,6 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.AABB;
 
-/**
- * Framework hook for the remote Hitbox module's entity-pick expansion.
- * The full expand decision lives here so the mixin never touches the
- * module class.
- */
 public final class HitboxBridge {
 
     public interface Hook {

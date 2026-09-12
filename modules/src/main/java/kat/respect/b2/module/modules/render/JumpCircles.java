@@ -22,12 +22,6 @@ import net.minecraft.world.phys.Vec3;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * JumpCircles — port of Starware's JumpCircles.
- *
- * Draws expanding translucent shapes (circle or block pattern) at the player's
- * position whenever they jump, fading out over a configurable lifespan.
- */
 public class JumpCircles extends Module {
 
     public enum Mode {

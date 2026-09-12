@@ -269,13 +269,12 @@ public final class Dtap extends Module {
     public void onItemUse(ItemUseEvent event) {
         if (mc.player == null || mc.level == null || !active) return;
         ItemStack mainHandStack = mc.player.getMainHandItem();
-        // Obsidian phase stays module-controlled (packet placement).
+
         if (mainHandStack.is(Items.OBSIDIAN)) {
             event.cancel();
             return;
         }
-        // Crystal phase: if the shared engine is in Mmc mode it places through real
-        // clicks — cancelling here would eat them. Fast mode keeps module control.
+
         Crystal crystal = ModuleManager.INSTANCE.getModule(Crystal.class);
         if (crystal != null && crystal.isMmcMode()) return;
         if (mainHandStack.is(Items.END_CRYSTAL)) {
@@ -286,7 +285,7 @@ public final class Dtap extends Module {
     @EventHandler
     public void onClickAttack(ClickAttackEvent event) {
         if (mc.player == null || mc.level == null) return;
-        // Mmc mode attacks through real left clicks — never cancel them.
+
         Crystal crystal = ModuleManager.INSTANCE.getModule(Crystal.class);
         if (crystal != null && crystal.isMmcMode()) return;
         boolean leftPressed = PacketUtils.isKeyPressed(

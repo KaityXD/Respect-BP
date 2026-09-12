@@ -9,16 +9,6 @@ import java.nio.file.Path;
 import java.security.PublicKey;
 import java.util.Base64;
 
-/**
- * Runs inside the terminal window the client spawns. Kryton-style flow:
- * banner + HWID, hidden key prompt, login, signed response verification, then
- * the session blob is written for the game process to pick up.
- *
- *   java -cp <mod jar> kat.respect.b2.auth.AuthTerminal <session file>
- *
- * Dependency-free: no Gson, because this process gets the plain mod jar on
- * its classpath and bundled deps are nested jars Fabric resolves only in-game.
- */
 public final class AuthTerminal {
 
     private static final String RED = "\u001b[31m";

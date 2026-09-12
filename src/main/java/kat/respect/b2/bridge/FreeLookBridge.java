@@ -1,13 +1,9 @@
 package kat.respect.b2.bridge;
 
-/**
- * Framework hook so mixins can drive the remote FreeLook module without a
- * compile-time reference to its class. The module registers itself on load.
- */
 public final class FreeLookBridge {
 
     public interface Hook {
-        /** True when this hook wants to own the camera right now (not the module toggle state). */
+
         boolean isCameraActive();
 
         void applyTurn(double x, double y);
@@ -18,11 +14,9 @@ public final class FreeLookBridge {
 
         float getCameraPitch();
 
-        /** Steers the owned camera to absolute angles (used by camera-mode rotation). */
         default void steerCamera(float yaw, float pitch) {
         }
 
-        /** True when this hook also detaches the camera POSITION (FreeCam). */
         default boolean overridesPosition() {
             return false;
         }
@@ -42,12 +36,6 @@ public final class FreeLookBridge {
 
     private static final java.util.List<Hook> hooks = new java.util.concurrent.CopyOnWriteArrayList<>();
 
-    /**
-     * Set while a module is programmatically injecting mouse turns (e.g. the
-     * SafeAnchor macro driving the body through the vanilla input funnel).
-     * While true, {@code Entity.turn} reaches the player instead of being
-     * rerouted into the freelook camera.
-     */
     private static volatile boolean programmatic = false;
 
     public static void setProgrammatic(boolean v) {
@@ -105,7 +93,6 @@ public final class FreeLookBridge {
         return active == null ? Float.NaN : active.getCameraPitch();
     }
 
-    /** Steers the active camera hook to absolute angles; no-op when no hook owns the camera. */
     public static void steerCamera(float yaw, float pitch) {
         Hook active = getActiveHook();
         if (active != null) {
@@ -113,7 +100,6 @@ public final class FreeLookBridge {
         }
     }
 
-    /** True when the active hook detaches the camera position (FreeCam). */
     public static boolean overridesPosition() {
         Hook active = getActiveHook();
         return active != null && active.overridesPosition();

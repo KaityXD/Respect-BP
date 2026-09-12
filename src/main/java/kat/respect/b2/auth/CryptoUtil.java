@@ -12,10 +12,6 @@ import java.security.Signature;
 import java.security.spec.X509EncodedKeySpec;
 import java.util.Base64;
 
-/**
- * JDK-only crypto: AES-256-GCM, HKDF-SHA256 (manual RFC 5869), SHA-256,
- * Ed25519 verification, base64url.
- */
 public final class CryptoUtil {
 
     public static final Base64.Encoder B64 = Base64.getUrlEncoder().withoutPadding();
@@ -40,10 +36,6 @@ public final class CryptoUtil {
         return sb.toString();
     }
 
-    // ------------------------------------------------------------------
-    // HMAC / HKDF
-    // ------------------------------------------------------------------
-
     public static byte[] hmacSha256(byte[] key, byte[] data) {
         try {
             Mac mac = Mac.getInstance("HmacSHA256");
@@ -54,7 +46,6 @@ public final class CryptoUtil {
         }
     }
 
-    /** HKDF-SHA256 per RFC 5869. */
     public static byte[] hkdf(byte[] ikm, byte[] salt, byte[] info, int length) {
         byte[] prk = hmacSha256(salt.length == 0 ? new byte[32] : salt, ikm);
         byte[] t = new byte[0];
@@ -72,10 +63,6 @@ public final class CryptoUtil {
         }
         return out;
     }
-
-    // ------------------------------------------------------------------
-    // AES-256-GCM (client side of the module delivery channel)
-    // ------------------------------------------------------------------
 
     public static byte[] aesGcmDecrypt(byte[] key, byte[] iv, byte[] ciphertext) {
         try {
@@ -106,10 +93,6 @@ public final class CryptoUtil {
             throw new IllegalStateException("encrypt failed", e);
         }
     }
-
-    // ------------------------------------------------------------------
-    // Ed25519 verification (server authenticity)
-    // ------------------------------------------------------------------
 
     private static final byte[] ED25519_SPKI_PREFIX = {
             0x30, 0x2A, 0x30, 0x05, 0x06, 0x03, 0x2B, 0x65, 0x70, 0x03, 0x21, 0x00

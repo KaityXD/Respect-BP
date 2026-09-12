@@ -12,14 +12,6 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
-/**
- * Explosion damage math, ported from echo's ExplosionUtils. Mirrors vanilla
- * {@code ExplosionDamageCalculator.getEntityDamageAmount} (radius 5.0,
- * vanilla `(e^2 + e)/2 * 7 * 2r + 1` formula) then applies vanilla armor
- * absorption via the weapon-less branch (explosions carry no weapon item).
- * Blast Protection isn't included -- it's data-driven and needs a ServerLevel
- * handle -- so the value is the no-protection-enchant ceiling.
- */
 public final class ExplosionUtils {
 
     private static final Minecraft mc = Minecraft.getInstance();
@@ -82,12 +74,6 @@ public final class ExplosionUtils {
                 && blockHit.getBlockPos().equals(ignoredBlockPos);
     }
 
-    /**
-     * Estimates the damage a charged respawn anchor at {@code anchorPos} would
-     * deal to {@code victim} if it detonated right now. Vanilla removes the
-     * anchor block before calculating the explosion, so exposure rays ignore
-     * {@code anchorPos}.
-     */
     public static float getAnchorDamageTo(LivingEntity victim, BlockPos anchorPos) {
         if (victim == null || anchorPos == null || mc.level == null) return 0.0f;
         return getExplosionDamageTo(victim, Vec3.atCenterOf(anchorPos), 5.0f, anchorPos);

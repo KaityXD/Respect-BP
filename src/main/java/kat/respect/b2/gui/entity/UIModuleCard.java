@@ -10,11 +10,6 @@ import org.lwjgl.nanovg.NVGPaint;
 
 import java.util.function.Consumer;
 
-/**
- * Modern 2-column module card widget.
- * Displays module title, description, keybind badge, and settings hint.
- * Features glowing border, active accent indicator bar, and smooth tint when enabled.
- */
 public class UIModuleCard extends UIEntity {
 
     private final Module module;
@@ -48,7 +43,6 @@ public class UIModuleCard extends UIEntity {
         GuiTheme theme = GuiTheme.current();
         int accentColor = theme.accentColor | 0xFF000000;
 
-        // Card background: Idle #171524, Active #1E1835, Hover brightened
         int idleBg = NvgUtil.lerpColor(0xFF171524, 0xFF1D1B2D, hoverP);
         int activeBg = NvgUtil.lerpColor(0xFF1E1835, 0xFF281F47, hoverP);
         int curBg = NvgUtil.lerpColor(idleBg, activeBg, activeP);
@@ -56,7 +50,6 @@ public class UIModuleCard extends UIEntity {
         NvgUtil.setColor(col, curBg);
         NvgUtil.fillRounded(vg, col, x, y, width, height, radius);
 
-        // Inset border so it stays strictly within the card bounding box
         int idleBorder = NvgUtil.lerpColor(0x18FFFFFF, 0x35FFFFFF, hoverP);
         int activeBorder = NvgUtil.withAlpha(accentColor, Math.round(180 + 75 * hoverP));
         int curBorder = NvgUtil.lerpColor(idleBorder, activeBorder, activeP);
@@ -64,7 +57,6 @@ public class UIModuleCard extends UIEntity {
         NvgUtil.setColor(col, curBorder);
         NvgUtil.strokeRounded(vg, col, x + 0.5f, y + 0.5f, width - 1f, height - 1f, radius, 1.0f);
 
-        // Sleek left accent indicator bar when active
         if (activeP > 0.01f) {
             float barH = 16f * activeP;
             float barY = y + (height - barH) * 0.5f;
@@ -72,10 +64,8 @@ public class UIModuleCard extends UIEntity {
             NvgUtil.fillRounded(vg, col, x + 3.5f, barY, 2.5f, barH, 1.25f);
         }
 
-        // Right side indicators (settings chevron and keybind badge)
         float rightEdge = x + width - 12f;
 
-        // Settings chevron hint on the right edge if module has settings
         boolean hasSettings = !module.getSettings().isEmpty();
         if (hasSettings) {
             int chevronCol = NvgUtil.lerpColor(0x40FFFFFF, 0x90FFFFFF, hoverP);
@@ -85,7 +75,6 @@ public class UIModuleCard extends UIEntity {
             rightEdge -= 14f;
         }
 
-        // Keybind badge if module has a key assigned
         if (module.getKey() > 0) {
             String keyName = UIKeybind.getKeyName(module.getKey());
             float keyW = NvgUtil.textWidth(vg, keyName, 8f) + 8f;
@@ -100,13 +89,11 @@ public class UIModuleCard extends UIEntity {
             rightEdge -= keyW + 6f;
         }
 
-        // Left side text: Name + Description
         float textX = x + 12f;
         float nameY = y + 9.5f;
         float descY = y + 25f;
         float maxTextW = Math.max(20f, rightEdge - textX);
 
-        // Module Name: White when idle, vibrant accent when enabled
         int idleNameCol = NvgUtil.lerpColor(0xFFF1F5F9, 0xFFFFFFFF, hoverP);
         int activeNameCol = NvgUtil.brighten(accentColor, 0.25f);
         int nameColor = NvgUtil.lerpColor(idleNameCol, activeNameCol, activeP);
@@ -114,7 +101,6 @@ public class UIModuleCard extends UIEntity {
         NvgUtil.setColor(col, nameColor);
         NvgUtil.drawText(vg, col, module.getName(), textX, nameY, 11f, NvgUtil.ALIGN_LEFT_TOP);
 
-        // Module Description: Muted slate, truncated with ellipsis if exceeding maxTextW
         String desc = module.getDescription();
         if (desc != null && !desc.isEmpty()) {
             if (!desc.equals(lastDescInput) || Math.abs(maxTextW - lastDescW) > 1.0f) {
@@ -153,10 +139,10 @@ public class UIModuleCard extends UIEntity {
         int btn = event.buttonInfo().button();
 
         if (contains(mx, my)) {
-            if (btn == 0) { // Left click -> toggle module
+            if (btn == 0) {
                 module.toggle();
                 return true;
-            } else if (btn == 1) { // Right click -> open settings
+            } else if (btn == 1) {
                 if (openSettingsListener != null) {
                     openSettingsListener.accept(module);
                 }

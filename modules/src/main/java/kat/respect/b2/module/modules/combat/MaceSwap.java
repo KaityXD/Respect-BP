@@ -26,19 +26,21 @@ public class MaceSwap extends Module {
     private final BooleanSetting prioritizeShield = new BooleanSetting("Prioritize Shield Disable", true);
     private final BooleanSetting breachOnGround = new BooleanSetting("Breach on Ground", "Prefer Breach mace when on ground; skip the swap entirely if no Breach mace is in the hotbar", false);
     private final NumberSetting densityThreshold = new NumberSetting("Density Threshold", 0.0, 10.0, 1.5, 0.1);
-    private final BooleanSetting stunSlam = new BooleanSetting("Stun Slam", "Axe shield-break (ShieldStun's logic) then a mace slam", false);
+    private final BooleanSetting stunSlam = new BooleanSetting("Stun Slam", "Axe shield-break then a mace slam (the slam follows even when already holding the axe)", false);
     private final RangeSetting stunSlamDelay = new RangeSetting("Stun Slam Delay", 1.0, 10.0, 2.0, 2.0, 1.0);
 
     private boolean isSwapping = false;
     private int swapBackSlot = -1;
     private int restoreTimer = -1;
 
-    // Stun slam state — the axe break is driven by ShieldStun, this only adds the mace hit
     private boolean slamInProgress = false;
     private LivingEntity slamTarget = null;
     private int slamOriginalSlot = -1;
     private int slamTicksRemaining = 0;
-    private int slamRestoreSlot = -1;    // deferred slot restore (never change slots twice in a tick)
+    private int slamRestoreSlot = -1;
+
+    private static final int SLAM_GRACE_TICKS = 8;
+    private int slamGraceTicks = 0;
 
     public MaceSwap() {
         super("MaceSwap", "Applies Breach, Density, or shield breaks by executing tick-deferred weapon swaps that adhere to strict anti-cheat packet rate limits and slot-transaction discipline", Category.COMBAT);
@@ -56,6 +58,7 @@ public class MaceSwap extends Module {
         slamOriginalSlot = -1;
         slamTicksRemaining = 0;
         slamRestoreSlot = -1;
+        slamGraceTicks = 0;
     }
 
     @Override
@@ -70,6 +73,7 @@ public class MaceSwap extends Module {
         slamOriginalSlot = -1;
         slamTicksRemaining = 0;
         slamRestoreSlot = -1;
+        slamGraceTicks = 0;
         if (swapBackSlot != -1 && mc.player != null) {
             PacketUtils.setSelectedSlot(swapBackSlot);
         }
@@ -95,6 +99,10 @@ public class MaceSwap extends Module {
             if (tryStunSlam(event, target)) {
                 return;
             }
+
+            if (trySlamAfterAxeBreak(target)) {
+                return;
+            }
         }
 
         if (prioritizeShield.getValue() && target != null && isTargetShielding(target)) {
@@ -104,8 +112,7 @@ public class MaceSwap extends Module {
         if (targetSlot == -1) {
             boolean useDensity = mc.player.fallDistance >= densityThreshold.getValue();
             if (!useDensity && breachOnGround.getValue()) {
-                // Ground hit: only Breach counts. If there's no Breach mace in the
-                // hotbar, skip the swap entirely and let the vanilla attack through.
+
                 targetSlot = findEnchantedMaceSlot("breach");
             } else {
                 int primarySlot = useDensity ? findEnchantedMaceSlot("density") : findEnchantedMaceSlot("breach");
@@ -136,9 +143,7 @@ public class MaceSwap extends Module {
             mc.player.swing(InteractionHand.MAIN_HAND);
 
             swapBackSlot = currentSlot;
-            // +1: never restore on the attack tick itself — the restore always lands
-            // a full tick after the hit (LungeAssist-style), so the attack packet goes
-            // out before the carried-item packet for the old slot.
+
             restoreTimer = restoreDelay.getValue().intValue() + 1;
 
             isSwapping = false;
@@ -149,7 +154,6 @@ public class MaceSwap extends Module {
     public void onTick(TickEvent event) {
         if (!event.isPre() || mc.player == null) return;
 
-        // Deferred slot restore from the slam — never change slots twice in one tick
         if (slamRestoreSlot != -1) {
             if (mc.screen == null) {
                 PacketUtils.setSelectedSlot(slamRestoreSlot);
@@ -169,18 +173,21 @@ public class MaceSwap extends Module {
             if (slamTicksRemaining > 0) {
                 slamTicksRemaining--;
                 if (slamTicksRemaining > 0) {
-                    return; // hold tick — no packets at all
+                    return;
                 }
             }
 
-            // Slam tick: swap to the mace and hit (one slot change + one attack, like a silent swap)
             int maceSlot = findBestMaceSlot();
             if (maceSlot != -1 && isTargetInReach(slamTarget) && mc.gameMode != null) {
                 PacketUtils.setSelectedSlot(maceSlot);
                 mc.gameMode.attack(mc.player, slamTarget);
                 mc.player.swing(InteractionHand.MAIN_HAND);
+                finishSlam();
+            } else if (slamGraceTicks > 0) {
+                slamGraceTicks--;
+            } else {
+                finishSlam();
             }
-            finishSlam();
             return;
         }
 
@@ -195,34 +202,37 @@ public class MaceSwap extends Module {
         }
     }
 
-    /**
-     * Stun slam: ShieldStun does the axe shield-break synchronously on this tick
-     * (swap to axe + hit, no follow-up), then the mace hit lands Stun Slam Delay
-     * ticks later, counted from this attack tick — delay 2 = axe tick, then the
-     * mace hit the very next tick; delay 3 = one hold tick in between. The delay
-     * is randomized within the set range on each slam. The countdown can never
-     * finish on the trigger tick, and each tick carries at most one slot change
-     * and one attack, so the sequence stays packet-clean.
-     */
     private boolean tryStunSlam(AttackEvent event, LivingEntity target) {
-        // The driven break is fully synchronous, so it works even when ShieldStun
-        // itself is disabled — its tick loop is only needed for its own sequences.
+
         ShieldStun shieldStun = ModuleManager.INSTANCE.getModule(ShieldStun.class);
         if (shieldStun == null) return false;
 
-        // Slam state goes up before the break so the break's own attack can't re-enter us
         slamInProgress = true;
         slamTarget = target;
         slamOriginalSlot = PacketUtils.getSelectedSlot();
         slamTicksRemaining = Math.max(2, stunSlamDelay.getRandomValueInt());
+        slamGraceTicks = SLAM_GRACE_TICKS;
 
         if (!shieldStun.startShieldBreak(event, target, false)) {
             slamInProgress = false;
             slamTarget = null;
             slamOriginalSlot = -1;
             slamTicksRemaining = 0;
+            slamGraceTicks = 0;
             return false;
         }
+        return true;
+    }
+
+    private boolean trySlamAfterAxeBreak(LivingEntity target) {
+        if (mc.player == null) return false;
+        if (!mc.player.getMainHandItem().is(ItemTags.AXES)) return false;
+        if (findBestMaceSlot() == -1) return false;
+        slamInProgress = true;
+        slamTarget = target;
+        slamOriginalSlot = PacketUtils.getSelectedSlot();
+        slamTicksRemaining = Math.max(2, stunSlamDelay.getRandomValueInt());
+        slamGraceTicks = SLAM_GRACE_TICKS;
         return true;
     }
 
@@ -232,6 +242,7 @@ public class MaceSwap extends Module {
         slamTarget = null;
         slamOriginalSlot = -1;
         slamTicksRemaining = 0;
+        slamGraceTicks = 0;
     }
 
     public boolean isStunSlamEnabled() {

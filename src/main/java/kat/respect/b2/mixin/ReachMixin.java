@@ -14,12 +14,6 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/**
- * Feeds Reach into the vanilla crosshair pick. The 26.1.2 bytecode of
- * LocalPlayer.raycastHitResult calls entityInteractionRange with the receiver
- * type LocalPlayer as the Methodref owner, so the redirect target is
- * LocalPlayer.entityInteractionRange (the method itself is declared on Player).
- */
 @Mixin(LocalPlayer.class)
 public class ReachMixin {
 
@@ -31,7 +25,6 @@ public class ReachMixin {
         return Math.max(ReachBridge.getActiveReachDistance(), player.entityInteractionRange());
     }
 
-    /** Vape's Vertical Check: a target more than 0.2 blocks above/below you is not hittable. */
     @Inject(method = "raycastHitResult", at = @At("RETURN"), cancellable = true)
     private void respectB2$verticalCheck(float partialTick, Entity camera, CallbackInfoReturnable<HitResult> cir) {
         if (!ReachBridge.isVerticalCheckEnabled()) return;

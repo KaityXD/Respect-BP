@@ -1,6 +1,3 @@
-// Prints the SPKI pin for a TLS endpoint — bake it into the client build with
-// -PrespectSpkiPin=<pin>. Run against your live https auth URL:
-//   deno run --allow-net scripts/spki-pin.ts https://auth.yourdomain.com
 
 import { b64, sha256B64 } from "../src/crypto.ts";
 
@@ -23,7 +20,6 @@ if (!cert) {
   Deno.exit(1);
 }
 
-// SPKI = DER of the subject public key
 const spki = cert.publicKey.raw;
 const pin = b64(await sha256B64(spki));
 

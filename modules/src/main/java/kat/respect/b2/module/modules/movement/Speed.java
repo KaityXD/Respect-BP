@@ -11,14 +11,6 @@ import kat.respect.b2.util.MovementUtil;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.phys.Vec3;
 
-/**
- * Speed — port of LiquidBounce's ModuleSpeed (LegitHop / YPort / Custom essence).
- *
- * LEGIT: auto-jumps while moving on the ground. YPORT: auto-jump plus a downward pull
- * in the air and a strafe boost right after the jump (classic NCP-style). CUSTOM adds
- * horizontal acceleration and a configurable strafe strength on top. The boost is
- * aimed at the corrected movement yaw, so it stays consistent with silent rotations.
- */
 public final class Speed extends Module {
 
     private final EnumSetting<Mode> mode = new EnumSetting<>("Mode", Mode.YPORT);
@@ -62,7 +54,7 @@ public final class Speed extends Module {
                 boost();
             }
         } else {
-            // Downward pull keeps the fall short (classic NCP hop).
+
             mc.player.setDeltaMovement(mc.player.getDeltaMovement().x, -1.0, mc.player.getDeltaMovement().z);
             if (activeMode == Mode.CUSTOM) {
                 accelerate();
@@ -77,7 +69,6 @@ public final class Speed extends Module {
         return true;
     }
 
-    /** Snaps the horizontal motion to the (corrected) movement direction at the boost speed. */
     private void boost() {
         float yaw = MovementUtil.getMovementYaw(mc.player);
         mc.player.setDeltaMovement(MovementUtil.withStrafe(

@@ -7,13 +7,6 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
-/**
- * Forces an in-air item use (throw, eat, ...) through {@code Minecraft#startUseItem}
- * regardless of the current crosshair hit. startUseItem branches on mc.hitResult:
- * a BLOCK hit becomes a useItemOn placement and an ENTITY hit an interact, so a
- * module-driven throw must spoof the hit to MISS first — otherwise a block in the
- * (possibly aim-following) crosshair turns the throw into a placement or cancels it.
- */
 public final class ItemUseUtil {
 
     private static final Minecraft mc = Minecraft.getInstance();
@@ -21,7 +14,6 @@ public final class ItemUseUtil {
     private ItemUseUtil() {
     }
 
-    /** Throws/uses the selected item in air, restoring the previous hit result afterwards. */
     public static void useItemInAir() {
         if (mc.player == null || mc.gameMode == null) return;
 

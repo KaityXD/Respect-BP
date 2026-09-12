@@ -28,7 +28,18 @@ public final class EventBus {
 
             @SuppressWarnings("unchecked")
             Class<? extends Event> eventType = (Class<? extends Event>) paramType;
-            EventPriority priority = method.getAnnotation(EventHandler.class).priority();
+            EventPriority priority = EventPriority.NORMAL;
+            try {
+                EventHandler handler = method.getAnnotation(EventHandler.class);
+                if (handler != null) {
+                    priority = handler.priority();
+                }
+            } catch (Throwable ignored) {
+                priority = EventPriority.NORMAL;
+            }
+            if (priority == null) {
+                priority = EventPriority.NORMAL;
+            }
 
             method.setAccessible(true);
             try {
@@ -69,7 +80,6 @@ public final class EventBus {
         listeners.clear();
     }
 
-    /** True if at least one subscriber handles the given event type (cheap map lookup). */
     public boolean hasListeners(Class<? extends Event> eventType) {
         List<ListenerWrapper> list = listeners.get(eventType);
         return list != null && !list.isEmpty();

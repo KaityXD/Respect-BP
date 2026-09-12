@@ -33,7 +33,6 @@ public class StringComponent extends SettingComponent {
         boolean hovered = isHovered(mouseX, mouseY);
         StringSetting ss = getSetting();
 
-        // Sub-row background (hover only)
         if (hovered || focused) {
             NvgUtil.setColor(col, GuiTheme.current().pickerBg);
             NvgUtil.fillRounded(vg, col, x, y, width, height, GuiTheme.radius());

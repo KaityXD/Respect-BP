@@ -6,9 +6,6 @@ import kat.respect.b2.module.setting.*;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Factory that converts Module settings into modular UIEntity components.
- */
 public final class UISettingFactory {
 
     private UISettingFactory() {}
@@ -17,7 +14,6 @@ public final class UISettingFactory {
         List<UIEntity> list = new ArrayList<>();
         if (module == null) return list;
 
-        // Keybind setting at the top of settings
         UIKeybind keybind = new UIKeybind("Keybind", module.getKey());
         keybind.onBind(module::setKey);
         keybind.fillWidth(true);

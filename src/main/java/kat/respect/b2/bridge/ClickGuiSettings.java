@@ -1,11 +1,5 @@
 package kat.respect.b2.bridge;
 
-/**
- * Settings of the ClickGUI module, held in the framework so the GUI layer can
- * read them without linking against the remote module class. The remote
- * ClickGUI module registers these settings on itself via
- * {@link #all()} / {@link #addTo(kat.respect.b2.module.Module)}.
- */
 public final class ClickGuiSettings {
 
     public static final kat.respect.b2.module.setting.ModeSetting mode =

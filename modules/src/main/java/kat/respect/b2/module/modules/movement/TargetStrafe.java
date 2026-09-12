@@ -19,14 +19,6 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
-/**
- * TargetStrafe — port of LiquidBounce's ModuleTargetStrafe (Motion mode).
- * While a target is locked (KillAura's target, or the nearest enemy), the player's
- * horizontal motion is redirected along the orbit tangent around the target, circling
- * it at the configured range. Left/right keys steer the orbit direction and a wall
- * collision flips it. The next orbit point is validated against collisions so the
- * strafe does not push the player into a wall.
- */
 public final class TargetStrafe extends Module {
 
     private final NumberSetting range = new NumberSetting("Range", 2.95, 0.0, 8.0, 0.05);
@@ -76,7 +68,6 @@ public final class TargetStrafe extends Module {
         double speed = MovementUtil.horizontalSpeed(mc.player);
         float strafeYaw = (float) Math.toDegrees(Math.atan2(targetPos.z - playerPos.z, targetPos.x - playerPos.x));
 
-        // Encirclement: close the gap to the orbit radius while circling.
         float rangeF = range.getValueFloat();
         double encirclement = Math.max(-speed, distance - rangeF);
         double yaw = Math.toRadians(strafeYaw - 90.0);
@@ -125,7 +116,6 @@ public final class TargetStrafe extends Module {
         return nearest;
     }
 
-    /** The orbit point must not collide with the world around the player. */
     private boolean isPointSafe(Vec3 point) {
         AABB box = mc.player.getDimensions(mc.player.getPose()).makeBoundingBox(point)
                 .inflate(0.1, 0.0, 0.1);

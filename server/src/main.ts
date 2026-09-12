@@ -1,4 +1,3 @@
-// Respect licensing + module server entrypoint.
 
 import { config } from "./config.ts";
 import * as api from "./api.ts";
@@ -15,31 +14,26 @@ async function route(req: Request): Promise<Response> {
       return new Response(JSON.stringify({ ok: true, name: "respect-auth", version: 1 }));
     }
 
-    // ---- auth ----
     if (method === "POST" && path === "/api/auth/login") return await api.handleLogin(req);
     if (method === "GET" && path === "/api/auth/pending") return await api.handlePending(req);
     if (method === "POST" && path === "/api/auth/heartbeat") return await api.handleHeartbeat(req);
     if (method === "POST" && path === "/api/auth/logout") return await api.handleLogout(req);
 
-    // ---- modules (session-gated) ----
     if (method === "GET" && path === "/api/modules/manifest") return await api.handleManifest(req);
     const dl = path.match(/^\/api\/modules\/download\/([A-Za-z0-9._-]+)$/);
     if (method === "GET" && dl) return await api.handleModuleDownload(req, decodeURIComponent(dl[1]));
 
-    // ---- shared configs (session-gated) ----
     if (method === "GET" && path === "/api/configs") return await api.handleConfigList(req);
     if (method === "POST" && path === "/api/configs") return await api.handleConfigUpload(req);
     if (method === "POST" && path === "/api/configs/delete") return await api.handleConfigDelete(req);
     const cfgCode = path.match(/^\/api\/configs\/code\/([A-Za-z0-9-]+)$/);
     if (method === "GET" && cfgCode) return await api.handleConfigImport(req, cfgCode[1]);
 
-    // ---- shared configs (bot-facing, admin-gated) ----
     if (method === "POST" && path === "/api/admin/configs/upload") return await api.handleAdminConfigUpload(req);
     if (method === "POST" && path === "/api/admin/configs/list") return await api.handleAdminConfigList(req);
     if (method === "POST" && path === "/api/admin/configs/fetch") return await api.handleAdminConfigFetch(req);
     if (method === "POST" && path === "/api/admin/configs/delete") return await api.handleAdminConfigDelete(req);
 
-    // ---- admin ----
     if (method === "POST" && path === "/api/admin/authorize") return await api.handleDiscordAuthorize(req);
     if (method === "GET" && path === "/api/admin/panel") return await api.adminPanel(req);
     if (method === "POST" && path === "/api/admin/reload-modules") return await api.adminReloadModules(req);
@@ -58,6 +52,9 @@ async function route(req: Request): Promise<Response> {
     if (method === "GET" && path === "/api/admin/users") return await api.adminListUsers(req);
     const userAct = path.match(/^\/api\/admin\/users\/([A-Za-z0-9]+)\/(reset-hwid|ban|unban|unbind|delete)$/);
     if (method === "POST" && userAct) return await api.adminUserAction(req, userAct[1], userAct[2]);
+
+    if (method === "POST" && path === "/api/webhooks/incoming") return await api.handleIncomingWebhook(req);
+    if (method === "POST" && path === "/api/webhooks/test") return await api.handleTestWebhook(req);
 
     return new Response(JSON.stringify({ error: "NOT_FOUND" }), { status: 404 });
   } catch (e) {
@@ -92,7 +89,6 @@ Deno.serve({ port: config.port, hostname: config.host }, async (req) => {
   return res;
 });
 
-// periodic session cleanup
 setInterval(() => {
   db.cleanupSessions(Date.now());
   api.purgePendingLaunches();

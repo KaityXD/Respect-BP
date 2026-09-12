@@ -27,14 +27,6 @@ public abstract class MinecraftMixin {
         }
     }
 
-    /**
-     * Manual block placement is disabled while a silent rotation is active: the server
-     * believes we look at the aim, so a placement clicked on the real view would be
-     * raycast as impossible from the silent rotation ("rotation place" flag). Hooked on
-     * the handleKeybinds call sites (the only place the player's own right-click/right-
-     * hold reaches startUseItem) so module-driven uses — {@code IMinecraftAccessor
-     * .invokeStartUseItem()}, ItemUseUtil — are never blocked.
-     */
     @Inject(method = "handleKeybinds", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/Minecraft;startUseItem()V",
             shift = At.Shift.BEFORE), cancellable = true)

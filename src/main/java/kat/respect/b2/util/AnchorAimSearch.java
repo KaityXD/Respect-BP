@@ -11,24 +11,12 @@ import net.minecraft.world.phys.Vec3;
 import java.util.Arrays;
 import java.util.concurrent.ThreadLocalRandom;
 
-/**
- * Picks an aim point on a respawn anchor that the player can actually click.
- *
- * <p>The naive approach -- always aim at the eye-side corner of the eye-facing
- * face -- fails when an adjacent block (the safety block we just placed,
- * obsidian, etc.) occludes that corner: the raycast lands on the neighbor and
- * the interaction is rejected. So we walk every visible face in
- * most-facing-first order, and for each face try a series of sample points
- * (random near-corner -> inward toward face center -> opposite quadrants),
- * returning the first one whose ray from the eye actually hits the anchor.
- */
 public final class AnchorAimSearch {
 
     private static final Minecraft mc = Minecraft.getInstance();
 
     private AnchorAimSearch() {}
 
-    /** Find an aim point on {@code anchorPos} that raycasts cleanly from the player's eye. */
     public static Vec3 findClearAimPoint(BlockPos anchorPos, float partialTick) {
         if (anchorPos == null) return null;
         if (mc.player == null || mc.level == null) return Vec3.atCenterOf(anchorPos);
@@ -41,14 +29,13 @@ public final class AnchorAimSearch {
         Arrays.sort(sorted, (a, b) -> Double.compare(dotEye(b, toEye), dotEye(a, toEye)));
 
         for (Direction faceDir : sorted) {
-            if (dotEye(faceDir, toEye) <= 0.0) continue; // back face -- can't hit it from here
+            if (dotEye(faceDir, toEye) <= 0.0) continue;
             Vec3 candidate = searchFace(eye, anchorPos, anchorCenter, faceDir);
             if (candidate != null) return candidate;
         }
         return anchorCenter;
     }
 
-    /** True if {@code aimPoint} raycasts from {@code eye} and lands on {@code anchorPos} (not an adjacent block). */
     public static boolean canHitAnchor(Vec3 eye, Vec3 aimPoint, BlockPos anchorPos) {
         if (mc.level == null || mc.player == null) return false;
         Vec3 dir = aimPoint.subtract(eye);
@@ -89,9 +76,7 @@ public final class AnchorAimSearch {
             }
         }
 
-        // Random near-corner so consecutive sequences don't pick identical yaws
-        // (helps avoid Grim DuplicateRotPlace lining up across cycles).
-        double startOff = 0.30 + ThreadLocalRandom.current().nextDouble() * 0.10; // [0.30, 0.40]
+        double startOff = 0.30 + ThreadLocalRandom.current().nextDouble() * 0.10;
 
         double[][] sampleOffsets = {
                 { signA * startOff, signB * startOff },

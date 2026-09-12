@@ -4,10 +4,6 @@ import kat.respect.b2.gui.NvgUtil;
 import org.lwjgl.nanovg.NVGColor;
 import org.lwjgl.nanovg.NVGPaint;
 
-/**
- * Text entity (like HTML <span> or <p>).
- * Features font sizing, alignment, drop shadow, and automatic ellipsis truncation.
- */
 public class UIText extends UIEntity {
 
     private String text = "";
@@ -60,7 +56,6 @@ public class UIText extends UIEntity {
         return this;
     }
 
-    /** Vertically centers the glyph line inside the entity's own height. */
     public UIText centerY() {
         this.centerVertically = true;
         return this;
@@ -82,7 +77,7 @@ public class UIText extends UIEntity {
                 lastCheckW = width;
                 float currentW = NvgUtil.textWidth(vg, text, fontSize);
                 if (currentW > width) {
-                    // Truncate with ellipsis
+
                     String el = "...";
                     float elW = NvgUtil.textWidth(vg, el, fontSize);
                     StringBuilder sb = new StringBuilder();

@@ -15,18 +15,6 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import org.lwjgl.glfw.GLFW;
 
-/**
- * FreeCam — detaches the render camera from the body and flies it around.
- *
- * The camera hook lives in CameraMixin (position override at the end of
- * {@code Camera#alignWithEntity}); mouse turns are rerouted by FreeLookMixin
- * through the same bridge as FreeLook. Movement keys are read straight from
- * GLFW (raw bound-key state) and the vanilla keybinds are cleared every tick,
- * so the body never moves, jumps or sneaks while the camera is out.
- *
- * The player's real rotation stays frozen while the module is on — nothing is
- * sent to the server.
- */
 public class FreeCam extends Module implements FreeLookBridge.Hook {
 
     private final NumberSetting speed = new NumberSetting("Speed", "Camera speed in blocks/second (sprint doubles it)", 8.0, 0.5, 60.0, 0.5);
@@ -52,10 +40,6 @@ public class FreeCam extends Module implements FreeLookBridge.Hook {
         addSettings(speed, sensitivity, staySneaking);
         FreeLookBridge.register(this);
     }
-
-    // ------------------------------------------------------------------
-    // FreeLookBridge.Hook
-    // ------------------------------------------------------------------
 
     @Override
     public boolean isCameraActive() {
@@ -92,7 +76,6 @@ public class FreeCam extends Module implements FreeLookBridge.Hook {
         return pitch;
     }
 
-    /** Sensitivity-scaled mouse turn (routed here by FreeLookMixin). */
     @Override
     public void applyTurn(double xDelta, double yDelta) {
         yaw += (float) xDelta * 0.15f * sensitivity.getValueFloat();
@@ -100,16 +83,11 @@ public class FreeCam extends Module implements FreeLookBridge.Hook {
         pitch = Mth.clamp(pitch, -90.0f, 90.0f);
     }
 
-    /** Runs once per rendered frame while the module is on (CameraMixin). */
     @Override
     public void onFrame() {
         pollMovementKeys();
         integrate();
     }
-
-    // ------------------------------------------------------------------
-    // Movement
-    // ------------------------------------------------------------------
 
     private boolean keyDown(KeyMapping bind) {
         if (bind == null || mc.getWindow() == null) return false;
@@ -171,12 +149,8 @@ public class FreeCam extends Module implements FreeLookBridge.Hook {
     }
 
     private void integrate() {
-        // movement is integrated per-frame in pollMovementKeys; nothing extra needed
-    }
 
-    // ------------------------------------------------------------------
-    // Lifecycle
-    // ------------------------------------------------------------------
+    }
 
     @Override
     protected void onEnable() {
@@ -184,7 +158,7 @@ public class FreeCam extends Module implements FreeLookBridge.Hook {
             setEnabled(false);
             return;
         }
-        // don't fight FreeLook for the same camera
+
         FreeLook freeLook = FreeLook.get();
         if (freeLook != null && freeLook.isEnabled()) {
             freeLook.setEnabled(false);
@@ -216,7 +190,6 @@ public class FreeCam extends Module implements FreeLookBridge.Hook {
         }
     }
 
-    /** Clears vanilla movement keybinds every tick so the body never acts on them. */
     @EventHandler
     public void onTick(TickEvent event) {
         if (!event.isPre()) return;

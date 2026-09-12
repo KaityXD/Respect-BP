@@ -31,13 +31,6 @@ import java.util.Optional;
 
 import static net.minecraft.world.item.enchantment.Enchantments.KNOCKBACK;
 
-/**
- * HitFlick — 1:1 port of echo's KnockbackDisplaceModule.
- * Delays knockback hits by one tick to redirect knockback: the click is
- * cancelled, the server rotation is instantly spoofed to the configured
- * offset, the next move packet carries the spoof, and the attack is replayed
- * on the following tick while the server still thinks we are rotated away.
- */
 public class HitFlick extends Module {
 
     public enum Direction { BACK, LEFT, RIGHT }
@@ -117,8 +110,6 @@ public class HitFlick extends Module {
             return;
         }
 
-        // The click tick's move packet already carried the spoofed rotation,
-        // so the server has it locked in — replay the attack now.
         waitingForSpoofedMovement = false;
         if (!readyToReplayAttack) {
             readyToReplayAttack = true;

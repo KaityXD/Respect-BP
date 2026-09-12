@@ -24,16 +24,6 @@ import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.Random;
 
-/**
- * Freeze — port of LiquidBounce's ModuleFreeze.
- *
- * CANCEL: drops every outgoing packet and pins the player in place — the server never
- * learns about the freeze. QUEUE: same, but the packets are buffered and released on
- * disable, so the server processes the burst afterwards. STATIONARY: the player is
- * pinned while the network stays fully alive — attacks and item uses still work, each
- * preceded by a rotation packet carrying a tiny randomized offset so the server never
- * sees a duplicate rotation (Grim BadPacketsR / Matrix Timer bypass style).
- */
 public final class Freeze extends Module {
 
     private final EnumSetting<Mode> mode = new EnumSetting<>("Mode", Mode.STATIONARY);
@@ -70,7 +60,6 @@ public final class Freeze extends Module {
         queuedPackets.clear();
     }
 
-    /** Pins the player in place: no client-side movement at all. */
     @EventHandler
     public void onMotion(MotionEvent event) {
         if (event.getState() != MotionEvent.State.PRE) return;
@@ -85,7 +74,7 @@ public final class Freeze extends Module {
 
         if (event.isReceive()) {
             if (event.getPacket() instanceof ClientboundPlayerPositionPacket) {
-                // Server forced us somewhere (or flagged) — release everything and stop.
+
                 if (disableOnFlag.getValue()) {
                     flushQueue();
                     queuedPackets.clear();
@@ -117,7 +106,6 @@ public final class Freeze extends Module {
         }
     }
 
-    /** Keeps interactions working while frozen: precede each with an offset-rotation packet. */
     private void handleStationary(PacketEvent event, Packet<?> packet) {
         if (packet instanceof ServerboundPongPacket) {
             if (cancelPong.getValue()) {
@@ -153,7 +141,7 @@ public final class Freeze extends Module {
             ));
 
             if (packet instanceof ServerboundUseItemPacket useItemPacket) {
-                // The use must claim the same (offset) rotation the Rot packet just carried.
+
                 PacketUtils.send(new ServerboundUseItemPacket(
                         useItemPacket.getHand(), useItemPacket.getSequence(), yaw + yawOffset, pitch + pitchOffset
                 ));
@@ -177,7 +165,6 @@ public final class Freeze extends Module {
         }
     }
 
-    /** Tiny randomized rotation offset that never repeats the previous value. */
     private float nextOffset(float previous) {
         float offset;
         do {

@@ -1,6 +1,7 @@
 package kat.respect.b2.module.modules.combat.crystaloptimizer;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.network.protocol.game.ServerboundAttackPacket;
 import net.minecraft.network.protocol.game.ServerboundInteractPacket;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -31,24 +32,30 @@ public class RespectOptimizerMode implements ModuleMode {
     public void onPacket(PacketEvent event, Object module) {
         if (!event.isSend() || mc.player == null || mc.level == null) return;
 
-        if (event.getPacket() instanceof ServerboundInteractPacket interactPacket) {
-            // In ServerboundInteractPacket, hand() is null for attack action
+        int targetId = -1;
+        if (event.getPacket() instanceof ServerboundAttackPacket attackPacket) {
+            targetId = attackPacket.entityId();
+        } else if (event.getPacket() instanceof ServerboundInteractPacket interactPacket) {
             if (interactPacket.hand() == null) {
-                Entity target = null;
-                if (mc.hitResult instanceof EntityHitResult hit && mc.hitResult.getType() == HitResult.Type.ENTITY) {
-                    target = hit.getEntity();
-                }
+                targetId = interactPacket.entityId();
+            }
+        }
 
-                if (target == null) {
-                    target = mc.level.getEntity(interactPacket.entityId());
-                }
+        if (targetId != -1) {
+            Entity target = null;
+            if (mc.hitResult instanceof EntityHitResult hit && mc.hitResult.getType() == HitResult.Type.ENTITY) {
+                target = hit.getEntity();
+            }
 
-                if (target instanceof EndCrystal || target instanceof Slime || target instanceof MagmaCube) {
-                    if (!canBreakCrystal() || !hasLineOfSight(target)) return;
+            if (target == null) {
+                target = mc.level.getEntity(targetId);
+            }
 
-                    target.discard();
-                    target.setRemoved(Entity.RemovalReason.KILLED);
-                }
+            if (target instanceof EndCrystal || target instanceof Slime || target instanceof MagmaCube) {
+                if (!canBreakCrystal()) return;
+
+                target.discard();
+                target.setRemoved(Entity.RemovalReason.KILLED);
             }
         }
     }

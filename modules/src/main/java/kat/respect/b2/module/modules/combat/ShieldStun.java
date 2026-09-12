@@ -23,10 +23,6 @@ import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
 import org.lwjgl.glfw.GLFW;
 
-/**
- * ShieldStun — Automatically breaks opponent shields with axes to disable them for 5 seconds.
- * Rebuilt with best-axe scoring, ItemTags.AXES compatibility, and Vape V4-inspired swap sequencing.
- */
 public class ShieldStun extends Module {
 
     public enum Mode {
@@ -37,14 +33,12 @@ public class ShieldStun extends Module {
 
     private final EnumSetting<Mode> mode = new EnumSetting<>("Mode", "Trigger mode for breaking shields", Mode.CLICK);
 
-    // Normal mode settings
     private final NumberSetting reactionDelay = new NumberSetting("Reaction Delay", "Delay before reacting to target shield block (ms)", 0.0, 0.0, 500.0, 10.0);
     private final NumberSetting attackDelay = new NumberSetting("Attack Delay", "Delay between attacks when holding axe (ms)", 0.0, 0.0, 500.0, 10.0);
     private final BooleanSetting autoSwapToAxe = new BooleanSetting("Auto Swap", "Automatically swap to axe when target blocks", true);
     private final NumberSetting initialDelay = new NumberSetting("Initial Swap Delay", "Delay before swapping to axe (ms)", 50.0, 0.0, 500.0, 10.0);
     private final BooleanSetting unblockShield = new BooleanSetting("Unblock Own Shield", "Unblock offhand shield when target is blocking", true);
 
-    // Common / Swap back settings
     private final BooleanSetting returnBack = new BooleanSetting("Swap Back", "Swap back to original weapon after attack", true);
     private final NumberSetting swapBackDelay = new NumberSetting("Swap Back Delay", "Delay before swapping back to weapon (ms)", 100.0, 0.0, 500.0, 10.0);
     private final BooleanSetting stun = new BooleanSetting("Stun", "Perform a follow-up attack after disabling the shield", false);
@@ -71,9 +65,9 @@ public class ShieldStun extends Module {
     private int originalSlot = -1;
     private int axeSlot = -1;
     private boolean hasPlayerUnblocked = false;
-    /** True while the swap back to the original slot is owed; only restored when set. */
+
     private boolean pendingSwapBack = false;
-    /** Mmc mode: ticks until the axe is swapped back (fixed 1-tick rhythm). */
+
     private int mmcSwapBackTicks = 0;
 
     public ShieldStun() {
@@ -85,8 +79,6 @@ public class ShieldStun extends Module {
         initialDelay.setVisibility(() -> mode.getValue() == Mode.NORMAL && autoSwapToAxe.getValue());
         unblockShield.setVisibility(() -> mode.getValue() == Mode.NORMAL);
 
-        // Mmc mode always swaps back on a fixed tick rhythm — ms delays and the
-        // optional stun follow-up are grim-mode behavior.
         returnBack.setVisibility(() -> mode.getValue() != Mode.MMC);
         swapBackDelay.setVisibility(() -> mode.getValue() != Mode.MMC && returnBack.getValue());
         stun.setVisibility(() -> mode.getValue() != Mode.MMC);
@@ -103,17 +95,14 @@ public class ShieldStun extends Module {
         resetState();
     }
 
-    /** True while the shield-break sequence (swap, attack, swap back, stun attack) is running. */
     public boolean isBusy() {
         return state != State.IDLE;
     }
 
-    /** Slot the player held before this module swapped to the axe, or -1 when not mid-break. */
     public int getOriginalSlot() {
         return originalSlot;
     }
 
-    /** StunWeb actually engaged on this shield break — it will swap back itself. */
     private boolean isStunWebEngaged() {
         StunWeb stunWeb = ModuleManager.INSTANCE.getModule(StunWeb.class);
         return stunWeb != null && stunWeb.isEngaged();
@@ -142,9 +131,6 @@ public class ShieldStun extends Module {
         return hasShield && target.isUsingItem() && target.getUseItem().getItem() instanceof ShieldItem;
     }
 
-    /**
-     * Checks if target's shield is facing towards the player (so it would block attacks).
-     */
     private boolean isShieldFacingPlayer(LivingEntity target) {
         if (mc.player == null || target == null) return false;
 
@@ -237,16 +223,6 @@ public class ShieldStun extends Module {
         return true;
     }
 
-    /**
-     * Mmc mode — attribute swap through the vanilla flow. The player's attack is
-     * NOT cancelled: the axe slot is swapped client-side only, and the in-flight
-     * MultiPlayerGameMode.attack continues — its ensureHasSentCarriedItem() emits
-     * the carried-item packet (the vanilla path, same as a real hotbar swap)
-     * before the interact packet, so the hit lands with the axe and the shield
-     * stuns. No cancel, no re-attack, no extra swing — the packet sequence is
-     * exactly what vanilla itself would emit, nothing to fingerprint. The axe is
-     * swapped back on the next tick (tick 1 attack+swap, tick 2 swap back).
-     */
     public boolean startShieldBreakMmc(AttackEvent event, LivingEntity target) {
         if (state != State.IDLE) return false;
 
@@ -263,8 +239,6 @@ public class ShieldStun extends Module {
         this.originalSlot = currentSlot;
         this.axeSlot = foundAxe;
 
-        // Client-side swap only — no packet here. The vanilla attack flow sends
-        // the carried-item packet before the interact packet.
         swapToSlotClient(axeSlot);
         lastAttackTime = System.currentTimeMillis();
 
@@ -274,7 +248,6 @@ public class ShieldStun extends Module {
         return true;
     }
 
-    /** Swaps the selected slot client-side without sending any packet. */
     private void swapToSlotClient(int slot) {
         if (mc.player == null || slot < 0 || slot > 8) return;
         try {
@@ -362,9 +335,9 @@ public class ShieldStun extends Module {
                 break;
 
             case MMC_SWAP_BACK:
-                // Tick 2: axe held for exactly one tick, then back to the weapon.
+
                 if (--mmcSwapBackTicks <= 0) {
-                    resetState(); // restores the original slot via pendingSwapBack
+                    resetState();
                 }
                 break;
 
@@ -402,8 +375,7 @@ public class ShieldStun extends Module {
 
             boolean holdingAxe = mc.player.getMainHandItem().is(ItemTags.AXES);
             if (holdingAxe) {
-                // StunWeb handles the follow-up hit and keeps the axe — don't
-                // spam extra attacks while its web placement sequence runs.
+
                 if (isStunWebEngaged()) return;
                 if (System.currentTimeMillis() - lastAttackTime >= attackDelay.getValue().longValue()) {
                     if (mc.gameMode != null && target.isAlive()) {

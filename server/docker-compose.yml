@@ -1,0 +1,24 @@
+services:
+  respect-auth:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: respect-auth
+    restart: unless-stopped
+    command: ["all"]
+    ports:
+      - "18443:18443"
+    volumes:
+      - ./config.json:/app/config.json:ro
+      - ./data:/app/data
+      - ./modules:/app/modules
+      - ./logs:/app/logs
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:18443/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    environment:
+      - RESPECT_PORT=18443
+      - RESPECT_HOST=0.0.0.0

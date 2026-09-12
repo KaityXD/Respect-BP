@@ -26,10 +26,6 @@ import java.util.List;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
-/**
- * Downloads the signed module manifest and the per-session encrypted module
- * jars, verifies, decrypts and loads them entirely in memory.
- */
 public final class RemoteModuleManager {
     public static final RemoteModuleManager INSTANCE = new RemoteModuleManager();
 
@@ -44,10 +40,6 @@ public final class RemoteModuleManager {
     public List<Module> getLoaded() {
         return loaded;
     }
-
-    // ------------------------------------------------------------------
-    // Production path: manifest + encrypted jars from the auth server
-    // ------------------------------------------------------------------
 
     public void load(SessionStore.Session session) throws Exception {
         HttpResponse<String> resp = PinnedHttpClient.get("/api/modules/manifest", session.token);
@@ -67,15 +59,15 @@ public final class RemoteModuleManager {
 
         loader = new ModuleClassLoader(RemoteModuleManager.class.getClassLoader());
 
-        // pass 1: decrypt + define every class from every jar
         for (JsonElement el : modules) {
             JsonObject mod = el.getAsJsonObject();
             byte[] jar = fetchAndDecrypt(session.token, mod, sessionKey);
             defineJar(jar);
+            kat.respect.b2.auth.DrmProtection.wipe(jar);
         }
+        kat.respect.b2.auth.DrmProtection.wipe(masterKey);
+        kat.respect.b2.auth.DrmProtection.wipe(sessionKey);
 
-        // pass 2: instantiate module mains (all classes are defined by now).
-        // One broken module must never take down the whole client.
         for (JsonElement el : modules) {
             JsonObject mod = el.getAsJsonObject();
             instantiate(mod);
@@ -110,8 +102,6 @@ public final class RemoteModuleManager {
         byte[] ct = Base64.getUrlDecoder().decode(blob.get("ciphertext").getAsString());
         byte[] plain = CryptoUtil.aesGcmDecrypt(sessionKey, iv, ct);
 
-        // The server watermarks each jar with the account it was issued to;
-        // strip the trailer so the manifest hash covers the original jar.
         byte[] stripped = RespectWatermark.strip(plain);
         String expectedHash = mod.get("hash").getAsString();
         String actualHash = Base64.getUrlEncoder().withoutPadding()
@@ -142,13 +132,9 @@ public final class RemoteModuleManager {
         }
     }
 
-    // ------------------------------------------------------------------
-    // Manifest signature verification (canonical format shared with server)
-    // ------------------------------------------------------------------
-
     private void verifyManifestSignature(JsonObject manifest) throws Exception {
         String pinned = AuthConfig.getServerPubkeyB64();
-        if (pinned == null || pinned.isBlank()) return; // dev
+        if (pinned == null || pinned.isBlank()) return;
 
         JsonObject body = new JsonObject();
         body.addProperty("version", manifest.get("version").getAsInt());
@@ -178,12 +164,6 @@ public final class RemoteModuleManager {
         }
     }
 
-    // ------------------------------------------------------------------
-    // Self-contained path: manifest + plaintext module jars embedded in the
-    // client jar under assets/respect/modules/ (see build.gradle).
-    // No server, no auth, no decryption.
-    // ------------------------------------------------------------------
-
     private static final String BUNDLED_PATH = "assets/respect/modules/";
 
     public void loadBundled() throws Exception {
@@ -202,7 +182,9 @@ public final class RemoteModuleManager {
                     if (jarIn == null) {
                         throw new IllegalStateException("bundled module jar missing: " + mod.get("jar"));
                     }
-                    defineJar(jarIn.readAllBytes());
+                    byte[] jarBytes = jarIn.readAllBytes();
+                    defineJar(jarBytes);
+                    kat.respect.b2.auth.DrmProtection.wipe(jarBytes);
                 }
             }
             for (JsonElement el : modules) {
@@ -210,10 +192,6 @@ public final class RemoteModuleManager {
             }
         }
     }
-
-    // ------------------------------------------------------------------
-    // Dev path: plaintext module jars + manifest from the gradle build dir
-    // ------------------------------------------------------------------
 
     public void loadDev() throws Exception {
         Path dir = resolveDevModulesDir();
@@ -238,11 +216,6 @@ public final class RemoteModuleManager {
         }
     }
 
-    /**
-     * Finds modules/build/libs regardless of the runClient working directory.
-     * In loom dev the classes live in <project>/build/classes/java/main, so
-     * the project root is three levels up; fall back to the CWD and its parent.
-     */
     private Path resolveDevModulesDir() {
         java.util.List<Path> candidates = new ArrayList<>();
         try {
@@ -263,14 +236,12 @@ public final class RemoteModuleManager {
         return candidates.get(0).toAbsolutePath().normalize();
     }
 
-    /** Disables everything (kick/ban/lock). */
     public void lockAll() {
         for (Module mod : loaded) {
             if (mod.isEnabled()) mod.setEnabled(false);
         }
     }
 
-    /** Loads a fresh module set after a re-login. */
     public void reset() {
         ModuleManager.INSTANCE.clear();
         loaded.clear();

@@ -31,23 +31,14 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.lwjgl.glfw.GLFW;
 
-/**
- * Xbow cart ("expo"): places a rail + TNT minecart on the block under your
- * crosshair, lights a fire between the player and the cart, then fires a
- * charged crossbow through it. The arrow passes through the fire, ignites, and
- * hits the cart — a flaming arrow detonates a TNT minecart with an explosion
- * scaled by the arrow's velocity, and a crossbow always fires at max velocity.
- *
- * Like SafeAnchor, the rotation is driven by a Mode: SILENT rewrites the
- * packets (camera stays free — anti-cheat safe placements), CAMERA turns the
- * real view to each placement spot at a configurable speed and waits until the
- * aim is on it. Placement is always where you look; the crossbow shot is never
- * aimed by the module — the arrow flies where you look.
- */
 public final class XbowCart extends Module {
 
     public enum Mode {
         SILENT, CAMERA
+    }
+
+    public enum CartType {
+        TNT, NORMAL, CHEST, FURNACE, HOPPER
     }
 
     private enum Step {
@@ -58,9 +49,13 @@ public final class XbowCart extends Module {
     private final EnumSetting<Mode> mode = new EnumSetting<>("Mode", "SILENT = packet rotations, camera free. CAMERA = the real view turns to each placement spot", Mode.SILENT);
     private final NumberSetting rotationSpeed = new NumberSetting("Rotation Speed", "Degrees per second while aiming (CAMERA mode)", 180.0, 30.0, 360.0, 5.0);
     private final BooleanSetting autoLoad = new BooleanSetting("Auto Load", "Charge the crossbow first if it is not loaded", true);
+    private final EnumSetting<CartType> cartType = new EnumSetting<>("Cart", "Which minecart to place on the rail", CartType.TNT);
+    private final BooleanSetting doubleCart = new BooleanSetting("Double Cart", "Place a second minecart on the same rail for double damage", false);
     private final BooleanSetting ignite = new BooleanSetting("Ignite", "Light a fire between you and the cart so the arrow ignites", true);
     private final NumberSetting delay = new NumberSetting("Delay", "Ticks between sequence actions", 1.0, 0.0, 5.0, 1.0);
     private final BooleanSetting swapBack = new BooleanSetting("Swap Back", "Restore the previous hotbar slot", true);
+
+    private static final int MAX_CART_PLACE_ATTEMPTS = 10;
 
     private final AdaptiveRotationEngine rotationEngine = new AdaptiveRotationEngine();
 
@@ -76,14 +71,15 @@ public final class XbowCart extends Module {
     private int railSlot = -1;
     private int cartSlot = -1;
     private int fnSlot = -1;
+    private int cartPlaceAttempts = 0;
     private BlockPos supportPos = null;
     private BlockPos railPos = null;
     private BlockPos firePos = null;
 
     public XbowCart() {
-        super("XbowCart", "Executes high-burst TNT cart combos via multi-stage rail placement, flint ignition, and crossbow release powered by an anti-cheat safe silent rotation engine", Category.COMBAT);
+        super("XbowCart", "Executes high-burst minecart combos via multi-stage rail placement, flint ignition, and crossbow release powered by an anti-cheat safe silent rotation engine", Category.COMBAT);
         rotationSpeed.setVisibility(() -> mode.getValue() == Mode.CAMERA);
-        addSettings(triggerKey, mode, rotationSpeed, autoLoad, ignite, delay, swapBack);
+        addSettings(triggerKey, mode, rotationSpeed, autoLoad, cartType, doubleCart, ignite, delay, swapBack);
     }
 
     @Override
@@ -117,12 +113,8 @@ public final class XbowCart extends Module {
         tickSequence();
     }
 
-    // ===================================================================
-    //  Sequence
-    // ===================================================================
-
     private void startSequence() {
-        // Placement is always where the player is looking — no target locking.
+
         supportPos = findLookedAtSupportBlock();
         if (supportPos == null) {
             resetSequence();
@@ -131,9 +123,10 @@ public final class XbowCart extends Module {
         railPos = supportPos.above();
         firePos = ignite.getValue() ? findFireBlock() : null;
 
-        xbowSlot = findItemSlot(Items.CROSSBOW);
+        xbowSlot = findChargedXbowSlot();
+        if (xbowSlot == -1) xbowSlot = findItemSlot(Items.CROSSBOW);
         railSlot = findItemSlot(Items.RAIL);
-        cartSlot = findItemSlot(Items.TNT_MINECART);
+        cartSlot = findItemSlot(cartItem());
         fnSlot = ignite.getValue() ? findItemSlot(Items.FLINT_AND_STEEL) : -1;
 
         if (xbowSlot == -1 || railSlot == -1 || cartSlot == -1) {
@@ -162,6 +155,7 @@ public final class XbowCart extends Module {
         loadRetried = false;
         loadingSwapped = false;
         loadStarted = false;
+        cartPlaceAttempts = 0;
         timer.reset();
 
         step = CrossbowItem.isCharged(xbow) ? Step.PLACE_RAIL : Step.LOAD;
@@ -233,17 +227,25 @@ public final class XbowCart extends Module {
 
     private void tickPlaceCart() {
         if (!timer.delay(delay.getValue().floatValue() * 50f)) return;
-        if (findCartEntity() != null) {
+        int needed = doubleCart.getValue() ? 2 : 1;
+        if (countCartEntities() >= needed) {
             timer.reset();
             step = Step.IGNITE;
+            return;
+        }
+
+        cartSlot = findItemSlot(cartItem());
+        if (cartSlot == -1 || cartPlaceAttempts >= MAX_CART_PLACE_ATTEMPTS) {
+            abortSequence();
             return;
         }
         if (!aimReady(Vec3.atCenterOf(railPos).add(0, 0.3, 0))) return;
         PacketUtils.setSelectedSlot(cartSlot);
         PacketUtils.sendUseItemOn(new BlockHitResult(
                 Vec3.atCenterOf(railPos), Direction.UP, railPos, false), InteractionHand.MAIN_HAND);
+        cartPlaceAttempts++;
         timer.reset();
-        step = Step.IGNITE;
+
     }
 
     private void tickIgnite() {
@@ -286,7 +288,18 @@ public final class XbowCart extends Module {
         }
 
         PacketUtils.setSelectedSlot(xbowSlot);
-        // The shot is never silently aimed: the arrow flies where you look.
+        if (mode.getValue() == Mode.SILENT) {
+
+            Vec3 aimPoint = cartAimPoint();
+            if (aimPoint != null) {
+                float[] rots = rotationsTo(aimPoint);
+                PacketUtils.sendRotation(rots[0], rots[1], mc.player.onGround());
+            }
+        } else {
+
+            if (!aimReady(cartAimPoint())) return;
+        }
+
         mc.gameMode.useItem(mc.player, InteractionHand.MAIN_HAND);
         timer.reset();
         step = Step.RESTORE;
@@ -324,6 +337,7 @@ public final class XbowCart extends Module {
         railSlot = -1;
         cartSlot = -1;
         fnSlot = -1;
+        cartPlaceAttempts = 0;
         supportPos = null;
         railPos = null;
         firePos = null;
@@ -335,16 +349,6 @@ public final class XbowCart extends Module {
         AutoInventoryTotem.blocked = false;
     }
 
-    // ===================================================================
-    //  Aiming (SafeAnchor-style: Mode drives the rotation engine)
-    // ===================================================================
-
-    /**
-     * Aims at the given placement spot and reports whether the rotation is on
-     * it. SILENT: packet rotations, instant, camera stays free. CAMERA: the
-     * real view converges through the engine at the configured speed and this
-     * returns false until it has.
-     */
     private boolean aimReady(Vec3 point) {
         if (point == null) return true;
         if (mode.getValue() == Mode.SILENT) {
@@ -384,11 +388,6 @@ public final class XbowCart extends Module {
         return new float[]{yaw, pitch};
     }
 
-    // ===================================================================
-    //  World queries
-    // ===================================================================
-
-    /** The block under the crosshair: no target, no decision — place where you look. */
     private BlockPos findLookedAtSupportBlock() {
         double reach = mc.player.blockInteractionRange() + 0.5;
         Vec3 eyes = mc.player.getEyePosition();
@@ -410,7 +409,6 @@ public final class XbowCart extends Module {
         return hasLineOfSight(pos);
     }
 
-    /** Neighbor block to light on fire, between the player and the cart. */
     private BlockPos findFireBlock() {
         if (railPos == null) return null;
         double reach = mc.player.blockInteractionRange() + 0.5;
@@ -444,12 +442,45 @@ public final class XbowCart extends Module {
         return hit.getType() == HitResult.Type.MISS || hit.getBlockPos().equals(pos);
     }
 
-    private AbstractMinecart findCartEntity() {
-        if (railPos == null || mc.level == null) return null;
+    private int countCartEntities() {
+        if (railPos == null || mc.level == null) return 0;
+        int count = 0;
         for (Entity entity : mc.level.getEntities(null, new AABB(railPos).inflate(1.5, 1.5, 1.5))) {
             if (entity instanceof AbstractMinecart cart && cart.isAlive()) {
-                return cart;
+                count++;
             }
+        }
+        return count;
+    }
+
+    private Item cartItem() {
+        return switch (cartType.getValue()) {
+            case TNT -> Items.TNT_MINECART;
+            case NORMAL -> Items.MINECART;
+            case CHEST -> Items.CHEST_MINECART;
+            case FURNACE -> Items.FURNACE_MINECART;
+            case HOPPER -> Items.HOPPER_MINECART;
+        };
+    }
+
+    private int findChargedXbowSlot() {
+        for (int i = 0; i < 9; i++) {
+            ItemStack stack = mc.player.getInventory().getItem(i);
+            if (!stack.isEmpty() && stack.is(Items.CROSSBOW) && CrossbowItem.isCharged(stack)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private Vec3 cartAimPoint() {
+        if (railPos != null && mc.level != null) {
+            for (Entity entity : mc.level.getEntities(null, new AABB(railPos).inflate(1.5, 1.5, 1.5))) {
+                if (entity instanceof AbstractMinecart cart && cart.isAlive()) {
+                    return cart.position().add(0, 0.4, 0);
+                }
+            }
+            return Vec3.atCenterOf(railPos).add(0, 0.4, 0);
         }
         return null;
     }

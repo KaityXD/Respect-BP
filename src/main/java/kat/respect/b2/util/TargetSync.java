@@ -3,12 +3,6 @@ package kat.respect.b2.util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.Entity;
 
-/**
- * Shared combat target. Modules with "Same Target" enabled lock onto the same
- * entity: whichever module picks a target publishes it here and the others
- * adopt it instead of running their own scan, so KillAura, AimAssist, AutoMace
- * and TriggerBot all focus the same player.
- */
 public final class TargetSync {
 
     private static final long EXPIRY_MS = 1500L;
@@ -29,7 +23,6 @@ public final class TargetSync {
         lastSetMs = System.currentTimeMillis();
     }
 
-    /** Returns the current synced target if it still exists and is in range. */
     public static Entity get() {
         if (syncedId == -1) return null;
         Minecraft mc = Minecraft.getInstance();

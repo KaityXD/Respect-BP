@@ -83,7 +83,6 @@ public class ConfigManager {
 
             JsonObject root = new JsonObject();
 
-            // 1. Modules (skip ClickGUI so configs never override ClickGUI settings/theme)
             JsonObject modulesObj = new JsonObject();
             for (Module module : ModuleManager.INSTANCE.getModules()) {
                 if (isClickGuiModule(module)) continue;
@@ -118,7 +117,6 @@ public class ConfigManager {
         try (FileReader reader = new FileReader(file)) {
             JsonObject root = JsonParser.parseReader(reader).getAsJsonObject();
 
-            // 1. Modules (skip ClickGUI so config loads never affect ClickGUI)
             if (root.has("modules") && root.get("modules").isJsonObject()) {
                 JsonObject modulesObj = root.getAsJsonObject("modules");
                 for (Module module : ModuleManager.INSTANCE.getModules()) {
@@ -146,15 +144,11 @@ public class ConfigManager {
         }
     }
 
-    /**
-     * Saves ClickGUI module settings, keybind, and panel layout separately into respect/gui.json.
-     */
     public void saveGui() {
         try {
             Path file = getGuiConfigFile();
             JsonObject root = new JsonObject();
 
-            // 1. ClickGUI module
             for (Module module : ModuleManager.INSTANCE.getModules()) {
                 if (isClickGuiModule(module)) {
                     JsonObject moduleObj = new JsonObject();
@@ -167,7 +161,6 @@ public class ConfigManager {
                 }
             }
 
-            // 2. Panels
             JsonObject panelsObj = new JsonObject();
             ClickGuiScreen screen = ClickGuiScreen.getInstance();
             if (screen != null && screen.getPanels() != null) {
@@ -181,7 +174,6 @@ public class ConfigManager {
             }
             root.add("panels", panelsObj);
 
-            // 2b. Config panel
             if (screen != null && screen.getConfigPanel() != null) {
                 JsonObject configPanelObj = new JsonObject();
                 configPanelObj.addProperty("x", screen.getConfigPanel().getSavedX());
@@ -190,7 +182,6 @@ public class ConfigManager {
                 root.add("configPanel", configPanelObj);
             }
 
-            // 2c. Panel mode
             if (screen != null && screen.getPanelMode() != null) {
                 JsonObject panelModeObj = new JsonObject();
                 panelModeObj.addProperty("x", screen.getPanelMode().getX());
@@ -205,9 +196,6 @@ public class ConfigManager {
         }
     }
 
-    /**
-     * Loads ClickGUI module settings, keybind, and panel layout from respect/gui.json.
-     */
     public void loadGui() {
         try {
             File file = getGuiConfigFile().toFile();
@@ -216,7 +204,6 @@ public class ConfigManager {
             try (FileReader reader = new FileReader(file)) {
                 JsonObject root = JsonParser.parseReader(reader).getAsJsonObject();
 
-                // 1. ClickGUI module
                 if (root.has("clickGui") && root.get("clickGui").isJsonObject()) {
                     JsonObject moduleObj = root.getAsJsonObject("clickGui");
                     for (Module module : ModuleManager.INSTANCE.getModules()) {
@@ -232,7 +219,6 @@ public class ConfigManager {
                     }
                 }
 
-                // 2. Panels
                 if (root.has("panels") && root.get("panels").isJsonObject()) {
                     JsonObject panelsObj = root.getAsJsonObject("panels");
                     ClickGuiScreen screen = ClickGuiScreen.getInstance();
@@ -249,7 +235,6 @@ public class ConfigManager {
                     }
                 }
 
-                // 2b. Config panel
                 if (root.has("configPanel") && root.get("configPanel").isJsonObject()) {
                     JsonObject cpObj = root.getAsJsonObject("configPanel");
                     ClickGuiScreen screen = ClickGuiScreen.getInstance();
@@ -260,7 +245,6 @@ public class ConfigManager {
                     }
                 }
 
-                // 2c. Panel mode
                 if (root.has("panelMode") && root.get("panelMode").isJsonObject()) {
                     JsonObject pmObj = root.getAsJsonObject("panelMode");
                     ClickGuiScreen screen = ClickGuiScreen.getInstance();
@@ -366,7 +350,6 @@ public class ConfigManager {
         return false;
     }
 
-    /** Returns the raw JSON content of a saved config, or null if it doesn't exist. */
     public String exportConfig(String name) {
         if (name == null || name.isBlank()) return null;
         name = sanitizeName(name);
@@ -379,7 +362,6 @@ public class ConfigManager {
         }
     }
 
-    /** Writes a config file (used by cloud import). Returns true on success. */
     public boolean writeConfig(String name, String content) {
         if (name == null || name.isBlank() || content == null) return false;
         name = sanitizeName(name);

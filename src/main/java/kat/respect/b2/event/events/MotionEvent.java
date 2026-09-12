@@ -2,11 +2,6 @@ package kat.respect.b2.event.events;
 
 import kat.respect.b2.event.Event;
 
-/**
- * Fired around the movement-packet cycle: PRE at LocalPlayer.aiStep head,
- * POST at LocalPlayer.sendPosition return. Subscribers may spoof
- * yaw/pitch/onGround for silent rotations (RotationManager in Sprint 2).
- */
 public class MotionEvent extends Event {
     public enum State { PRE, POST }
 

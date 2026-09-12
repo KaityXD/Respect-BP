@@ -5,18 +5,6 @@ import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 
-/**
- * Framework-level queue for the Notifications module. Client code (config
- * load/save, commands) and modules alike push popups:
- *
- * <pre>
- * NotificationManager.push("Velocity", "Knockback cancelled");
- * NotificationManager.push("Config", "Config loaded", NotificationManager.Type.SUCCESS, 3000);
- * </pre>
- *
- * The queue lives in the client jar, so callers do not need the Notifications
- * module loaded or enabled — the popup simply won't render until it is.
- */
 public final class NotificationManager {
 
     public enum Type {
@@ -57,13 +45,11 @@ public final class NotificationManager {
         QUEUE.addLast(new Notification(title, message, type, System.currentTimeMillis(), durationMs));
     }
 
-    /** Live snapshot, oldest entries dropped. Caller renders and prunes. */
     public static List<Notification> snapshot() {
         prune();
         return new ArrayList<>(QUEUE);
     }
 
-    /** Drops entries whose lifetime is over. */
     public static void prune() {
         long now = System.currentTimeMillis();
         QUEUE.removeIf(n -> n.isExpired(now));
@@ -72,7 +58,6 @@ public final class NotificationManager {
         }
     }
 
-    /** Forgets everything currently queued. */
     public static void clear() {
         QUEUE.clear();
     }

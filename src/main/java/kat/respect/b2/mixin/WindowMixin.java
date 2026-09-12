@@ -26,8 +26,7 @@ public class WindowMixin {
         if (mc.screen instanceof ClickGuiScreen gui && gui.isNanoVGActive()) {
             gui.renderNanoVG();
         }
-        // Module overlay pass (Notifications, future HUD elements): drawn on top
-        // of everything, including the ClickGUI.
+
         if (Renderer2D.isNanoVGActive() && EventBus.INSTANCE.hasListeners(OverlayRenderEvent.class)) {
             NanoVGFrame.render((vg, w, h) -> EventBus.INSTANCE.post(new OverlayRenderEvent(vg, w, h)));
         }

@@ -17,11 +17,6 @@ import net.minecraft.network.protocol.game.*;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedDeque;
 
-/**
- * KnockbackDelay — Delays incoming velocity/knockback packets from the server,
- * giving the player extra ground time or air time to complete attack combos and hit resets.
- * Ported from Echo and Vape V4.
- */
 public class KnockbackDelay extends Module {
 
     private final NumberSetting chance = new NumberSetting("Chance", "Chance to delay incoming knockback", 100.0, 0.0, 100.0, 1.0);
@@ -78,7 +73,6 @@ public class KnockbackDelay extends Module {
         Packet<?> packet = event.getPacket();
         if (packet == null) return;
 
-        // Disconnect or position desync flushes instantly
         if (packet instanceof ClientboundPlayerPositionPacket
                 || packet instanceof ClientboundDisconnectPacket
                 || packet instanceof ClientboundRespawnPacket) {

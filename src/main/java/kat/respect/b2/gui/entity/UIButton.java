@@ -8,9 +8,6 @@ import org.lwjgl.nanovg.NVGPaint;
 
 import java.util.function.Consumer;
 
-/**
- * Clickable interactive button entity with hover effects and optional icon.
- */
 public class UIButton extends UIEntity {
 
     @FunctionalInterface

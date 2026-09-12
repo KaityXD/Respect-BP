@@ -87,7 +87,6 @@ public class ModuleSettingsWindow {
         float subHeaderH = 16f;
         float currentY = windowY;
 
-        // Header: "- Modules -"
         NvgUtil.setColor(col, 0xFF1C1C1C);
         NvgUtil.fillRect(vg, col, windowX, currentY, windowW, headerH);
         NvgUtil.setColor(col, accentColor | 0xFF000000);
@@ -98,14 +97,12 @@ public class ModuleSettingsWindow {
 
         currentY += headerH;
 
-        // Subheader: "- Settings -"
         NvgUtil.setColor(col, 0xFF181818);
         NvgUtil.fillRect(vg, col, windowX, currentY, windowW, subHeaderH);
         NvgUtil.setColor(col, 0xFF7A7A7A);
         NvgUtil.drawText(vg, col, "— Settings —", windowX + windowW / 2f, currentY + 3.5f, 9.5f, NvgUtil.ALIGN_CENTER_TOP);
         currentY += subHeaderH + 2f;
 
-        // Render Keybind row first
         if (moduleKeybindComponent != null) {
             ((KeySetting) moduleKeybindComponent.getSetting()).setValue(module.getKey());
             moduleKeybindComponent.setPosition((int) windowX, (int) currentY, (int) windowW);
@@ -113,7 +110,6 @@ public class ModuleSettingsWindow {
             currentY += moduleKeybindComponent.getHeight();
         }
 
-        // Render module settings
         for (SettingComponent sc : settingComponents) {
             if (!sc.getSetting().isVisible()) continue;
             sc.setPosition((int) windowX, (int) currentY, (int) windowW);

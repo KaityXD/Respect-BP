@@ -89,7 +89,7 @@ public class KeyComponent extends SettingComponent {
         if (listening) {
             int button = event.buttonInfo().button();
             if (button == 0) {
-                // Left Click cancels listening so UI clicks work normally and do not bind Left Click (0)
+
                 endListening();
                 return false;
             } else {
@@ -109,10 +109,10 @@ public class KeyComponent extends SettingComponent {
         if (listening) {
             int key = event.key();
             if (key == GLFW.GLFW_KEY_ESCAPE) {
-                // ESC cancels binding - keep existing value
+
                 endListening();
             } else if (key == GLFW.GLFW_KEY_BACKSPACE) {
-                // BACKSPACE unbinds / removes keybind
+
                 getSetting().setValue(GLFW.GLFW_KEY_UNKNOWN);
                 endListening();
             } else {

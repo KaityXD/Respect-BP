@@ -31,5 +31,4 @@ public final class TrajectoryLaunchUtils {
         return player.onGround() ? new Vec3(movement.x, 0.0, movement.z) : movement;
     }
 
-
 }

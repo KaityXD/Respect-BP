@@ -1,14 +1,7 @@
 #!/usr/bin/env bash
-# ==============================================================================
-# Respect Auth Server & Discord Bot Manager (tmux)
-# ==============================================================================
-# Comprehensive CLI manager for starting, stopping, restarting, monitoring,
-# and attaching to the Respect Auth Server, Discord Bot, and Cloudflare Tunnel.
-# ==============================================================================
 
 set -eo pipefail
 
-# Script location resolution
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 if [[ -f "${SCRIPT_DIR}/server/src/main.ts" ]]; then
     WORKSPACE_ROOT="${SCRIPT_DIR}"
@@ -25,7 +18,6 @@ CONFIG_FILE="${SERVER_DIR}/config.json"
 LOG_DIR="${SERVER_DIR}/logs"
 TMUX_SESSION="${TMUX_SESSION:-respect-auth}"
 
-# Color codes
 C_RESET='\033[0m'
 C_BOLD='\033[1m'
 C_DIM='\033[2m'
@@ -38,7 +30,6 @@ C_CYAN='\033[0;36m'
 C_WHITE='\033[1;37m'
 C_BG_DARK='\033[48;5;236m'
 
-# Helper output functions
 log_info() {
     echo -e " ${C_CYAN}ℹ${C_RESET}  $1"
 }
@@ -59,7 +50,6 @@ log_step() {
     echo -e " ${C_BOLD}${C_BLUE}==>${C_RESET} ${C_BOLD}$1${C_RESET}"
 }
 
-# Read port from config.json or fallback
 get_config_port() {
     if [[ -f "$CONFIG_FILE" ]]; then
         grep -o '"port"[[:space:]]*:[[:space:]]*[0-9]*' "$CONFIG_FILE" | head -n 1 | grep -o '[0-9]*' || echo "18443"
@@ -68,12 +58,28 @@ get_config_port() {
     fi
 }
 
-# Ensure prerequisites exist
+export PATH="${HOME}/.deno/bin:${HOME}/.local/bin:${PATH}"
+
+get_deno_bin() {
+    if command -v deno >/dev/null 2>&1; then
+        command -v deno
+    elif [[ -x "${HOME}/.deno/bin/deno" ]]; then
+        echo "${HOME}/.deno/bin/deno"
+    else
+        echo "deno"
+    fi
+}
+
 check_prerequisites() {
     local missing=()
     command -v tmux >/dev/null 2>&1 || missing+=("tmux")
-    command -v deno >/dev/null 2>&1 || missing+=("deno")
     command -v python3 >/dev/null 2>&1 || missing+=("python3")
+
+    if ! command -v deno >/dev/null 2>&1 && [[ ! -x "${HOME}/.deno/bin/deno" ]]; then
+        log_info "Deno not found. Installing Deno automatically to ~/.deno/bin/deno..."
+        curl -fsSL https://deno.land/install.sh | sh -s -- -y
+        export PATH="${HOME}/.deno/bin:${PATH}"
+    fi
 
     if [[ ${#missing[@]} -gt 0 ]]; then
         log_error "Missing required dependencies: ${missing[*]}"
@@ -81,17 +87,21 @@ check_prerequisites() {
         exit 1
     fi
 
+    if [[ ! -d "${SERVER_DIR}/.venv" ]]; then
+        log_info "Setting up Python virtual environment in ${SERVER_DIR}/.venv..."
+        python3 -m venv "${SERVER_DIR}/.venv"
+        "${SERVER_DIR}/.venv/bin/pip" install --quiet -r "${SERVER_DIR}/requirements.txt" || true
+    fi
+
     mkdir -p "$LOG_DIR"
     mkdir -p "${SERVER_DIR}/data"
     mkdir -p "${SERVER_DIR}/modules"
 }
 
-# Check if tmux session exists
 session_exists() {
     tmux has-session -t "$TMUX_SESSION" 2>/dev/null
 }
 
-# Check if a specific window exists in the tmux session
 window_exists() {
     local window_name="$1"
     if ! session_exists; then
@@ -100,7 +110,6 @@ window_exists() {
     tmux list-windows -t "$TMUX_SESSION" -F "#{window_name}" 2>/dev/null | grep -qx "$window_name"
 }
 
-# Check if port is in use
 is_port_listening() {
     local port="$1"
     if command -v ss >/dev/null 2>&1; then
@@ -114,7 +123,6 @@ is_port_listening() {
     fi
 }
 
-# Check if auth server process is active
 is_server_running() {
     local port
     port="$(get_config_port)"
@@ -127,17 +135,14 @@ is_server_running() {
     return 1
 }
 
-# Check if discord bot process is active
 is_bot_running() {
     pgrep -f "python.*bot.py" >/dev/null 2>&1
 }
 
-# Check if cloudflared tunnel process is active
 is_tunnel_running() {
     pgrep -f "cloudflared.*respect-auth" >/dev/null 2>&1
 }
 
-# Get python executable (virtualenv or system)
 get_python_bin() {
     if [[ -x "${SERVER_DIR}/.venv/bin/python3" ]]; then
         echo "${SERVER_DIR}/.venv/bin/python3"
@@ -148,7 +153,6 @@ get_python_bin() {
     fi
 }
 
-# Get cloudflared executable
 get_cloudflared_bin() {
     if [[ -x "$HOME/.local/bin/cloudflared" ]]; then
         echo "$HOME/.local/bin/cloudflared"
@@ -158,10 +162,6 @@ get_cloudflared_bin() {
         echo ""
     fi
 }
-
-# ------------------------------------------------------------------------------
-# Start Functions
-# ------------------------------------------------------------------------------
 
 start_server_window() {
     local port
@@ -175,7 +175,9 @@ start_server_window() {
 
     log_step "Starting Respect Auth Server on port ${port}..."
 
-    local start_cmd="deno run --allow-net --allow-read --allow-write --allow-env --unstable-kv src/main.ts 2>&1 | tee -a \"${log_file}\""
+    local deno_bin
+    deno_bin="$(get_deno_bin)"
+    local start_cmd="\"${deno_bin}\" run --allow-net --allow-read --allow-write --allow-env --unstable-kv src/main.ts 2>&1 | tee -a \"${log_file}\""
 
     if ! session_exists; then
         tmux new-session -d -s "$TMUX_SESSION" -n "server" -c "$SERVER_DIR"
@@ -191,7 +193,6 @@ start_server_window() {
         fi
     fi
 
-    # Wait for server to respond on health endpoint
     local attempts=0
     local max_attempts=15
     local ready=0
@@ -289,10 +290,6 @@ start_tunnel_window() {
     fi
 }
 
-# ------------------------------------------------------------------------------
-# Stop Functions
-# ------------------------------------------------------------------------------
-
 stop_server_window() {
     log_step "Stopping Respect Auth Server..."
     local port
@@ -302,14 +299,12 @@ stop_server_window() {
         tmux send-keys -t "${TMUX_SESSION}:server" C-c
         sleep 1
         if is_server_running; then
-            # kill pane command or window
             tmux send-keys -t "${TMUX_SESSION}:server" C-c
             sleep 1
         fi
         tmux kill-window -t "${TMUX_SESSION}:server" 2>/dev/null || true
     fi
 
-    # Check for any remaining background deno process
     local pids
     pids=$(pgrep -f "deno.*src/main.ts" || true)
     if [[ -n "$pids" ]]; then
@@ -324,7 +319,6 @@ stop_server_window() {
         log_warn "Auth server may still be bound to port ${port}."
     fi
 
-    # Clean up empty session if no windows left
     if session_exists; then
         local win_count
         win_count=$(tmux list-windows -t "$TMUX_SESSION" 2>/dev/null | wc -l || echo 0)
@@ -343,7 +337,6 @@ stop_bot_window() {
         tmux kill-window -t "${TMUX_SESSION}:bot" 2>/dev/null || true
     fi
 
-    # Check for any remaining python bot process
     local pids
     pids=$(pgrep -f "python.*bot.py" || true)
     if [[ -n "$pids" ]]; then
@@ -403,7 +396,6 @@ stop_all() {
     log_step "Stopping all Respect services and tmux session '${TMUX_SESSION}'..."
 
     if session_exists; then
-        # Send C-c to all panes
         local panes
         panes=$(tmux list-panes -s -t "$TMUX_SESSION" -F "#{pane_id}" 2>/dev/null || true)
         for pane in $panes; do
@@ -413,17 +405,12 @@ stop_all() {
         tmux kill-session -t "$TMUX_SESSION" 2>/dev/null || true
     fi
 
-    # Kill any lingering background processes
     pkill -f "deno.*src/main.ts" 2>/dev/null || true
     pkill -f "python.*bot.py" 2>/dev/null || true
     pkill -f "cloudflared.*respect-auth" 2>/dev/null || true
 
     log_success "All services stopped."
 }
-
-# ------------------------------------------------------------------------------
-# Status Function
-# ------------------------------------------------------------------------------
 
 show_status() {
     local port
@@ -433,7 +420,6 @@ show_status() {
     echo -e "${C_BOLD}${C_CYAN}  🤡 RESPECT AUTH & BOT SERVICE STATUS${C_RESET}"
     echo -e "${C_BOLD}${C_WHITE}═══════════════════════════════════════════════════════════════════${C_RESET}"
 
-    # Tmux session status
     if session_exists; then
         local windows
         windows=$(tmux list-windows -t "$TMUX_SESSION" -F "  • Window #{window_index}: #{window_name} (#{window_panes} panes, #{?window_active,active,inactive})" 2>/dev/null)
@@ -444,7 +430,6 @@ show_status() {
     fi
     echo
 
-    # Auth Server Status
     echo -e " ${C_BOLD}[Auth Server (Deno)]${C_RESET}"
     local srv_pids
     srv_pids=$(pgrep -f "deno.*src/main.ts" | tr '\n' ' ' || true)
@@ -455,7 +440,6 @@ show_status() {
             echo -e "  PID:            ${srv_pids}"
         fi
 
-        # Health endpoint query
         local health_res
         health_res=$(curl -s --max-time 2 "http://127.0.0.1:${port}/api/health" 2>/dev/null || echo "")
         if [[ -n "$health_res" ]]; then
@@ -469,7 +453,6 @@ show_status() {
     fi
     echo
 
-    # Discord Bot Status
     echo -e " ${C_BOLD}[Discord Bot (Python py-cord)]${C_RESET}"
     local bot_pids
     bot_pids=$(pgrep -f "python.*bot.py" | tr '\n' ' ' || true)
@@ -483,7 +466,6 @@ show_status() {
     fi
     echo
 
-    # Cloudflare Tunnel Status
     echo -e " ${C_BOLD}[Cloudflare Tunnel (cloudflared)]${C_RESET}"
     local tun_pids
     tun_pids=$(pgrep -f "cloudflared.*respect-auth" | tr '\n' ' ' || true)
@@ -505,10 +487,6 @@ show_status() {
     echo -e "${C_BOLD}${C_WHITE}═══════════════════════════════════════════════════════════════════${C_RESET}"
 }
 
-# ------------------------------------------------------------------------------
-# Attach Function
-# ------------------------------------------------------------------------------
-
 attach_session() {
     local target_win="$1"
 
@@ -524,10 +502,6 @@ attach_session() {
     log_info "Attaching to tmux session '${TMUX_SESSION}' (Press 'Ctrl+b' then 'd' to detach)..."
     exec tmux attach-session -t "$TMUX_SESSION"
 }
-
-# ------------------------------------------------------------------------------
-# Logs Function
-# ------------------------------------------------------------------------------
 
 show_logs() {
     local target="$1"
@@ -601,10 +575,6 @@ show_logs() {
     esac
 }
 
-# ------------------------------------------------------------------------------
-# Help / Usage Display
-# ------------------------------------------------------------------------------
-
 show_help() {
     cat <<EOF
 Usage: ./auth.sh [COMMAND] [FLAGS...]
@@ -634,20 +604,20 @@ LOG & DISPLAY FLAGS:
   -h, --help             Display this help message
 
 EXAMPLES:
-  ./auth.sh start                 # Start both Auth Server and Discord Bot in tmux
-  ./auth.sh start --server        # Start ONLY Auth Server
-  ./auth.sh start --bot           # Start ONLY Discord Bot
-  ./auth.sh start --with-tunnel   # Start Server, Bot, and Cloudflare Tunnel
-  ./auth.sh stop --server         # Stop ONLY Auth Server
-  ./auth.sh stop --bot            # Stop ONLY Discord Bot
-  ./auth.sh stop                  # Stop all services and close tmux session
-  ./auth.sh restart               # Restart both services
-  ./auth.sh restart -s            # Restart only Auth Server
-  ./auth.sh status                # View live server & bot status
-  ./auth.sh attach                # Attach to tmux console (Ctrl+b d to detach)
-  ./auth.sh attach -s             # Attach directly to the Server window
-  ./auth.sh logs -s -f            # Live follow Auth Server logs
-  ./auth.sh logs -b               # View recent Discord Bot logs
+  ./auth.sh start
+  ./auth.sh start --server
+  ./auth.sh start --bot
+  ./auth.sh start --with-tunnel
+  ./auth.sh stop --server
+  ./auth.sh stop --bot
+  ./auth.sh stop
+  ./auth.sh restart
+  ./auth.sh restart -s
+  ./auth.sh status
+  ./auth.sh attach
+  ./auth.sh attach -s
+  ./auth.sh logs -s -f
+  ./auth.sh logs -b
 
 FLAGS-FIRST SYNTAX (also supported):
   ./auth.sh --start --server
@@ -658,10 +628,6 @@ FLAGS-FIRST SYNTAX (also supported):
 EOF
 }
 
-# ------------------------------------------------------------------------------
-# Argument Parsing
-# ------------------------------------------------------------------------------
-
 main() {
     check_prerequisites
 
@@ -671,10 +637,8 @@ main() {
     local follow="false"
     local lines="40"
 
-    # Handle arguments
     while [[ $# -gt 0 ]]; do
         case "$1" in
-            # Commands
             start|--start)
                 command="start"
                 shift
@@ -704,7 +668,6 @@ main() {
                 exit 0
                 ;;
 
-            # Target flags
             -s|--server)
                 target="server"
                 shift
@@ -726,7 +689,6 @@ main() {
                 shift
                 ;;
 
-            # Options
             -f|--follow)
                 follow="true"
                 shift
@@ -747,7 +709,6 @@ main() {
         esac
     done
 
-    # Default to status if no command provided
     if [[ -z "$command" ]]; then
         show_status
         exit 0
@@ -771,7 +732,6 @@ main() {
                     start_tunnel_window
                     ;;
                 *)
-                    # Default: start server and bot (and tunnel if --with-tunnel)
                     start_server_window
                     start_bot_window
                     if [[ "$with_tunnel" == "true" ]]; then

@@ -23,12 +23,11 @@ loom {
 }
 
 dependencies {
-    // MC 26.1.2 ships unobfuscated official names — same setup as Starware, no mappings line
+
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
     implementation "net.fabricmc:fabric-loader:${project.loader_version}"
     implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
 
-    // NanoVG — bundled with natives for all platforms incl. mobile (PojavLauncher arm64/arm32)
     implementation "org.lwjgl:lwjgl-nanovg:3.4.1"
     include "org.lwjgl:lwjgl-nanovg:3.4.1"
     implementation "org.lwjgl:lwjgl-nanovg:3.4.1:natives-windows"
@@ -38,11 +37,9 @@ dependencies {
     implementation "org.lwjgl:lwjgl-nanovg:3.4.1:natives-macos"
     include "org.lwjgl:lwjgl-nanovg:3.4.1:natives-macos"
 
-    // Config (gson is provided by Minecraft at runtime; implementation gives IDE/compiler symbols)
     implementation "com.google.code.gson:gson:2.10.1"
 }
 
-// MC 26.1.2 requires Java 25 (same as Starware)
 tasks.withType(JavaCompile).configureEach {
     it.options.release = 25
 }
@@ -52,12 +49,6 @@ java {
     targetCompatibility = JavaVersion.VERSION_25
     withSourcesJar()
 }
-
-// ---------------------------------------------------------------------------
-// Self-contained builds (-PrespectSelfContained=true):
-// bundle the plaintext module jars + manifest into the client jar and skip
-// auth / module download / heartbeat entirely at runtime.
-// ---------------------------------------------------------------------------
 
 def selfContained = project.findProperty('respectSelfContained') ?: 'false'
 def selfContainedFlag = String.valueOf(selfContained).trim().toLowerCase() == 'true'
@@ -77,18 +68,6 @@ processResources {
         }
     }
 }
-
-// ---------------------------------------------------------------------------
-// Build-time secrets for the auth system.
-//
-//   ./gradlew build -PrespectServerUrl=https://auth.yourdomain.com \
-//                   -PrespectSpkiPin=<sha256 b64url of server TLS public key> \
-//                   -PrespectServerPubkey=<ed25519 public key b64url> \
-//                   -PrespectModuleMasterKey=<32-byte key b64url>
-//
-// Values are XOR-obfuscated into generated code so they never sit in the
-// repository or appear as plain strings in the jar.
-// ---------------------------------------------------------------------------
 
 def xorEncode(String plain) {
     def random = new java.security.SecureRandom()
@@ -189,11 +168,6 @@ tasks.named('sourcesJar') {
     dependsOn 'generateAuthConstants'
 }
 
-// ---------------------------------------------------------------------------
-// Obfuscation — renames everything except the module-API surface and the
-// Fabric/mixin entry points, and strips debug info. See proguard.pro.
-// ---------------------------------------------------------------------------
-
 def builtJar = layout.buildDirectory.file("libs/${base.archivesName.get()}-${project.mod_version}.jar")
 def obfJar = layout.buildDirectory.file("libs/${base.archivesName.get()}-${project.mod_version}-obf.jar")
 
@@ -228,12 +202,10 @@ tasks.register('obfuscate', JavaExec) {
     args proguardArgs
 }
 
-// dev runs load modules straight from modules/build/libs
 tasks.named('runClient') {
     dependsOn ':modules:packageModules'
 }
 
-// ./gradlew runClient -PrespectProdTest → force the real auth flow (terminal, key)
 loom {
     runConfigs {
         client {

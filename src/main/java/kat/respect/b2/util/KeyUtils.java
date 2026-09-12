@@ -10,7 +10,6 @@ public final class KeyUtils {
 
     private KeyUtils() {}
 
-    /** The key field on KeyMapping is protected with no getter in 26.x -- read it reflectively. */
     public static InputConstants.Key keyOf(KeyMapping keyMapping) {
         if (keyMapping == null) return null;
         try {
@@ -22,7 +21,6 @@ public final class KeyUtils {
         }
     }
 
-    /** Zeros the queued click edge, so handleKeybinds won't act on a press this tick. */
     public static void clearClickCount(KeyMapping keyMapping) {
         if (keyMapping == null) return;
         try {
@@ -32,7 +30,6 @@ public final class KeyUtils {
         } catch (Exception ignored) {}
     }
 
-    /** Queues a click edge plus a quick press/release, so handleKeybinds processes it this tick. */
     public static void simulateClick(KeyMapping keyMapping) {
         if (keyMapping == null) return;
         try {

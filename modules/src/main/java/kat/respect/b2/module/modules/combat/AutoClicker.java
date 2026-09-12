@@ -22,13 +22,6 @@ import net.minecraft.world.phys.HitResult;
 
 import java.util.Random;
 
-/**
- * AutoClicker — port of LiquidBounce's ModuleAutoClicker (simplified, without the
- * click-pattern subsystem). Clicks automatically while the button is held, gated by
- * an objective (enemy/entity/block), weapon selection, block-breaking state and the
- * item-use state. Clicks are injected as real key clicks so the vanilla attack/use
- * pipeline (and every module hooked into it) behaves exactly like a manual click.
- */
 public final class AutoClicker extends Module {
 
     private final BooleanSetting attackEnabled = new BooleanSetting("Attack", true);
@@ -120,7 +113,6 @@ public final class AutoClicker extends Module {
         return !stack.isEmpty() && stack.getItem() instanceof net.minecraft.world.item.BlockItem;
     }
 
-    /** 1000 / cps with a uniform jitter across the CPS range. */
     private long randomDelayMs(RangeSetting cps) {
         double randomCps = cps.getMinValue() + (cps.getMaxValue() - cps.getMinValue()) * RANDOM.nextDouble();
         return (long) (1000.0 / randomCps);

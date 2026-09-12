@@ -41,17 +41,8 @@ import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 
-/**
- * ESP — world-space box highlighting for players, mobs, animals, crystals,
- * item drops and tile entities (chests, shulkers, spawners, ...).
- *
- * Entity boxes follow their smoothed client-side position every frame;
- * tile entities are cached by a periodic chunk scan so rendering never
- * touches chunk data per-frame.
- */
 public class ESP extends Module {
 
-    // tile kinds — colors/toggles are indexed by ordinal
     private enum TileKind {
         CHEST("Chests", 0xFFE8B339), ENDER_CHEST("Ender Chests", 0xFFB339E8),
         SHULKER("Shulkers", 0xFFE87CA8), BARREL("Barrels", 0xFF8A6A45),
@@ -75,8 +66,6 @@ public class ESP extends Module {
     private final BooleanSetting ignoreSelf = new BooleanSetting("Ignore Self", "Don't highlight yourself", true);
     private final BooleanSetting ignoreInvisible = new BooleanSetting("Ignore Invisible", "Don't highlight invisible entities", true);
 
-    // stash-signal entity groups (Donut SMP: villagers/traders/llamas/pillagers
-    // near hidden bases, drowned holding tridents, anything invisible)
     private final BooleanSetting showVillagers = new BooleanSetting("Villagers", "Highlight villagers + zombie villagers", false);
     private final BooleanSetting showTraders = new BooleanSetting("Traders", "Highlight wandering traders", false);
     private final BooleanSetting showLlamas = new BooleanSetting("Llamas", "Highlight llamas", false);
@@ -105,7 +94,6 @@ public class ESP extends Module {
     private final BooleanSetting[] tileToggles = new BooleanSetting[TileKind.values().length];
     private final ColorSetting[] tileColors = new ColorSetting[TileKind.values().length];
 
-    /** Cached tile entities within scan range, refreshed periodically. */
     private final List<TilePos> tileCache = new ArrayList<>();
     private int scanCooldown = 0;
     private static final int SCAN_INTERVAL_TICKS = 20;
@@ -113,8 +101,6 @@ public class ESP extends Module {
 
     private static final Minecraft mc = Minecraft.getInstance();
 
-    // last-frame draw stats + error reporting (EventBus swallows exceptions, so
-    // surface them to chat or ESP looks "completely broken" with no trace)
     private int lastFrameEntities = 0;
     private int lastFrameTiles = 0;
     private int lastFrameErrors = 0;
@@ -178,7 +164,6 @@ public class ESP extends Module {
         kat.respect.b2.util.ChatUtils.error("ESP: " + what);
     }
 
-    /** Prints a short status line so enable/disable can be verified without visual feedback. */
     private void reportStats() {
         if (!isEnabled()) return;
         if (lastFrameEntities == 0 && lastFrameTiles == 0) {
@@ -194,7 +179,6 @@ public class ESP extends Module {
         return dx * dx + dy * dy + dz * dz;
     }
 
-    /** Periodically scans loaded chunks around the player for interesting tile entities. */
     private void scanTiles() {
         int radius = Math.max(16, (int) Math.ceil(range.getValue().doubleValue()));
         BlockPos center = mc.player.blockPosition();
@@ -274,7 +258,7 @@ public class ESP extends Module {
 
         int drawnEntities = 0;
         int drawnTiles = 0;
-        // tracer starts just off the eye so it reads as a screen-center line
+
         Vec3 tracerAnchor = cam.add(playerLookVec().scale(0.5));
 
         if (hasEntityTargets()) {
@@ -329,10 +313,6 @@ public class ESP extends Module {
                 || showCrystals.getValue() || showItems.getValue();
     }
 
-    // ------------------------------------------------------------------
-    // Entities
-    // ------------------------------------------------------------------
-
     private int renderEntities(Vec3 cam, PoseStack.Pose pose, VertexConsumer quad, boolean drawFilled,
                                VertexConsumer line, boolean drawOutline, boolean drawTracers, Vec3 tracerAnchor) {
         double radius = range.getValue().doubleValue();
@@ -347,7 +327,6 @@ public class ESP extends Module {
         for (Entity e : entities) {
             if (self.distanceTo(e) > radius) continue;
 
-            // invisible entities render with their own highlight when enabled
             boolean invisible = e.isInvisible() && e != self;
             if (e == self && ignoreSelf.getValue()) continue;
 
@@ -436,10 +415,6 @@ public class ESP extends Module {
         return false;
     }
 
-    // ------------------------------------------------------------------
-    // Tile entities
-    // ------------------------------------------------------------------
-
     private int renderTiles(Vec3 cam, PoseStack.Pose pose, VertexConsumer quad,
                             VertexConsumer line, boolean drawOutline) {
         Player self = mc.player;
@@ -483,10 +458,6 @@ public class ESP extends Module {
         return drawn;
     }
 
-    // ------------------------------------------------------------------
-    // Geometry helpers — vertices are camera-relative world space
-    // ------------------------------------------------------------------
-
     private void drawBoxFaces(PoseStack.Pose pose, VertexConsumer c, AABB box, Vec3 cam,
                               float r, float g, float b, float a) {
         float minX = (float) (box.minX - cam.x);
@@ -509,7 +480,6 @@ public class ESP extends Module {
         drawUnitBoxEdges(pose, c, minX, minY, minZ, maxX, maxY, maxZ, r, g, b, a);
     }
 
-    /** Six translucent quad faces of a box (x1..x2, y1..y2, z1..z2). */
     private void drawUnitBoxFaces(PoseStack.Pose pose, VertexConsumer c,
                                   double minX, double minY, double minZ,
                                   double maxX, double maxY, double maxZ,
@@ -532,7 +502,6 @@ public class ESP extends Module {
         c.addVertex(pose, (float) x4, (float) y4, (float) z4).setColor(r, g, b, a);
     }
 
-    /** 12 line segments along the box edges. */
     private void drawUnitBoxEdges(PoseStack.Pose pose, VertexConsumer c,
                                   double minX, double minY, double minZ,
                                   double maxX, double maxY, double maxZ,

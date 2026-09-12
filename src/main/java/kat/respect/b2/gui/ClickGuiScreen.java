@@ -28,7 +28,6 @@ public class ClickGuiScreen extends Screen {
         return Renderer2D.isNanoVGActive();
     }
 
-    // High performance zero-allocation reusable LWJGL native buffers
     private static final NVGColor sharedCol = NVGColor.create();
     private static final NVGPaint sharedPaint = NVGPaint.create();
 
@@ -37,10 +36,8 @@ public class ClickGuiScreen extends Screen {
     private PanelModeGui panelMode;
     private String hoveredDescription = "";
 
-    /** Window-mode panel width — restored when leaving Panel mode. */
     private static final int WINDOW_PANEL_WIDTH = 135;
 
-    /** Panels are clamped below the search bar so they can never cover it. */
     public static final int PANELS_TOP = 26;
     private static final float SEARCH_BAR_W = 200f;
     private static final float SEARCH_BAR_H = 15f;
@@ -68,16 +65,13 @@ public class ClickGuiScreen extends Screen {
     private float openProgress = 0f;
     private long lastFrameTime = 0L;
 
-    /** Seconds since the previous frame — shared by all GUI animations. */
     public static float lastDt = 0.016f;
 
-    // Reusable buffers/caches for the per-frame NanoVG pass (no per-frame allocation).
     private String cachedTooltip = null;
     private float cachedTooltipWidth = -1f;
     private final int[] imgWBuf = new int[1];
     private final int[] imgHBuf = new int[1];
 
-    // Scale drag safety lock
     private boolean isDraggingAny = false;
     private float lockedScale = 1.0f;
 
@@ -117,7 +111,6 @@ public class ClickGuiScreen extends Screen {
         panelMode = new PanelModeGui(configPanel);
     }
 
-    /** Puts every panel back to its default position (used by Reset Positions). */
     public void resetPanelPositions() {
         int startX = 15;
         int startY = PANELS_TOP;
@@ -181,11 +174,6 @@ public class ClickGuiScreen extends Screen {
         return Math.max(0.7f, Math.min(1.3f, rawScale));
     }
 
-    /**
-     * The scale input events are divided by. Must equal the scale used to render
-     * ({@link #renderNanoVG()}), or clicks land on different rows than the ones
-     * drawn while the open animation plays.
-     */
     public float getTotalScale() {
         return getScale() * (0.95f + 0.05f * openProgress);
     }
@@ -323,11 +311,6 @@ public class ClickGuiScreen extends Screen {
         }
     }
 
-    /**
-     * Loads the side image for the current Image Background toggle state.
-     * Bg on -> the JPGs (baked-in background); bg off -> the PNGs (transparent).
-     * Reloads when the toggle flips, deleting the previous texture.
-     */
     private int loadSideTexture(long vg, int currentId, boolean currentWithBg, boolean withBg, boolean left) {
         if (vg <= 0) return -1;
         if (currentId != -1 && currentWithBg == withBg) {
@@ -426,7 +409,6 @@ public class ClickGuiScreen extends Screen {
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         MouseButtonEvent scaled = scaledEvent(event);
 
-        // Search bar owns clicks in its box; any click elsewhere unfocuses it.
         if (!isPanelMode() && isInsideSearchBar((float) scaled.x(), (float) scaled.y())) {
             searchFocused = true;
             return true;
@@ -525,7 +507,7 @@ public class ClickGuiScreen extends Screen {
                 searchFocused = false;
                 return true;
             }
-            return true; // swallow everything else while searching
+            return true;
         }
 
         if (isPanelMode()) {

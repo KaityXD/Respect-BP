@@ -15,9 +15,7 @@ public class RotationHandler {
     public static final int PRIORITY_HIGHEST = 20;
 
     private static final AtomicBoolean silentActive = new AtomicBoolean(false);
-    // True while a module is holding a silent rotation. Survives endTick's else branch
-    // (unlike silentActive) so packet rewrites that happen before this tick's aim —
-    // like the use-item packet — still get the silent rotation.
+
     private static boolean silentHeld = false;
     private static boolean rotationSetThisTick = false;
     private static int activePriority = 0;
@@ -118,10 +116,7 @@ public class RotationHandler {
     public static void startTick() {
         synchronized (silentActive) {
             if (silentActive.get() && !setThisGameTick) {
-                // The previous tick's silent rotation never got endTick'd (sendPosition
-                // skipped while airborne, etc.) and nothing re-armed it — drop the stale
-                // packet state but keep the render rotation so the model doesn't pop
-                // back to the un-aimed view mid-fall.
+
                 silentActive.set(false);
                 silentHeld = false;
                 hasLast = false;

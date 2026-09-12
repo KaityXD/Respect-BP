@@ -9,13 +9,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 
-/**
- * 1:1 port of Echo's Hitbox. Redirects Entity#getBoundingBox inside
- * ProjectileUtil#getEntityHitResult (HitboxMixin) so the crosshair pick sees an
- * inflated box — you can click further off a target and still hit. Supports
- * uniform or per-axis expansion, a static standing box while the target is
- * fly-flying, players-only filtering and a range limit.
- */
 public class Hitbox extends Module implements kat.respect.b2.bridge.HitboxBridge.Hook {
 
     private final BooleanSetting uniform = new BooleanSetting("Uniform", "Expands the hitbox equally on all axes", true);
@@ -72,7 +65,6 @@ public class Hitbox extends Module implements kat.respect.b2.bridge.HitboxBridge
         return range.getValue();
     }
 
-    /** Returns the Hitbox module, or null if it isn't registered yet. */
     public static Hitbox get() {
         return ModuleManager.INSTANCE.getModule(Hitbox.class);
     }

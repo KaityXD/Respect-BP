@@ -4,13 +4,6 @@ import net.minecraft.client.player.LocalPlayer;
 
 import java.util.Random;
 
-/**
- * Base managed-rotation controller. Rotation is expressed as a pending mouse
- * delta in integer pixel steps: applyPendingMovement converts pixels to
- * degrees with the sensitivity mouse scale, so every tick's rotation change
- * is an exact multiple of the mouse GCD (anti-flag property: the packet yaw
- * is always reachable by real mouse input at the client's sensitivity).
- */
 public abstract class MouseRotationController {
     public float tolerance = 3.0f;
     public float speed = 1.0f;
@@ -139,13 +132,11 @@ public abstract class MouseRotationController {
         return false;
     }
 
-    /** Vanilla mouse-scale: (sensitivity * 0.6 + 0.2)^3 * 8. */
     protected float getMouseScale() {
         float sensitivityBase = RotationManager.INSTANCE.getMouseSensitivity() * 0.6f + 0.2f;
         return sensitivityBase * sensitivityBase * sensitivityBase * 8.0f;
     }
 
-    /** True while the error is more than tolerance in mouse-pixel terms. */
     protected boolean isOutsideTolerance(double absoluteError) {
         float rotationPerStep = getMouseScale() * 0.15f;
         return Math.round(absoluteError / rotationPerStep) > Math.max(Math.round(tolerance / rotationPerStep), 0L);
@@ -155,7 +146,6 @@ public abstract class MouseRotationController {
         return (float) (error > 0.0 ? pendingDelta + step : pendingDelta - step);
     }
 
-    /** Humanized micro-jitter: a slow random walk of the pending delta in pixel steps. */
     private void updateJitter() {
         ++jitterTicks;
         if (jitterTicks >= 250 + random.nextInt(50)) {
@@ -184,11 +174,6 @@ public abstract class MouseRotationController {
         }
     }
 
-    /**
-     * Converts the pending pixel deltas into mouse deltas for this update.
-     * Only whole pixels are applied; fractions carry over, so the rotation
-     * always stays on the mouse grid.
-     */
     public void applyPendingMovement(boolean screenOpen) {
         if (randomizeMovement) {
             if (lastJitterTime == -1L) {
@@ -226,7 +211,6 @@ public abstract class MouseRotationController {
         pitchJitter = 0;
     }
 
-    /** Applies the mouse delta in degrees (yawDelta * 0.15 of the pixel scale). */
     protected void applyMouseDelta(float yawDelta, float pitchDelta) {
         renderedYaw += yawDelta * 0.15f;
         renderedPitch = Math.max(-90.0f, Math.min(90.0f, renderedPitch - pitchDelta * 0.15f));

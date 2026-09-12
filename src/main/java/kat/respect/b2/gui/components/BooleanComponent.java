@@ -32,17 +32,14 @@ public class BooleanComponent extends SettingComponent {
         BooleanSetting bs = getSetting();
         boolean enabled = bs.getValue();
 
-        // Sub-row background (hover only)
         if (hovered) {
             NvgUtil.setColor(col, GuiTheme.current().subHover);
             NvgUtil.fillRounded(vg, col, x, y, width, height, GuiTheme.radius());
         }
 
-        // Name (indented) - Font color for text
         NvgUtil.setColor(col, enabled ? (accentColor | 0xFF000000) : (fontColor | 0xFF000000));
         NvgUtil.drawText(vg, col, bs.getName(), x + 10f, y + 2.5f, 9.0f, NvgUtil.ALIGN_LEFT_TOP);
 
-        // Modern animated pill toggle switch
         float swW = 20f;
         float swH = 11f;
         float swX = x + width - swW - 8f;

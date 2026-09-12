@@ -21,20 +21,6 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import org.lwjgl.glfw.GLFW;
 
-/**
- * AimAssist — port of Starware's AimAssist (Kaity + Sticky modes).
- *
- * Kaity: proportional pull whose speed scales with FOV position, anti-pull
- * damping that yields while the mouse pulls away, and a requirement that the
- * player is physically moving the mouse (assist, not lock).
- *
- * Sticky: magnetic attraction with FOV falloff, distance scaling, centered
- * lock-on bonus, and a mouse-speed threshold that breaks the lock when the
- * player fights it.
- *
- * Both quantize every step to the Minecraft mouse GCD, and the per-frame step
- * is clamped so a target switch can never yank the view.
- */
 public final class AimAssist extends Module {
 
     public enum PriorityMode { DISTANCE, ANGLE }
@@ -45,7 +31,6 @@ public final class AimAssist extends Module {
 
     public enum Mode { KAITY, STICKY }
 
-    // Shared / General Settings
     private final EnumSetting<Mode> mode = new EnumSetting<>("Mode", "Aim assist algorithm mode", Mode.KAITY);
     private final EnumSetting<PriorityMode> priority = new EnumSetting<>("Priority", "Target selection priority", PriorityMode.DISTANCE);
     private final NumberSetting range = new NumberSetting("Range", "Maximum targeting reach in blocks", 4.5, 1.0, 6.0, 0.1);
@@ -56,7 +41,6 @@ public final class AimAssist extends Module {
     private final BooleanSetting targetsMobs = new BooleanSetting("Mobs", "Target mobs in addition to players", false);
     private final BooleanSetting sameTarget = new BooleanSetting("Same Target", "Aim the shared target locked by other combat modules", false);
 
-    // Kaity Mode Settings
     private final NumberSetting horizontalSpeed = new NumberSetting("Horizontal Speed", "Horizontal aim assist movement speed", 3.0, 0.1, 15.0, 0.1);
     private final NumberSetting verticalSpeed = new NumberSetting("Vertical Speed", "Vertical aim assist movement speed", 2.0, 0.0, 15.0, 0.1);
     private final EnumSetting<FovCurve> fovCurve = new EnumSetting<>("FOV Scaling", "Speed attenuation curve near FOV boundary", FovCurve.SMOOTHSTEP);
@@ -70,7 +54,6 @@ public final class AimAssist extends Module {
     private final BooleanSetting humanizeJitter = new BooleanSetting("Humanize Jitter", "Inject subtle GCD-aligned micro-movements to simulate sensor noise", false);
     private final NumberSetting jitterIntensity = new NumberSetting("Jitter Intensity", "Magnitude of micro-jitter noise steps", 0.5, 0.1, 2.0, 0.1);
 
-    // Sticky Mode Settings
     private final NumberSetting stickyHorizStrength = new NumberSetting("Sticky Horiz", "Horizontal magnetic sticky attraction strength", 4.0, 0.5, 10.0, 0.1);
     private final NumberSetting stickyVertStrength = new NumberSetting("Sticky Vert", "Vertical magnetic sticky attraction strength", 2.5, 0.0, 10.0, 0.1);
     private final NumberSetting stickinessFactor = new NumberSetting("Stickiness Lock", "Intensity of lock-on tracking when crosshair is centered", 0.8, 0.1, 1.0, 0.05);
@@ -89,7 +72,6 @@ public final class AimAssist extends Module {
     public AimAssist() {
         super("AimAssist", "Bypasses Polar, GrimAC, and Vulcan rotation heuristics using genuine hardware-sensitivity GCD quantization, dynamic mouse delta curves, and anti-pull micro-jitter", Category.COMBAT);
 
-        // Kaity mode setting visibilities
         horizontalSpeed.setVisibility(() -> mode.getValue() == Mode.KAITY);
         verticalSpeed.setVisibility(() -> mode.getValue() == Mode.KAITY);
         fovCurve.setVisibility(() -> mode.getValue() == Mode.KAITY);
@@ -103,7 +85,6 @@ public final class AimAssist extends Module {
         humanizeJitter.setVisibility(() -> mode.getValue() == Mode.KAITY);
         jitterIntensity.setVisibility(() -> mode.getValue() == Mode.KAITY && humanizeJitter.getValue());
 
-        // Sticky mode setting visibilities
         stickyHorizStrength.setVisibility(() -> mode.getValue() == Mode.STICKY);
         stickyVertStrength.setVisibility(() -> mode.getValue() == Mode.STICKY);
         stickinessFactor.setVisibility(() -> mode.getValue() == Mode.STICKY);
@@ -170,10 +151,6 @@ public final class AimAssist extends Module {
             tickSticky(player, level);
         }
     }
-
-    // =====================================================================
-    //  Kaity mode
-    // =====================================================================
 
     private void tickKaity(LocalPlayer player, Level level) {
         float currentYaw = player.getYRot();
@@ -259,7 +236,6 @@ public final class AimAssist extends Module {
         float desiredStepYaw = yawDiff * speedH * antiPullDampH * frameDt;
         float desiredStepPitch = pitchDiff * speedV * antiPullDampV * frameDt;
 
-        // Rework: cap the step so a target switch can never yank the view.
         float maxStepH = speedH * 45.0f * frameDt;
         float maxStepV = speedV * 45.0f * frameDt;
         desiredStepYaw = Mth.clamp(desiredStepYaw, -maxStepH, maxStepH);
@@ -281,10 +257,6 @@ public final class AimAssist extends Module {
 
         applySteps(player, stepsYaw, stepsPitch, speedH, speedV);
     }
-
-    // =====================================================================
-    //  Sticky mode
-    // =====================================================================
 
     private void tickSticky(LocalPlayer player, Level level) {
         float currentYaw = player.getYRot();
@@ -339,7 +311,6 @@ public final class AimAssist extends Module {
         float desiredStepYaw = yawDiff * speedH;
         float desiredStepPitch = pitchDiff * speedV;
 
-        // Rework: cap the step so a target switch can never yank the view.
         float maxStepH = speedH * 45.0f * frameDt;
         float maxStepV = speedV * 45.0f * frameDt;
         desiredStepYaw = Mth.clamp(desiredStepYaw, -maxStepH, maxStepH);
@@ -352,14 +323,6 @@ public final class AimAssist extends Module {
         applySteps(player, stepsYaw, stepsPitch, speedH, speedV);
     }
 
-    // =====================================================================
-    //  Shared helpers
-    // =====================================================================
-
-    /**
-     * Convert desired angular deltas into GCD-aligned mouse steps.
-     * Returns {stepsYaw, stepsPitch} already rounded.
-     */
     private float[] quantizeSteps(float deltaYaw, float deltaPitch) {
         float sens = mc.options.sensitivity().get().floatValue() * 0.6F + 0.2F;
         float gcd = sens * sens * sens * 1.2F;

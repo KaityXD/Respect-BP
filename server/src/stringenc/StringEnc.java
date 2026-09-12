@@ -1,43 +1,3 @@
-// Per-user string obfuscation for module jars.
-//
-// Runs AFTER the ProGuard rename pass (server/src/obfuscate.ts) so every
-// string constant pushed by an ldc instruction inside the obfuscated module
-// classes is replaced with a base64 blob XOR-encrypted under a per-user-set
-// key, followed by a call into a generated decryptor class that is injected
-// into every jar of the set:
-//
-//     ldc "KillAura"            →   ldc "GqK+Lg=="
-//                                  invokestatic red0dc48b/x9.d(String)String
-//
-// The decryptor class itself is generated from scratch with ASM and contains
-// no string constants, so it stays fully encrypted too. Class names, member
-// names and stackmap frames are untouched, so the rename mapping produced by
-// ProGuard keeps working and the JVM verifier sees identical types on the
-// stack (the decrypt call is stack-neutral: pops one String, pushes one
-// String).
-//
-// Only ldc-loaded strings are rewritten. Strings that are structural — inside
-// annotations, invokedynamic bootstrap arguments (string-concat recipes,
-// string-switch salts) and ConstantValue attributes on fields — are left
-// alone because no decrypt call can be inserted for them. Module code is
-// compiled with -XDstringConcat=inline (see modules/build.gradle) so concat
-// literals become plain ldcs and are covered; annotations/ConstantValue
-// strings do not occur in module code today and are reported loudly when they
-// ever do.
-//
-// Encrypt/decrypt scheme (symmetric, pure java.base):
-//   base64 of UTF-8 bytes, each byte XORed with the low byte of a
-//   xorshift32 stream seeded from (key ^ 0x9E3779B9) | 1.
-//
-// Requires ASM (org.ow2.asm) on the classpath, e.g. server/tools/game/asm-9.9.jar.
-//
-// Usage: stringenc.StringEnc <root-package> <key> <jar> [<jar>...]
-//   root-package  slash form, e.g. "red0dc48b"; the decryptor is added there
-//   key           per-user-set int seed
-//   jars          module jars, rewritten in place
-//
-// Prints "DECRYPTOR <internal-name>" on stdout so the caller knows the class
-// name that was chosen (randomized, collision-checked against all jars).
 
 package stringenc;
 
@@ -71,7 +31,6 @@ public final class StringEnc {
     private static final String DEC_METHOD = "d";
     private static final String DEC_DESC = "(Ljava/lang/String;)Ljava/lang/String;";
 
-    /** 2^32 * 1/phi — classic xorshift32 init constant. */
     private static final int SEED_XOR = 0x9E3779B9;
 
     public static void main(String[] args) throws Exception {
@@ -82,7 +41,6 @@ public final class StringEnc {
         String rootPackage = args[0];
         int key = Integer.parseInt(args[1]);
 
-        // collect every class name across all jars so the decryptor name can't collide
         Set<String> existing = new HashSet<>();
         for (int i = 2; i < args.length; i++) {
             collectClassNames(Path.of(args[i]), existing);
@@ -114,10 +72,6 @@ public final class StringEnc {
                     + "for field constants; they stay visible via reflection)");
         }
     }
-
-    // ------------------------------------------------------------------
-    // Per-jar transformation
-    // ------------------------------------------------------------------
 
     private static final class Stats {
         int classes;
@@ -157,7 +111,6 @@ public final class StringEnc {
 
         entries.put(decClass + ".class", decBytes);
 
-        // rewrite atomically-ish: write next to the jar, then move over it
         Path tmp = jar.resolveSibling(jar.getFileName() + ".se-tmp");
         try (ZipOutputStream zos = new ZipOutputStream(Files.newOutputStream(tmp))) {
             for (Map.Entry<String, byte[]> e : entries.entrySet()) {
@@ -186,7 +139,6 @@ public final class StringEnc {
         }
     }
 
-    /** Rewrites every ldc-string of one class. Returns null if the class has none. */
     private static Transformed transformClass(byte[] in, String decClass, int key) throws IOException {
         ClassReader cr = new ClassReader(in);
         ClassWriter cw = new ClassWriter(cr, ClassWriter.COMPUTE_MAXS);
@@ -239,10 +191,6 @@ public final class StringEnc {
         int constValues;
     }
 
-    // ------------------------------------------------------------------
-    // XOR stream (identical bytecode emitted inside the decryptor)
-    // ------------------------------------------------------------------
-
     private static int step(int x) {
         x ^= x << 13;
         x ^= x >>> 17;
@@ -266,23 +214,6 @@ public final class StringEnc {
         return b64;
     }
 
-    // ------------------------------------------------------------------
-    // Decryptor class generation (pure ASM, no strings, java.base only)
-    // ------------------------------------------------------------------
-
-    /**
-     * Generates: public final class red0dc48b/x9 {
-     *     public static String d(String s) {
-     *         byte[] b = Base64.getDecoder().decode(s);
-     *         int x = (key ^ 0x9E3779B9) | 1;
-     *         for (int i = 0; i < b.length; i++) {
-     *             x ^= x << 13; x ^= x >>> 17; x ^= x << 5;
-     *             b[i] ^= (byte) x;
-     *         }
-     *         return new String(b, StandardCharsets.UTF_8);
-     *     }
-     * }
-     */
     private static byte[] generateDecryptor(String internalName, int key) {
         ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES);
         cw.visit(Opcodes.V25, Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL | Opcodes.ACC_SUPER,
@@ -292,7 +223,6 @@ public final class StringEnc {
                 DEC_METHOD, DEC_DESC, null, null);
         m.visitCode();
 
-        // byte[] b = Base64.getDecoder().decode(s)
         m.visitMethodInsn(Opcodes.INVOKESTATIC, "java/util/Base64", "getDecoder",
                 "()Ljava/util/Base64$Decoder;", false);
         m.visitVarInsn(Opcodes.ALOAD, 0);
@@ -300,7 +230,6 @@ public final class StringEnc {
                 "(Ljava/lang/String;)[B", false);
         m.visitVarInsn(Opcodes.ASTORE, 1);
 
-        // int x = (key ^ 0x9E3779B9) | 1
         m.visitLdcInsn(key);
         m.visitLdcInsn(SEED_XOR);
         m.visitInsn(Opcodes.IXOR);
@@ -308,7 +237,6 @@ public final class StringEnc {
         m.visitInsn(Opcodes.IOR);
         m.visitVarInsn(Opcodes.ISTORE, 2);
 
-        // int i = 0
         m.visitInsn(Opcodes.ICONST_0);
         m.visitVarInsn(Opcodes.ISTORE, 3);
 
@@ -320,21 +248,20 @@ public final class StringEnc {
         m.visitInsn(Opcodes.ARRAYLENGTH);
         m.visitJumpInsn(Opcodes.IF_ICMPGE, end);
 
-        // x ^= x << 13
         m.visitVarInsn(Opcodes.ILOAD, 2);
         m.visitVarInsn(Opcodes.ILOAD, 2);
         m.visitIntInsn(Opcodes.BIPUSH, 13);
         m.visitInsn(Opcodes.ISHL);
         m.visitInsn(Opcodes.IXOR);
         m.visitVarInsn(Opcodes.ISTORE, 2);
-        // x ^= x >>> 17
+
         m.visitVarInsn(Opcodes.ILOAD, 2);
         m.visitVarInsn(Opcodes.ILOAD, 2);
         m.visitIntInsn(Opcodes.BIPUSH, 17);
         m.visitInsn(Opcodes.IUSHR);
         m.visitInsn(Opcodes.IXOR);
         m.visitVarInsn(Opcodes.ISTORE, 2);
-        // x ^= x << 5
+
         m.visitVarInsn(Opcodes.ILOAD, 2);
         m.visitVarInsn(Opcodes.ILOAD, 2);
         m.visitIntInsn(Opcodes.BIPUSH, 5);
@@ -342,7 +269,6 @@ public final class StringEnc {
         m.visitInsn(Opcodes.IXOR);
         m.visitVarInsn(Opcodes.ISTORE, 2);
 
-        // b[i] ^= (byte) x
         m.visitVarInsn(Opcodes.ALOAD, 1);
         m.visitVarInsn(Opcodes.ILOAD, 3);
         m.visitVarInsn(Opcodes.ALOAD, 1);
@@ -354,7 +280,6 @@ public final class StringEnc {
         m.visitInsn(Opcodes.I2B);
         m.visitInsn(Opcodes.BASTORE);
 
-        // i++
         m.visitVarInsn(Opcodes.ILOAD, 3);
         m.visitInsn(Opcodes.ICONST_1);
         m.visitInsn(Opcodes.IADD);
@@ -362,7 +287,7 @@ public final class StringEnc {
         m.visitJumpInsn(Opcodes.GOTO, head);
 
         m.visitLabel(end);
-        // return new String(b, StandardCharsets.UTF_8)
+
         m.visitTypeInsn(Opcodes.NEW, "java/lang/String");
         m.visitInsn(Opcodes.DUP);
         m.visitVarInsn(Opcodes.ALOAD, 1);
@@ -378,10 +303,6 @@ public final class StringEnc {
         return cw.toByteArray();
     }
 
-    // ------------------------------------------------------------------
-    // Decryptor name selection
-    // ------------------------------------------------------------------
-
     private static void collectClassNames(Path jar, Set<String> names) throws IOException {
         try (ZipFile zf = new ZipFile(jar.toFile())) {
             Enumeration<? extends ZipEntry> en = zf.entries();
@@ -395,11 +316,10 @@ public final class StringEnc {
         }
     }
 
-    /** Picks rootPackage + random lowercase letters, avoiding collisions with existing classes. */
     private static String pickDecryptorName(String rootPackage, Set<String> existing) {
         Random rnd = new Random();
         for (int attempt = 0; attempt < 32; attempt++) {
-            int len = 2 + rnd.nextInt(3); // 2..4 letters
+            int len = 2 + rnd.nextInt(3);
             StringBuilder sb = new StringBuilder(len);
             for (int i = 0; i < len; i++) {
                 sb.append((char) ('a' + rnd.nextInt(26)));

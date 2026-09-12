@@ -23,12 +23,10 @@ public class Teams extends Module {
         if (!isEnabled() || target == null || mc.player == null) return false;
         if (!(target instanceof Player playerTarget)) return false;
 
-        // 1. Scoreboard Team
         if (scoreboardTeam.getValue() && mc.player.isAlliedTo(playerTarget)) {
             return true;
         }
 
-        // 2. Name Color
         if (nameColor.getValue()) {
             var ownColor = mc.player.getDisplayName().getStyle().getColor();
             var targetColor = playerTarget.getDisplayName().getStyle().getColor();
@@ -37,7 +35,6 @@ public class Teams extends Module {
             }
         }
 
-        // 3. Prefix Check
         if (prefix.getValue()) {
             String ownStr = mc.player.getDisplayName().getString().replaceAll("\u00a7[0-9a-fk-or]", "").trim();
             String targetStr = playerTarget.getDisplayName().getString().replaceAll("\u00a7[0-9a-fk-or]", "").trim();
@@ -50,7 +47,6 @@ public class Teams extends Module {
             }
         }
 
-        // 4. Armor Color Check (Helmet)
         if (armorColor.getValue()) {
             ItemStack ownHead = mc.player.getItemBySlot(EquipmentSlot.HEAD);
             ItemStack targetHead = playerTarget.getItemBySlot(EquipmentSlot.HEAD);

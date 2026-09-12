@@ -41,16 +41,13 @@ public class RangeComponent extends SettingComponent {
             NvgUtil.fillRounded(vg, col, x, y, width, height, GuiTheme.radius());
         }
 
-        // Setting Name (Font Color)
         NvgUtil.setColor(col, fontColor | 0xFF000000);
         NvgUtil.drawText(vg, col, rs.getName(), x + PAD, y + 2f, 9.0f, NvgUtil.ALIGN_LEFT_TOP);
 
-        // Values label: "min - max" (Accent Color)
         String valStr = String.format("%.1f - %.1f", rs.getMinValue(), rs.getMaxValue());
         NvgUtil.setColor(col, accentColor | 0xFF000000);
         NvgUtil.drawText(vg, col, valStr, x + width - PAD, y + 2f, 9.0f, NvgUtil.ALIGN_RIGHT_TOP);
 
-        // Track Math
         float trackX = x + PAD;
         float trackW = width - PAD * 2;
         float trackY = y + 16f;
@@ -66,21 +63,17 @@ public class RangeComponent extends SettingComponent {
         float fillX = trackX + trackW * minPct;
         float fillW = Math.max(1f, trackW * (maxPct - minPct));
 
-        // Base Track (Dark)
         NvgUtil.setColor(col, GuiTheme.current().sliderTrack);
         NvgUtil.fillRect(vg, col, trackX, trackY, trackW, TRACK_H);
 
-        // Active Range Fill Bar (Accent Color)
         NvgUtil.setColor(col, accentColor | 0xFF000000);
         NvgUtil.fillRect(vg, col, fillX, trackY, fillW, TRACK_H);
 
-        // Min Handle
         float minHandleX = fillX - HANDLE_W / 2f;
         float minHandleY = trackY + TRACK_H / 2f - HANDLE_H / 2f;
         NvgUtil.setColor(col, fontColor | 0xFF000000);
         NvgUtil.fillRect(vg, col, minHandleX, minHandleY, HANDLE_W, HANDLE_H);
 
-        // Max Handle
         float maxHandleX = fillX + fillW - HANDLE_W / 2f;
         float maxHandleY = trackY + TRACK_H / 2f - HANDLE_H / 2f;
         NvgUtil.setColor(col, fontColor | 0xFF000000);
@@ -126,12 +119,12 @@ public class RangeComponent extends SettingComponent {
         if (isHovered((float) event.x(), (float) event.y())) {
             float clickX = (float) event.x();
             int button = event.buttonInfo().button();
-            if (button == 0) { // Left Click controls Left (Min) slider
+            if (button == 0) {
                 draggingMin = true;
                 draggingMax = false;
                 updateMinValue(clickX);
                 return true;
-            } else if (button == 1) { // Right Click controls Right (Max) slider
+            } else if (button == 1) {
                 draggingMax = true;
                 draggingMin = false;
                 updateMaxValue(clickX);
@@ -150,8 +143,7 @@ public class RangeComponent extends SettingComponent {
 
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
-        // Track the absolute mouse position so the thumb follows the cursor
-        // exactly at any GUI scale.
+
         if (draggingMin) {
             updateMinValue((float) event.x());
             return true;

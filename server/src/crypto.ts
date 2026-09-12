@@ -1,5 +1,3 @@
-// Crypto helpers: Ed25519 signing (WebCrypto), AES-256-GCM, HKDF-SHA256, SHA-256,
-// scrypt password hashing.
 
 import { createHash, randomBytes, scrypt as _scrypt, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
@@ -33,7 +31,7 @@ export async function sha256(data: Uint8Array | string): Promise<Uint8Array<Arra
 }
 
 export function sha256Hex(data: Uint8Array | string): string {
-  // sync path for quick hashing (tokens, hwids)
+
   return createHash("sha256").update(data).digest("hex");
 }
 
@@ -41,15 +39,10 @@ export async function sha256B64(data: Uint8Array | string): Promise<string> {
   return b64(await sha256(data));
 }
 
-// ---------------------------------------------------------------------------
-// Ed25519
-// ---------------------------------------------------------------------------
-
 export async function importEd25519(b64key: string, usage: "sign" | "verify"): Promise<CryptoKey> {
   const seed = unb64(b64key);
   if (usage === "sign") {
-    // Deno WebCrypto doesn't accept raw Ed25519 private keys; wrap the 32-byte
-    // seed into the RFC 8410 PKCS#8 PrivateKeyInfo structure instead.
+
     if (seed.length !== 32) throw new Error("ed25519 seed must be 32 bytes");
     const der = new Uint8Array(48);
     der.set([0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x04, 0x22, 0x04, 0x20], 0);
@@ -80,16 +73,12 @@ export async function generateEd25519(): Promise<{ publicKey: string; privateKey
   const pair = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"])) as CryptoKeyPair;
   const pub = await crypto.subtle.exportKey("raw", pair.publicKey);
   const priv = await crypto.subtle.exportKey("pkcs8", pair.privateKey);
-  // pkcs8 contains the 32-byte seed at offset 16
+
   return {
     publicKey: b64(pub),
     privateKey: b64(new Uint8Array(priv).slice(16, 48)),
   };
 }
-
-// ---------------------------------------------------------------------------
-// HKDF-SHA256 (RFC 5869)
-// ---------------------------------------------------------------------------
 
 export async function hkdf(
   ikm: Uint8Array,
@@ -105,10 +94,6 @@ export async function hkdf(
   );
   return new Uint8Array(bits);
 }
-
-// ---------------------------------------------------------------------------
-// AES-256-GCM
-// ---------------------------------------------------------------------------
 
 export interface GcmSealed {
   ciphertext: Uint8Array<ArrayBuffer>;
@@ -136,13 +121,6 @@ export async function aesGcmDecrypt(key: Uint8Array, sealed: GcmSealed): Promise
   return new Uint8Array(pt);
 }
 
-// ---------------------------------------------------------------------------
-// Per-session module key derivation
-//
-// Both sides derive the same key from (moduleMasterKey, token, hwidHash):
-//   K = HKDF-SHA256(ikm=master, salt=sha256("hwid:"+hwidHash), info="respect:modules:"+token)
-// ---------------------------------------------------------------------------
-
 export async function deriveSessionModuleKey(
   masterB64: string,
   token: string,
@@ -163,12 +141,6 @@ export function randomKeyId(): string {
   return crypto.randomUUID().replaceAll("-", "");
 }
 
-// ---------------------------------------------------------------------------
-// Password hashing (scrypt, salted, constant-time compare)
-// ---------------------------------------------------------------------------
-
-// scrypt is deliberately slow; run it off the event loop so logins never
-// block heartbeats / module downloads.
 export async function hashPassword(password: string): Promise<string> {
   const salt = randomBytes(16).toString("hex");
   const hash = ((await scrypt(password, salt, 64)) as Buffer).toString("hex");

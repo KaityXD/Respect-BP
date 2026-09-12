@@ -22,14 +22,6 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
 
-/**
- * 1:1 port of Vape's Reach. Two modes (Advanced = re-arm after each hit with a
- * 10-tick cooldown while tracing the same target; Normal = per-frame chance roll),
- * a misplace mode that pulls players toward you (perpendicular to the angle, min
- * slider - 3.0 blocks) instead of extending range, plus vertical check /
- * only-while-sprinting / disable-in-water gates. The reach value is consumed by
- * ReachMixin which redirects LocalPlayer.entityInteractionRange().
- */
 public class Reach extends Module implements kat.respect.b2.bridge.ReachBridge.Hook {
 
     public enum ChanceMode { ADVANCED, NORMAL }
@@ -72,7 +64,6 @@ public class Reach extends Module implements kat.respect.b2.bridge.ReachBridge.H
         lastTarget = null;
     }
 
-    /** Vape's onPostAttack: the reach re-arms after each hit (advanced mode) or not at all (normal). */
     @EventHandler
     public void onAttack(AttackEvent event) {
         if (mc.getConnection() != null && chanceMode.getValue() != ChanceMode.ADVANCED) {
@@ -87,8 +78,7 @@ public class Reach extends Module implements kat.respect.b2.bridge.ReachBridge.H
         if (chanceMode.getValue() == ChanceMode.ADVANCED) {
             updateTarget();
         }
-        // Frame wrap (b2 render tick is between tick POST and the next PRE):
-        // restore the actual positions at the start of the tick, re-misplace at POST.
+
         restorePositions(true);
     }
 
@@ -151,7 +141,6 @@ public class Reach extends Module implements kat.respect.b2.bridge.ReachBridge.H
         return isEnabled();
     }
 
-    /** Vape's getReachDistance — the value the mixin returns from entityInteractionRange. */
     public double getReachDistance() {
         if (!isReachAllowed() || !shouldExtendReach()) {
             return 3.0;
@@ -169,8 +158,6 @@ public class Reach extends Module implements kat.respect.b2.bridge.ReachBridge.H
         return isEnabled() && verticalCheck.getValue();
     }
 
-    // ==================== Misplace ====================
-
     private float computeAngle(double sourceX, double sourceZ, double targetX, double targetZ) {
         double deltaX = targetX - sourceX;
         double deltaZ = targetZ - sourceZ;
@@ -183,13 +170,6 @@ public class Reach extends Module implements kat.respect.b2.bridge.ReachBridge.H
         return angle;
     }
 
-    /**
-     * Captures every remote player's actual positions (x/z, lastTickPos = xOld/zOld,
-     * prevPos = xo/zo, bounding box) and computes the misplaced equivalents: pulled
-     * misplaceDistance (min slider - 3.0) blocks perpendicular to the player angle
-     * (+90, or -90 for Disadvantage). The previous frame's misplaced lastTickPos is
-     * kept for continuity so the render lerp doesn't pop.
-     */
     private void updateMisplacedPositions() {
         if (mc.level == null || mc.player == null) return;
         float directionOffset = disadvantage.getValue() ? -90.0f : 90.0f;
@@ -234,12 +214,6 @@ public class Reach extends Module implements kat.respect.b2.bridge.ReachBridge.H
         }
     }
 
-    /**
-     * Applies the full misplace (position + lastTickPos + prevPos + bbox) so the
-     * render frame shows and hits the pulled-in box. Vape's pre-tick partial variant
-     * (pos actual, bbox misplaced during the tick) has no b2 equivalent — hit
-     * detection happens at render time here, so the full apply at tick POST covers it.
-     */
     private void applyMisplace() {
         if (mc.level == null) return;
         for (Entity entity : mc.level.entitiesForRendering()) {

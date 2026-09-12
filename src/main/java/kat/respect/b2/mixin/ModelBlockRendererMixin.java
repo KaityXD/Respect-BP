@@ -11,11 +11,6 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/**
- * XRay face culling. Runs ahead of {@code ModelBlockRenderer#shouldRenderFace}:
- * blocks the XRay module doesn't list lose every face (fully invisible), while
- * listed blocks always draw every face — so ores poke through the walls.
- */
 @Mixin(ModelBlockRenderer.class)
 public class ModelBlockRendererMixin {
 

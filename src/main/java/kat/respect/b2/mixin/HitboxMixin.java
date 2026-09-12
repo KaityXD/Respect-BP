@@ -8,12 +8,6 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
-/**
- * Redirects Entity#getBoundingBox inside ProjectileUtil#getEntityHitResult so
- * the entity pick (crosshair raycast, weapon trace, simulation) sees Hitbox's
- * expanded box. Effortless port of Echo's MixinProjectileUtil — the 26.1.2
- * bytecode calls entity.getBoundingBox().inflate(getPickRadius()) per entity.
- */
 @Mixin(ProjectileUtil.class)
 public class HitboxMixin {
 

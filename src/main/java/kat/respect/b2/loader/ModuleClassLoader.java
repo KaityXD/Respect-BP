@@ -3,12 +3,6 @@ package kat.respect.b2.loader;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * Defines module classes straight from decrypted byte arrays. Nothing module
- * related ever touches disk — classes exist only in memory and die with the
- * process. All module jars share this single loader, so cross-module
- * references resolve naturally.
- */
 public final class ModuleClassLoader extends ClassLoader {
 
     private final Map<String, byte[]> classes = new ConcurrentHashMap<>();
@@ -18,7 +12,6 @@ public final class ModuleClassLoader extends ClassLoader {
         super(parent);
     }
 
-    /** Registers a class's bytes without defining it yet. */
     public void addClass(String name, byte[] bytes) {
         classes.put(name, bytes);
     }

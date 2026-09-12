@@ -10,10 +10,6 @@ import org.lwjgl.nanovg.NVGPaint;
 import java.awt.Color;
 import java.util.function.Consumer;
 
-/**
- * Modern compact color picker entity with Saturation/Brightness spectrum,
- * Hue bar, and Alpha slider.
- */
 public class UIColorPicker extends UIEntity {
 
     private static final NVGColor SHARED_C1 = NVGColor.create();
@@ -57,11 +53,9 @@ public class UIColorPicker extends UIEntity {
         float sat = hsb[1];
         float bright = hsb[2];
 
-        // Label on left
         NvgUtil.setColor(col, fontColor);
         NvgUtil.drawText(vg, col, setting.getName(), x, y + 4f, 9.5f, NvgUtil.ALIGN_LEFT_TOP);
 
-        // Color Swatch on right
         float swatchW = 28f;
         float swatchH = 14f;
         float swatchX = x + width - swatchW;
@@ -74,28 +68,23 @@ public class UIColorPicker extends UIEntity {
 
         if (!expanded) return;
 
-        // Expanded Picker Box
         float boxW = width;
         float sbY = y + 24f;
         float sbH = 54f;
 
         int solidRGB = Color.HSBtoRGB(hue, 1f, 1f) & 0xFFFFFF;
 
-        // Base Hue
         NvgUtil.setColor(col, 0xFF000000 | solidRGB);
         NvgUtil.fillRounded(vg, col, x, sbY, boxW, sbH, 3f);
 
-        // White fade left to right
         NvgUtil.setColor(SHARED_C1, 0xFFFFFFFF);
         NvgUtil.setColor(SHARED_C2, 0x00FFFFFF);
         NvgUtil.fillGradient(vg, paint, SHARED_C1, SHARED_C2, x, sbY, boxW, sbH, 3f, false);
 
-        // Black fade bottom to top
         NvgUtil.setColor(SHARED_C1, 0x00000000);
         NvgUtil.setColor(SHARED_C2, 0xFF000000);
         NvgUtil.fillGradient(vg, paint, SHARED_C1, SHARED_C2, x, sbY, boxW, sbH, 3f, true);
 
-        // Sat/Bright cursor
         float curX = x + sat * boxW;
         float curY = sbY + (1f - bright) * sbH;
         NvgUtil.setColor(col, 0xFF000000);
@@ -103,7 +92,6 @@ public class UIColorPicker extends UIEntity {
         NvgUtil.setColor(col, 0xFFFFFFFF);
         NvgUtil.strokeCircle(vg, col, curX, curY, 3f, 1f);
 
-        // Hue Bar Slider
         float hueY = sbY + sbH + 6f;
         float barH = 8f;
         float hueSegmentW = boxW / 6f;
@@ -117,7 +105,6 @@ public class UIColorPicker extends UIEntity {
         NvgUtil.setColor(col, 0xFFFFFFFF);
         NvgUtil.strokeRounded(vg, col, hueCursorX - 2f, hueY - 1f, 4f, barH + 2f, 2f, 1.2f);
 
-        // Alpha Slider
         float alphaY = hueY + barH + 4f;
         NvgUtil.setColor(col, 0xFF181628);
         NvgUtil.fillRounded(vg, col, x, alphaY, boxW, barH, 2f);

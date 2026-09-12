@@ -1,9 +1,5 @@
 package kat.respect.b2.gui.entity;
 
-/**
- * Generic container entity (like HTML <div> or <section>).
- * Supports Column, Row, and 2-Column Grid layouts with padding and gaps.
- */
 public class UIContainer extends UIEntity {
 
     public UIContainer() {

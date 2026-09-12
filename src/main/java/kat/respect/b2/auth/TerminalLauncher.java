@@ -8,23 +8,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-/**
- * Opens the auth flow in a real terminal window, cross-platform.
- *
- * Strategy: write a small launcher script (exact java command, no quoting
- * issues), then ask the user's terminal emulator to run it:
- *
- *   Windows: Windows Terminal (wt) → cmd console fallback
- *   Linux:   kitty → ghostty → alacritty → konsole → gnome-terminal → xfce4-terminal → xterm
- *   macOS:   iTerm2 → Terminal.app (via osascript)
- */
 public final class TerminalLauncher {
 
-    /**
-     * Spawns the auth terminal window. Returns the spawned process (null if no
-     * terminal emulator could be started). The process stays alive as long as
-     * the terminal window is open.
-     */
     public static Process open(Path sessionFile, String javaCommand) {
         String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
         try {
@@ -99,7 +84,7 @@ public final class TerminalLauncher {
                     .redirectErrorStream(true)
                     .directory(new File(System.getProperty("user.home")))
                     .start();
-            // don't wait — the terminal app detaches itself
+
             p.getOutputStream().close();
             return p;
         } catch (Exception e) {
@@ -107,7 +92,6 @@ public final class TerminalLauncher {
         }
     }
 
-    /** Builds the java command the spawned terminal runs. */
     public static String buildJavaCommand(Path sessionFile, Path jarPath) {
         String javaExe = System.getProperty("java.home") + File.separator + "bin"
                 + File.separator + (isWindows() ? "java.exe" : "java");

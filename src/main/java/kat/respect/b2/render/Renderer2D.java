@@ -5,10 +5,6 @@ import kat.respect.b2.nanovg.NanoVGService;
 import kat.respect.b2.util.VulkanUtil;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 
-/**
- * Global 2D rendering manager. Automatically routes drawing commands to NanoVG (OpenGL)
- * or Blaze3D / Vulkan (Minecraft 26.2+ / VulkanMod / Mobile) dynamically.
- */
 public final class Renderer2D {
 
     private static final NanoVGRenderer2D NANOVG = new NanoVGRenderer2D();

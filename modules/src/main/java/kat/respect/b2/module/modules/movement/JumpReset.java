@@ -10,19 +10,6 @@ import kat.respect.b2.module.setting.NumberSetting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
 
-/**
- * Jumps once when you take a hit, cutting incoming knockback.
- *
- * IMPORTANT — why this only fires on horizontal knockback: the vanilla server
- * only accepts a jump while its own player entity is still on the ground
- * (the jump is applied from the move packet's on-ground transition). Lifting
- * knockback (sword hits) moves the server player off the ground in the same
- * tick the damage is applied — before the client has even seen the hit — so a
- * jump can never be accepted server-side for those hits. A client-only jump
- * would desync the simulation and get flagged. Horizontal knockback keeps the
- * player grounded server-side, the jump is accepted, and both sides stay in
- * sync.
- */
 public class JumpReset extends Module {
 
     private final NumberSetting chance = new NumberSetting("Chance", "Chance to jump when you take a hit", 100.0, 0.0, 100.0, 1.0);
@@ -57,7 +44,6 @@ public class JumpReset extends Module {
         if (!event.isPre()) return;
         if (mc.player == null) return;
 
-        // One jump per hit — re-arm once the hurt animation has worn off.
         if (mc.player.hurtTime <= 0 && jumpedThisHit) {
             jumpedThisHit = false;
         }
@@ -72,13 +58,13 @@ public class JumpReset extends Module {
         if (velo.id() != mc.player.getId()) return;
 
         if (jumpedThisHit) return;
-        if (mc.player.hurtTime <= 0) return; // must have actually taken a hit
+        if (mc.player.hurtTime <= 0) return;
         if (requireGround.getValue() && !mc.player.onGround()) return;
         if (mc.player.getAbilities().flying || mc.player.isFallFlying()) return;
 
         double velY = velo.movement().y();
-        if (velY > maxUpVelocity.getValue()) return; // lifting KB: server is already airborne, a jump would flag
-        if (velY < -0.4) return;                      // falling hard: server won't accept a jump either
+        if (velY > maxUpVelocity.getValue()) return;
+        if (velY < -0.4) return;
 
         if (!shouldJump()) return;
 

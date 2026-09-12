@@ -42,14 +42,6 @@ import net.minecraft.world.phys.Vec3;
 import java.util.HashMap;
 import java.util.Map;
 
-/**
- * AutoDrain — drains water placed by opponents with an empty bucket.
- *
- * Listens to incoming block updates and detects newly placed water source
- * blocks placed by nearby players, ignoring generated world water (oceans,
- * rivers, lakes). Automatically rotates and collects the water with an empty
- * bucket (or fills it with a block / cobweb if no bucket).
- */
 public class AutoDrain extends Module {
 
     private final NumberSetting range = new NumberSetting("Range", "Pickup reach in blocks (bucket raycast = 4.5 survival / 5.0 creative)", 4.5, 1.0, 5.0, 0.1);
@@ -88,7 +80,6 @@ public class AutoDrain extends Module {
     private static final long FRESH_WINDOW_MS = 3000L;
     private static final long IGNORE_OWN_WINDOW_MS = 1000L;
 
-    /** Freshly placed water sources by players: pos -> placed timestamp. */
     private final Map<BlockPos, Long> knownWater = new HashMap<>();
     private final Map<BlockPos, Long> ignoredWater = new HashMap<>();
 
@@ -100,7 +91,6 @@ public class AutoDrain extends Module {
 
     private BlockPos currentTarget = null;
 
-    /** Ticks the current target has been aimed at (rotation must reach the server via a move packet first). */
     private int aimTicks = 0;
 
     public AutoDrain() {
@@ -141,10 +131,6 @@ public class AutoDrain extends Module {
         }
     }
 
-    /**
-     * Listen to server block updates to detect newly placed water sources in real-time.
-     * This avoids scanning chunk blocks, ensuring world-generated water is never targeted.
-     */
     @EventHandler
     public void onPacket(PacketEvent event) {
         if (!isEnabled() || !event.isReceive() || mc.level == null || mc.player == null) return;
@@ -158,10 +144,9 @@ public class AutoDrain extends Module {
 
     private void handleBlockUpdate(BlockPos pos, BlockState newState) {
         if (mc.level == null || mc.player == null) return;
-        // Must be a water source or waterlogged block
+
         if (!newState.getFluidState().isSourceOfType(Fluids.WATER)) return;
 
-        // If the world already had a water source here before this packet, it's not a fresh placement
         if (mc.level.getFluidState(pos).isSourceOfType(Fluids.WATER)) return;
 
         long now = System.currentTimeMillis();
@@ -182,9 +167,6 @@ public class AutoDrain extends Module {
         knownWater.put(pos, now);
     }
 
-    /**
-     * Checks if the water block was placed within reach (~6.5 blocks) of an enemy player.
-     */
     private boolean isPlacedByEnemy(BlockPos pos) {
         if (mc.level == null || mc.player == null) return false;
         Vec3 blockCenter = Vec3.atCenterOf(pos);
@@ -196,7 +178,6 @@ public class AutoDrain extends Module {
             if (teams != null && teams.isTeammate(player)) continue;
             if (AntiBot.isBot(player)) continue;
 
-            // Opponent placement reach check (within ~6.5 blocks)
             if (player.distanceToSqr(blockCenter) <= 42.25) {
                 return true;
             }
@@ -222,7 +203,6 @@ public class AutoDrain extends Module {
             return;
         }
 
-        // Purge expired placements or blocks that are no longer water sources
         knownWater.entrySet().removeIf(e -> {
             BlockPos pos = e.getKey();
             if (!mc.level.getFluidState(pos).isSourceOfType(Fluids.WATER)) return true;
@@ -237,8 +217,6 @@ public class AutoDrain extends Module {
             return;
         }
 
-        // Decide the interaction first. With no bucket and nothing to fill the
-        // water with there is nothing to do — don't even rotate toward it.
         Interaction interaction = resolveInteraction(target);
         if (interaction == null) {
             currentTarget = null;
@@ -246,8 +224,6 @@ public class AutoDrain extends Module {
             return;
         }
 
-        // Never rotate during the pickup cooldown — the camera should not sit on
-        // the water between pickups.
         if (now < nextPickupAt) return;
 
         if (!target.equals(currentTarget)) {
@@ -256,17 +232,11 @@ public class AutoDrain extends Module {
         }
         aimTicks++;
 
-        // KillAura-style GCD-quantized silent rotation toward the interaction point
         float[] rotations = rotationsTo(interaction.aimPoint);
         float[] finalRotations = applyGCDMouseFix(player.getYRot(), player.getXRot(), rotations[0], rotations[1]);
         RotationHandler.setSilent(finalRotations[0], finalRotations[1], aimSpeed.getValue().floatValue());
         player.setYBodyRot(finalRotations[0]);
 
-        // Click once the rotation has reached the server via a move packet
-        // (aimTicks >= 2) and the silent rotation's ray actually hits the target
-        // block. The raycast gate replaces a strict convergence check, so walking
-        // around — which shifts the exact aim point by fractions of a block — can
-        // no longer stall the drain forever.
         if (aimTicks < 2) return;
         if (!rayHitsBlock(interaction.hit.getBlockPos(), interaction.fluidClip)) return;
 
@@ -274,9 +244,6 @@ public class AutoDrain extends Module {
         boolean isBucket = interaction.isBucket;
         BlockHitResult hit = interaction.hit;
 
-        // Same slot discipline as SafeAnchor: one slot packet per tick max.
-        // Track whether a switch packet was actually sent so the swap-back
-        // is only scheduled when one was, and never within the same tick.
         switchSent = false;
         int currentSlot = PacketUtils.getSelectedSlot();
         InteractionHand hand;
@@ -302,14 +269,7 @@ public class AutoDrain extends Module {
         }
 
         if (isBucket) {
-            // Bucket pickup MUST go through ServerboundUseItemPacket — that is
-            // the vanilla bucket path (BucketItem.use raycasts server-side from
-            // the rotation in the packet). We pass the silent rotation so it
-            // matches the rotation already sent via move packets (no Grim
-            // BadPacketsJ mismatch), and because it is not a block-place
-            // interaction it can never trigger liquid/air place flags.
-            // Never useItemOn here: clicking the fluid source itself is what
-            // anticheats flag as an invalid placement.
+
             PacketUtils.sendUseItem(hand, RotationHandler.getSilentYaw(), RotationHandler.getSilentPitch());
             player.swing(hand);
         } else if (mc.gameMode != null && mc.gameMode.useItemOn(player, hand, hit).consumesAction()) {
@@ -364,28 +324,17 @@ public class AutoDrain extends Module {
     private boolean hasSight(BlockPos pos) {
         if (mc.player == null || mc.level == null) return false;
         Vec3 eye = mc.player.getEyePosition();
-        // Fluid.SOURCE_ONLY: the water source itself counts as the hit target,
-        // otherwise the ray passes through water in open air and misses.
+
         BlockHitResult hit = mc.level.clip(new ClipContext(
                 eye, Vec3.atCenterOf(pos), ClipContext.Block.OUTLINE, ClipContext.Fluid.SOURCE_ONLY, mc.player));
         return hit != null && hit.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK
                 && hit.getBlockPos().equals(pos);
     }
 
-    // =====================================================================
-    //  Item handling
-    // =====================================================================
-
-    /** Resolved interaction for a water source, or null when nothing usable. */
     private record Interaction(Item item, boolean isBucket, BlockHitResult hit,
                                ClipContext.Fluid fluidClip, Vec3 aimPoint) {
     }
 
-    /**
-     * Decide how to handle the water: bucket pickup, cobweb on enemies inside it,
-     * or a solid block to destroy the source. Null when nothing usable — callers
-     * must skip rotation entirely in that case.
-     */
     private Interaction resolveInteraction(BlockPos target) {
         if (mc.level == null || mc.player == null) return null;
 
@@ -415,11 +364,6 @@ public class AutoDrain extends Module {
         return null;
     }
 
-    /**
-     * True when the current silent rotation's ray reaches the given block — the
-     * client-side equivalent of the server's interaction raycast, used as the
-     * click gate so walking offsets can't stall the drain.
-     */
     private boolean rayHitsBlock(BlockPos pos, ClipContext.Fluid fluid) {
         if (mc.player == null || mc.level == null) return false;
         Vec3 eye = mc.player.getEyePosition();
@@ -458,7 +402,6 @@ public class AutoDrain extends Module {
         return null;
     }
 
-    /** True when any enemy player's bounding box intersects the water block. */
     private boolean hasEnemyInWater(BlockPos pos) {
         if (mc.level == null || mc.player == null) return false;
         AABB box = new AABB(pos).inflate(0.25);
@@ -469,11 +412,6 @@ public class AutoDrain extends Module {
         return false;
     }
 
-    /**
-     * Find a solid neighbor of the water block whose face points into it, so
-     * a right-click places the block exactly on the water source (water is
-     * replaceable). Null when nothing to click against.
-     */
     private BlockHitResult findPlacementHit(BlockPos waterPos) {
         if (mc.level == null || mc.player == null) return null;
         Vec3 eye = mc.player.getEyePosition();
@@ -494,10 +432,6 @@ public class AutoDrain extends Module {
         }
         return null;
     }
-
-    // =====================================================================
-    //  Rotation (KillAura engine math)
-    // =====================================================================
 
     private float[] rotationsTo(Vec3 point) {
         Vec3 eyes = mc.player.getEyePosition();
@@ -521,10 +455,6 @@ public class AutoDrain extends Module {
 
         return new float[]{finalYaw, finalPitch};
     }
-
-    // =====================================================================
-    //  Render
-    // =====================================================================
 
     @EventHandler
     public void onRender3D(Render3DEvent event) {

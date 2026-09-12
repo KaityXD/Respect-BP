@@ -16,12 +16,6 @@ import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
 
-/**
- * XRay — sees through the world. Blocks that aren't listed lose every rendered
- * face, listed blocks always draw, so ores show through stone. Every ore can be
- * toggled independently, extra blocks can be added by id, and Fullbright lamps
- * the world while it's on.
- */
 public class XRay extends Module implements kat.respect.b2.bridge.XRayBridge.Hook {
 
     private final BooleanSetting coal = new BooleanSetting("Coal", "Show coal ore", true);
@@ -76,10 +70,6 @@ public class XRay extends Module implements kat.respect.b2.bridge.XRayBridge.Hoo
         requestRenderReload();
     }
 
-    /**
-     * Face culling is baked into the section meshes, so the world must be
-     * recompiled for a toggle or a visible-set change to take effect.
-     */
     private void requestRenderReload() {
         try {
             if (mc.level != null && mc.levelRenderer != null) {

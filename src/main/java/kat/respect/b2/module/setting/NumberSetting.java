@@ -12,9 +12,7 @@ public class NumberSetting extends Setting<Double> {
 
     public NumberSetting(String name, String description, double val1, double val2, double val3, double increment) {
         super(name, description);
-        
-        // Fail-proof parameter ordering check:
-        // Automatically determine min, max, and current value regardless of argument order
+
         double a = val1;
         double b = val2;
         double c = val3;
@@ -24,22 +22,22 @@ public class NumberSetting extends Setting<Double> {
         double initialVal;
 
         if (a < b && b < c) {
-            // Pattern: (min, val, max) or (min, max, val)
+
             calculatedMin = a;
             calculatedMax = c;
             initialVal = b;
         } else if (b < a && a < c) {
-            // Pattern: (val, min, max)
+
             calculatedMin = b;
             calculatedMax = c;
             initialVal = a;
         } else if (a < c && c < b) {
-            // Pattern: (min, max, val)
+
             calculatedMin = a;
             calculatedMax = b;
             initialVal = c;
         } else {
-            // General fallback
+
             calculatedMin = Math.min(a, Math.min(b, c));
             calculatedMax = Math.max(a, Math.max(b, c));
             initialVal = (a >= calculatedMin && a <= calculatedMax) ? a : ((b >= calculatedMin && b <= calculatedMax) ? b : c);

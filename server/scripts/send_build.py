@@ -23,7 +23,6 @@ import urllib.request
 import uuid
 from pathlib import Path
 
-
 def find_repo_root() -> Path:
     cur = Path(__file__).resolve().parent
     for _ in range(4):
@@ -31,7 +30,6 @@ def find_repo_root() -> Path:
             return cur
         cur = cur.parent
     return Path(__file__).resolve().parent.parent
-
 
 def find_config(root: Path, custom_path: str = None) -> dict:
     candidates = []
@@ -51,7 +49,6 @@ def find_config(root: Path, custom_path: str = None) -> dict:
             except Exception:
                 pass
     return {}
-
 
 def get_git_info(root: Path) -> dict:
     info = {
@@ -91,13 +88,11 @@ def get_git_info(root: Path) -> dict:
         pass
     return info
 
-
 def find_latest_jar(root: Path, mode: str = "prod") -> Path | None:
     libs_dir = root / "build" / "libs"
     if not libs_dir.exists():
         return None
 
-    # Priority list based on build mode
     if mode == "prod":
         candidates = [
             libs_dir / "respect-b2-b2.0-obf.jar",
@@ -113,7 +108,6 @@ def find_latest_jar(root: Path, mode: str = "prod") -> Path | None:
         if c.exists() and c.is_file():
             return c
 
-    # Fallback to any non-sources jar
     jars = [
         j for j in libs_dir.glob("*.jar")
         if not j.name.endswith("-sources.jar") and not j.name.endswith("-dev.jar")
@@ -123,7 +117,6 @@ def find_latest_jar(root: Path, mode: str = "prod") -> Path | None:
         return jars[0]
 
     return None
-
 
 def send_to_webhook(webhook_url: str, jar_path: Path, git_info: dict, mode: str, notes: str = None) -> bool:
     with open(jar_path, "rb") as f:
@@ -169,14 +162,12 @@ def send_to_webhook(webhook_url: str, jar_path: Path, git_info: dict, mode: str,
     boundary = f"----WebKitFormBoundary{uuid.uuid4().hex}"
     body = bytearray()
 
-    # payload_json part
     body.extend(f"--{boundary}\r\n".encode("utf-8"))
     body.extend(b"Content-Disposition: form-data; name=\"payload_json\"\r\n")
     body.extend(b"Content-Type: application/json\r\n\r\n")
     body.extend(json.dumps(payload).encode("utf-8"))
     body.extend(b"\r\n")
 
-    # file part
     body.extend(f"--{boundary}\r\n".encode("utf-8"))
     body.extend(f"Content-Disposition: form-data; name=\"files[0]\"; filename=\"{filename}\"\r\n".encode("utf-8"))
     body.extend(b"Content-Type: application/java-archive\r\n\r\n")
@@ -209,7 +200,6 @@ def send_to_webhook(webhook_url: str, jar_path: Path, git_info: dict, mode: str,
         print(f"[send_build] Error: {e}", file=sys.stderr)
         return False
 
-
 def main():
     parser = argparse.ArgumentParser(description="Send Respect client build to Discord.")
     parser.add_argument("--jar", help="Path to jar file")
@@ -241,7 +231,6 @@ def main():
     else:
         print(f"✖ Failed to send build to Discord.", file=sys.stderr)
         sys.exit(1)
-
 
 if __name__ == "__main__":
     main()

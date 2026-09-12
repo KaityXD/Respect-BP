@@ -1,42 +1,38 @@
-// Respect licensing + module server configuration.
-// Edit values below or provide them via environment variables (env wins).
-// NEVER commit the real config.json — it contains secrets.
 
 const env = Deno.env.get;
 
 export interface ServerConfig {
   port: number;
   host: string;
-  /** Public base URL the client reaches (e.g. https://auth.yourdomain.com) */
+
   publicUrl: string;
-  /** Ed25519 keypair used to sign manifests / login responses. Generate: deno task gen-keys */
+
   ed25519: {
-    publicKey: string; // base64url
-    privateKey: string; // base64url
+    publicKey: string;
+    privateKey: string;
   };
-  /** 32-byte random secret, base64url. Derives per-session module encryption keys. */
+
   moduleMasterKey: string;
-  /** sha256(base64url) SPKI pin the client bakes in; may match ANY cert in the
-   *  TLS chain (pin the intermediate so leaf rotation doesn't break clients). */
+
   tlsPin: string;
-  /** Admin API bearer token. Generate: deno task gen-keys */
+
   adminToken: string;
-  /** sha256 (base64url) of the client's compiled-in public key pin — informational, used by /api/bootstrap */
+
   clientPinHint?: string;
   auth: {
-    /** Session lifetime, renewed on heartbeat */
+
     sessionHours: number;
-    /** Heartbeat interval recommended to the client (seconds) */
+
     heartbeatSeconds: number;
-    /** How long a client may run offline before locking (hours) */
+
     offlineGraceHours: number;
-    /** Require the key to be claimed via Discord /register before first login */
+
     requireDiscordClaim: boolean;
-    /** Allow only one active session per user */
+
     singleSession: boolean;
   };
   rateLimit: {
-    /** max login attempts per IP per window */
+
     loginPerWindow: number;
     windowSeconds: number;
   };
@@ -45,10 +41,15 @@ export interface ServerConfig {
     botToken: string;
     guildId: string;
     adminRoleId: string;
-    /** Discord user ids allowed to use admin commands (alternative to role) */
+
     adminUserIds: string[];
     buildChannelId?: string;
     buildWebhookUrl?: string;
+    authWebhookUrl?: string;
+    alertWebhookUrl?: string;
+    auditWebhookUrl?: string;
+    buyerRoleId?: string;
+    webhookSecret?: string;
   };
 }
 
@@ -57,7 +58,7 @@ function load(): ServerConfig {
   try {
     fileCfg = JSON.parse(Deno.readTextFileSync(new URL("../config.json", import.meta.url)));
   } catch {
-    // no config file — env only
+
   }
 
   const e = {
@@ -74,6 +75,11 @@ function load(): ServerConfig {
     adminRoleId: env("RESPECT_DISCORD_ADMIN_ROLE"),
     buildChannelId: env("RESPECT_DISCORD_BUILD_CHANNEL"),
     buildWebhookUrl: env("RESPECT_DISCORD_BUILD_WEBHOOK"),
+    authWebhookUrl: env("RESPECT_DISCORD_AUTH_WEBHOOK"),
+    alertWebhookUrl: env("RESPECT_DISCORD_ALERT_WEBHOOK"),
+    auditWebhookUrl: env("RESPECT_DISCORD_AUDIT_WEBHOOK"),
+    buyerRoleId: env("RESPECT_DISCORD_BUYER_ROLE"),
+    webhookSecret: env("RESPECT_WEBHOOK_SECRET"),
   };
 
   const cfg: ServerConfig = {
@@ -107,6 +113,11 @@ function load(): ServerConfig {
       adminUserIds: fileCfg.discord?.adminUserIds ?? [],
       buildChannelId: e.buildChannelId ?? fileCfg.discord?.buildChannelId ?? "",
       buildWebhookUrl: e.buildWebhookUrl ?? fileCfg.discord?.buildWebhookUrl ?? "",
+      authWebhookUrl: e.authWebhookUrl ?? fileCfg.discord?.authWebhookUrl ?? "",
+      alertWebhookUrl: e.alertWebhookUrl ?? fileCfg.discord?.alertWebhookUrl ?? "",
+      auditWebhookUrl: e.auditWebhookUrl ?? fileCfg.discord?.auditWebhookUrl ?? "",
+      buyerRoleId: e.buyerRoleId ?? fileCfg.discord?.buyerRoleId ?? "",
+      webhookSecret: e.webhookSecret ?? fileCfg.discord?.webhookSecret ?? "",
     },
   };
   return cfg;

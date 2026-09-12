@@ -49,17 +49,14 @@ public class ColorPickerComponent extends SettingComponent {
         float sat = hsb[1];
         float bright = hsb[2];
 
-        // Background (hover only)
         if (hovered) {
             NvgUtil.setColor(col, GuiTheme.current().pickerBg);
             NvgUtil.fillRounded(vg, col, x, y, width, getHeight(), GuiTheme.radius());
         }
 
-        // Label
         NvgUtil.setColor(col, fontColor | 0xFF000000);
         NvgUtil.drawText(vg, col, cs.getName(), x + 14f, y + 4.5f, 9.5f, NvgUtil.ALIGN_LEFT_TOP);
 
-        // Sharp Preview Swatch
         float swatchX = x + width - 20f;
         float swatchY = y + 3.5f;
         NvgUtil.setColor(col, GuiTheme.current().pickerBorder);
@@ -77,21 +74,19 @@ public class ColorPickerComponent extends SettingComponent {
         int solidRGB = Color.HSBtoRGB(hue, 1f, 1f) & 0xFFFFFF;
         int pickRGB = Color.HSBtoRGB(hue, sat, bright) & 0xFFFFFF;
 
-        // --- 2D saturation/brightness square -------------------------------
         NvgUtil.save(vg);
         NvgUtil.intersectScissor(vg, sx, sbY, boxW, sbH);
 
-        // Base: full saturation/brightness hue
         NvgUtil.setColor(col, 0xFF000000 | solidRGB);
         NvgUtil.fillRect(vg, col, sx, sbY, boxW, sbH);
-        // White fade left -> right
+
         NVGColor c1 = NVGColor.malloc();
         NVGColor c2 = NVGColor.malloc();
         try {
             NvgUtil.setColor(c1, 0xFFFFFFFF);
             NvgUtil.setColor(c2, 0x00FFFFFF);
             NvgUtil.fillGradient(vg, paint, c1, c2, sx, sbY, boxW, sbH, 0, false);
-            // Black fade bottom -> top
+
             NvgUtil.setColor(c1, 0x00000000);
             NvgUtil.setColor(c2, 0xFF000000);
             NvgUtil.fillGradient(vg, paint, c1, c2, sx, sbY, boxW, sbH, 0, true);
@@ -101,17 +96,14 @@ public class ColorPickerComponent extends SettingComponent {
         }
         NvgUtil.restore(vg);
 
-        // Border (sharp)
         NvgUtil.setColor(col, GuiTheme.current().pickerBorder);
         NvgUtil.strokeRect(vg, col, sx - 0.5f, sbY - 0.5f, boxW + 1f, sbH + 1f, 1f);
 
-        // Sharp Cursor
         float cursorX = sx + sat * boxW;
         float cursorY = sbY + (1f - bright) * sbH;
         NvgUtil.setColor(col, 0xFFFFFFFF);
         NvgUtil.strokeRect(vg, col, cursorX - 2.5f, cursorY - 2.5f, 5f, 5f, 1.2f);
 
-        // --- Hue bar --------------------------------------------------------
         float hueY = sbY + sbH + 6f;
         float hueH = 10f;
         int segments = 6;
@@ -133,30 +125,26 @@ public class ColorPickerComponent extends SettingComponent {
         NvgUtil.setColor(col, GuiTheme.current().pickerBorder);
         NvgUtil.strokeRect(vg, col, sx - 0.5f, hueY - 0.5f, boxW + 1f, hueH + 1f, 1f);
 
-        // Hue indicator (sharp bar)
         float hueIndicatorX = sx + hue * boxW;
         NvgUtil.setColor(col, 0xFFFFFFFF);
         NvgUtil.fillRect(vg, col, hueIndicatorX - 1f, hueY - 1f, 2f, hueH + 2f);
 
-        // --- Alpha bar --------------------------------------------------------
         float alphaY = hueY + hueH + 6f;
         float alphaH = 10f;
 
-        // Checkerboard
         int strips = 10;
         float stripW = boxW / strips;
         for (int i = 0; i < strips; i++) {
             NvgUtil.setColor(col, (i % 2 == 0) ? 0xFF888899 : 0xFFBBBBCC);
             NvgUtil.fillRect(vg, col, sx + i * stripW, alphaY, stripW, alphaH);
         }
-        // Overlay with current color at current alpha
+
         NvgUtil.setColor(col, 0xFF000000 | pickRGB, a / 255f);
         NvgUtil.fillRect(vg, col, sx, alphaY, boxW, alphaH);
 
         NvgUtil.setColor(col, GuiTheme.current().pickerBorder);
         NvgUtil.strokeRect(vg, col, sx - 0.5f, alphaY - 0.5f, boxW + 1f, alphaH + 1f, 1f);
 
-        // Alpha indicator (sharp bar)
         float alphaIndicatorX = sx + (a / 255f) * boxW;
         NvgUtil.setColor(col, 0xFFFFFFFF);
         NvgUtil.fillRect(vg, col, alphaIndicatorX - 1f, alphaY - 1f, 2f, alphaH + 2f);
@@ -174,7 +162,7 @@ public class ColorPickerComponent extends SettingComponent {
         int btn = event.buttonInfo().button();
 
         if (clickX >= x && clickX <= x + width && clickY >= y && clickY <= y + 18) {
-            if (btn == 1) { // Right click header toggles expand
+            if (btn == 1) {
                 expanded = !expanded;
                 return true;
             }
@@ -261,8 +249,6 @@ public class ColorPickerComponent extends SettingComponent {
         float sat = hsb[1];
         float bright = hsb[2];
 
-        // Absolute tracking: the cursor position maps directly onto the widget
-        // so dragging always follows the mouse, at any GUI scale.
         float boxW = Math.max(1f, width - BOX_MARGIN * 2);
         float sbY = y + 18f;
         float sbH = 50f;

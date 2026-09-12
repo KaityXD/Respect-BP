@@ -3,11 +3,6 @@ package kat.respect.b2.rotation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 
-/**
- * Port of Vape's RotationVectorMath: eye->target angle math with yaw
- * continuity, plus mouse-grid quantization so every rotation step is an
- * exact integer multiple of the sensitivity's mouse pixel.
- */
 public final class RotationVectorMath {
     public static final double DEGREES_TO_RADIANS = Math.PI / 180.0;
     public static final double RADIANS_TO_DEGREES = 180.0 / Math.PI;
@@ -23,11 +18,6 @@ public final class RotationVectorMath {
         return new Vec3(f2 * f3, f4, f * f3);
     }
 
-    /**
-     * Rotation from the eye position to a target point. When normalizeYaw is
-     * set and the target sits more than 90 degrees behind the current yaw, the
-     * pitch is clamped so the player never looks back over their shoulder.
-     */
     public static RotationAngles calculateRotation(Vec3 eye, Vec3 target, float currentYaw, boolean normalizeYaw) {
         double d0 = eye.x - target.x;
         double d1 = eye.y - target.y;
@@ -43,7 +33,6 @@ public final class RotationVectorMath {
         return new RotationAngles((float) yaw, (float) pitch);
     }
 
-    /** Wrapped yaw delta between two rotations. */
     public static RotationAngles subtract(RotationAngles from, RotationAngles to) {
         float yawDelta = Mth.wrapDegrees(to.getYaw()) - Mth.wrapDegrees(from.getYaw());
         if (yawDelta <= -180.0f) {
@@ -54,12 +43,6 @@ public final class RotationVectorMath {
         return new RotationAngles(yawDelta, to.getPitch() - from.getPitch());
     }
 
-    /**
-     * Snaps the desired target rotation onto the mouse-pixel grid of the
-     * current sensitivity. The returned yaw/pitch differ from the current
-     * rotation by an exact integer number of pixels, so the resulting packet
-     * deltas are always reachable by real mouse input.
-     */
     public static RotationAngles getFixedRotation(Vec3 eye, Vec3 target, float currentYaw, float currentPitch) {
         double dx = eye.x - target.x;
         double dy = eye.y - target.y;

@@ -31,17 +31,6 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.lwjgl.glfw.GLFW;
 
-/**
- * AutoCart ("our own"): flame-bow cart pvp. Places a rail + TNT minecart, then
- * draws the bow for {@code Charge Ticks} and releases a flaming arrow into the
- * cart — the arrow ignites the TNT cart and it blows up.
- *
- * Placement is never "AI": with Auto Aim ON the spot is picked next to the
- * locked target and every action is silent-aimed. With Auto Aim OFF no target
- * is scanned and no spot is chosen — the rail goes on the block under your
- * crosshair and you aim the shot yourself. The module only automates the
- * placement and the draw/release.
- */
 public final class AutoCart extends Module {
 
     private enum Step {
@@ -105,10 +94,6 @@ public final class AutoCart extends Module {
         tickSequence();
     }
 
-    // ===================================================================
-    //  Sequence
-    // ===================================================================
-
     private void startSequence() {
         if (autoAim.getValue()) {
             LivingEntity target = findTarget();
@@ -118,7 +103,7 @@ public final class AutoCart extends Module {
             }
             supportPos = findSupportBlock(target);
         } else {
-            // Manual: the rail goes exactly where the player is looking.
+
             supportPos = findLookedAtSupportBlock();
             if (supportPos == null) {
                 resetSequence();
@@ -213,8 +198,6 @@ public final class AutoCart extends Module {
     private void tickRelease() {
         if (!timer.delay(delay.getValue().floatValue() * 50f)) return;
 
-        // Aim first, then release in the same tick: the move packet carries the
-        // silent rotation and the release packet is processed right after it.
         aimAt(findCartAimPoint());
         mc.gameMode.releaseUsingItem(mc.player);
         mc.options.keyUse.setDown(false);
@@ -262,10 +245,6 @@ public final class AutoCart extends Module {
         AutoInventoryTotem.blocked = false;
     }
 
-    // ===================================================================
-    //  Aiming
-    // ===================================================================
-
     private void aimAt(Vec3 point) {
         if (!autoAim.getValue() || point == null) return;
         float[] rots = rotationsTo(point);
@@ -282,10 +261,6 @@ public final class AutoCart extends Module {
         float pitch = Mth.clamp((float) -Math.toDegrees(Math.atan2(dy, dist)), -90.0f, 90.0f);
         return new float[]{yaw, pitch};
     }
-
-    // ===================================================================
-    //  World queries
-    // ===================================================================
 
     private LivingEntity findTarget() {
         double rangeD = range.getValue();
@@ -316,7 +291,6 @@ public final class AutoCart extends Module {
         return best;
     }
 
-    /** Solid block to place the rail on: under the target's feet, then nearby. */
     private BlockPos findSupportBlock(LivingEntity target) {
         BlockPos feet = target.blockPosition();
         double reach = mc.player.blockInteractionRange() + 0.5;
@@ -340,7 +314,6 @@ public final class AutoCart extends Module {
         return best;
     }
 
-    /** The block under the crosshair: no target, no decision — place where you look. */
     private BlockPos findLookedAtSupportBlock() {
         double reach = mc.player.blockInteractionRange() + 0.5;
         Vec3 eyes = mc.player.getEyePosition();
@@ -386,7 +359,6 @@ public final class AutoCart extends Module {
         return Vec3.atCenterOf(railPos).add(0, 0.3, 0);
     }
 
-    /** Any hotbar slot holding a bow with the Flame enchantment. */
     private int findFlameBowSlot() {
         for (int i = 0; i < 9; i++) {
             ItemStack stack = mc.player.getInventory().getItem(i);

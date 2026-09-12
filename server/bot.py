@@ -44,11 +44,30 @@ ADMIN_TOKEN = CFG["adminToken"]
 GUILD_ID = int(DISCORD["guildId"])
 ADMIN_ROLE_ID = int(DISCORD["adminRoleId"]) if DISCORD.get("adminRoleId") else None
 ADMIN_USER_IDS = [int(u) for u in DISCORD.get("adminUserIds", [])]
-BUILD_CHANNEL_ID = int(DISCORD["buildChannelId"]) if DISCORD.get("buildChannelId") else 1541377973955858472
 BUILD_WEBHOOK_URL = DISCORD.get("buildWebhookUrl", "")
+AUTH_WEBHOOK_URL = DISCORD.get("authWebhookUrl", "") or BUILD_WEBHOOK_URL
+ALERT_WEBHOOK_URL = DISCORD.get("alertWebhookUrl", "") or AUTH_WEBHOOK_URL
+AUDIT_WEBHOOK_URL = DISCORD.get("auditWebhookUrl", "") or AUTH_WEBHOOK_URL
+BUYER_ROLE_ID = int(DISCORD["buyerRoleId"]) if DISCORD.get("buyerRoleId") else None
 
 bot = discord.Bot()
 
+def send_webhook(webhook_url: str, embed: discord.Embed, username: str = "Respect Sentinel") -> bool:
+    if not webhook_url or not webhook_url.startswith("https://"):
+        return False
+    try:
+        payload = json.dumps({"username": username, "embeds": [embed.to_dict()]}).encode()
+        req = urllib.request.Request(
+            webhook_url,
+            data=payload,
+            headers={"Content-Type": "application/json", "User-Agent": "RespectBot/2.0"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            return resp.status in (200, 204)
+    except Exception as e:
+        print(f"[bot] webhook send failed: {e}")
+        return False
 
 def api(path, method="GET", body=None):
     req = urllib.request.Request(
@@ -71,19 +90,16 @@ def api(path, method="GET", body=None):
     except Exception as e:
         return 0, {"error": str(e)}
 
-
 def fmt_expiry(ms):
     """Millisecond timestamp -> 'YYYY-MM-DD', or 'never' when absent."""
     if not ms:
         return "never"
     return datetime.datetime.fromtimestamp(ms / 1000, datetime.timezone.utc).strftime("%Y-%m-%d")
 
-
 def fmt_datetime(ms):
     if not ms:
         return "never"
     return datetime.datetime.fromtimestamp(ms / 1000, datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
-
 
 def is_admin(user: discord.User, member: discord.Member | None):
     if user.id in ADMIN_USER_IDS:
@@ -92,22 +108,15 @@ def is_admin(user: discord.User, member: discord.Member | None):
         return True
     return False
 
-
 def admin_only(ctx):
     member = ctx.guild.get_member(ctx.author.id) if ctx.guild else None
     return is_admin(ctx.author, member)
-
 
 @bot.event
 async def on_ready():
     print(f"[bot] logged in as {bot.user}")
     await bot.sync_commands(guild_ids=[GUILD_ID])
     print("[bot] slash commands registered")
-
-
-# ---------------------------------------------------------------------------
-# Pagination Engine
-# ---------------------------------------------------------------------------
 
 class PaginatorView(ui.View):
     def __init__(self, pages: list[discord.Embed], author_id: int, timeout: float = 180.0):
@@ -166,7 +175,6 @@ class PaginatorView(ui.View):
         await interaction.response.defer()
         await interaction.delete_original_response()
 
-
 def build_key_pages(keys_data: list[dict], title: str = "License Keys Browser") -> list[discord.Embed]:
     if not keys_data:
         embed = discord.Embed(
@@ -215,7 +223,6 @@ def build_key_pages(keys_data: list[dict], title: str = "License Keys Browser") 
         pages.append(embed)
 
     return pages
-
 
 def build_user_pages(users_data: list[dict], title: str = "Registered Users Browser") -> list[discord.Embed]:
     if not users_data:
@@ -267,11 +274,6 @@ def build_user_pages(users_data: list[dict], title: str = "Registered Users Brow
 
     return pages
 
-
-# ---------------------------------------------------------------------------
-# Modals for Actions
-# ---------------------------------------------------------------------------
-
 class GenKeyModal(ui.Modal):
     def __init__(self):
         super().__init__(title="Respect — Generate License Keys")
@@ -303,7 +305,6 @@ class GenKeyModal(ui.Modal):
         embed.set_footer(text="Distribute these keys to users to claim via /register")
         await interaction.response.send_message(embed=embed, ephemeral=True)
 
-
 class RevokeKeyModal(ui.Modal):
     def __init__(self, default_key: str = ""):
         super().__init__(title="Respect — Revoke License Key")
@@ -317,7 +318,6 @@ class RevokeKeyModal(ui.Modal):
 
     async def callback(self, interaction: discord.Interaction):
         raw = self.children[0].value.strip()
-        # Compute sha256 hex if standard raw key
         if raw.upper().startswith("RESPECT-"):
             key_hash = hashlib.sha256(raw.upper().encode()).hexdigest()
         else:
@@ -334,7 +334,6 @@ class RevokeKeyModal(ui.Modal):
             await interaction.response.send_message(embed=embed, ephemeral=True)
         else:
             await interaction.response.send_message(f"❌ {data.get('message') or 'Key not found or could not be revoked'}", ephemeral=True)
-
 
 class DeleteKeyModal(ui.Modal):
     def __init__(self, default_key: str = ""):
@@ -366,7 +365,6 @@ class DeleteKeyModal(ui.Modal):
         else:
             await interaction.response.send_message(f"❌ {data.get('message') or 'Key not found'}", ephemeral=True)
 
-
 class BanUserModal(ui.Modal):
     def __init__(self, default_user: str = ""):
         super().__init__(title="Respect — Ban User Account")
@@ -394,7 +392,6 @@ class BanUserModal(ui.Modal):
         else:
             await interaction.response.send_message(f"❌ {data.get('message') or 'Account not found'}", ephemeral=True)
 
-
 class UnbanUserModal(ui.Modal):
     def __init__(self, default_user: str = ""):
         super().__init__(title="Respect — Unban User Account")
@@ -414,7 +411,6 @@ class UnbanUserModal(ui.Modal):
         else:
             await interaction.response.send_message(f"❌ {data.get('message') or 'Account not found'}", ephemeral=True)
 
-
 class ResetHwidModal(ui.Modal):
     def __init__(self, default_user: str = ""):
         super().__init__(title="Respect — Reset User HWID Binding")
@@ -433,7 +429,6 @@ class ResetHwidModal(ui.Modal):
             await interaction.response.send_message(embed=embed, ephemeral=True)
         else:
             await interaction.response.send_message(f"❌ {data.get('message') or 'Account not found'}", ephemeral=True)
-
 
 class DeleteUserModal(ui.Modal):
     def __init__(self, default_user: str = ""):
@@ -459,7 +454,6 @@ class DeleteUserModal(ui.Modal):
         else:
             await interaction.response.send_message(f"❌ {data.get('message') or 'Account not found'}", ephemeral=True)
 
-
 class LookupUserModal(ui.Modal):
     def __init__(self):
         super().__init__(title="Respect — Lookup Account")
@@ -474,11 +468,6 @@ class LookupUserModal(ui.Modal):
         embed = build_user_card_embed(a)
         view = UserCardView(username=a["username"], is_banned=a.get("banned", False), author_id=interaction.user.id)
         await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
-
-
-# ---------------------------------------------------------------------------
-# User Card & Interactive Quick Actions
-# ---------------------------------------------------------------------------
 
 def build_user_card_embed(a: dict) -> discord.Embed:
     u = a.get("user")
@@ -512,7 +501,6 @@ def build_user_card_embed(a: dict) -> discord.Embed:
     embed.set_footer(text="Respect Client • Account Administration")
     return embed
 
-
 class UserCardView(ui.View):
     def __init__(self, username: str, is_banned: bool, author_id: int):
         super().__init__(timeout=120.0)
@@ -520,7 +508,6 @@ class UserCardView(ui.View):
         self.is_banned = is_banned
         self.author_id = author_id
 
-        # Adjust ban button label
         self.ban_btn.label = "Unban User" if is_banned else "Ban User"
         self.ban_btn.style = discord.ButtonStyle.success if is_banned else discord.ButtonStyle.danger
         self.ban_btn.emoji = "🔓" if is_banned else "🔨"
@@ -571,11 +558,6 @@ class UserCardView(ui.View):
     @ui.button(label="Delete Account", emoji="❌", style=discord.ButtonStyle.danger, row=0)
     async def delete_btn(self, button: ui.Button, interaction: discord.Interaction):
         await interaction.response.send_modal(DeleteUserModal(default_user=self.username))
-
-
-# ---------------------------------------------------------------------------
-# Master Manager Dashboard Menu (/manage, /admin, /panel)
-# ---------------------------------------------------------------------------
 
 class ManagerDashboardView(ui.View):
     def __init__(self, author_id: int):
@@ -683,7 +665,6 @@ class ManagerDashboardView(ui.View):
         embed = build_dashboard_embed()
         await interaction.response.edit_message(embed=embed, view=self)
 
-
 def build_dashboard_embed() -> discord.Embed:
     status, stats = api("/api/admin/stats")
     if status != 200:
@@ -725,7 +706,6 @@ def build_dashboard_embed() -> discord.Embed:
     embed.set_footer(text="Respect Administration Console • Real-time Auth KV")
     return embed
 
-
 @bot.slash_command(
     name="manage",
     guild_ids=[GUILD_ID],
@@ -738,7 +718,6 @@ async def manage_command(ctx: discord.ApplicationContext):
     view = ManagerDashboardView(author_id=ctx.author.id)
     await ctx.respond(embed=embed, view=view, ephemeral=True)
 
-
 @bot.slash_command(
     name="admin",
     guild_ids=[GUILD_ID],
@@ -746,11 +725,6 @@ async def manage_command(ctx: discord.ApplicationContext):
 )
 async def admin_dashboard_command(ctx: discord.ApplicationContext):
     await manage_command(ctx)
-
-
-# ---------------------------------------------------------------------------
-# Individual Slash Commands
-# ---------------------------------------------------------------------------
 
 @bot.slash_command(name="genkey", guild_ids=[GUILD_ID], description="(Admin) Create license keys")
 async def genkey(
@@ -773,7 +747,6 @@ async def genkey(
     )
     await ctx.respond(embed=embed, ephemeral=True)
 
-
 @bot.slash_command(name="revoke", guild_ids=[GUILD_ID], description="(Admin) Revoke a license key immediately")
 async def revoke(ctx: discord.ApplicationContext, key: discord.Option(str, "License key (RESPECT-XXXX...) or key hash")):
     if not admin_only(ctx):
@@ -786,7 +759,6 @@ async def revoke(ctx: discord.ApplicationContext, key: discord.Option(str, "Lice
     else:
         await ctx.respond(f"❌ {data.get('message') or 'Key not found'}", ephemeral=True)
 
-
 @bot.slash_command(name="delete-key", guild_ids=[GUILD_ID], description="(Admin) Permanently delete a license key from DB")
 async def delete_key(ctx: discord.ApplicationContext, key: discord.Option(str, "License key or key hash")):
     if not admin_only(ctx):
@@ -798,7 +770,6 @@ async def delete_key(ctx: discord.ApplicationContext, key: discord.Option(str, "
         await ctx.respond(f"✅ Key `{key_hash[:16]}…` permanently deleted from database.", ephemeral=True)
     else:
         await ctx.respond(f"❌ {data.get('message') or 'Key not found'}", ephemeral=True)
-
 
 @bot.slash_command(name="keys", guild_ids=[GUILD_ID], description="(Admin) Browse license keys with pagination")
 async def keys(
@@ -833,7 +804,6 @@ async def keys(
     paginator = PaginatorView(pages, author_id=ctx.author.id)
     await ctx.respond(embed=pages[0], view=paginator, ephemeral=True)
 
-
 @bot.slash_command(name="users", guild_ids=[GUILD_ID], description="(Admin) Browse registered users with pagination")
 async def users(
     ctx: discord.ApplicationContext,
@@ -865,7 +835,6 @@ async def users(
     paginator = PaginatorView(pages, author_id=ctx.author.id)
     await ctx.respond(embed=pages[0], view=paginator, ephemeral=True)
 
-
 @bot.slash_command(name="reset-hwid", guild_ids=[GUILD_ID], description="(Admin) Allow an account to rebind to a new machine")
 async def reset_hwid(ctx: discord.ApplicationContext, user: discord.Option(str, "Account username")):
     if not admin_only(ctx):
@@ -875,7 +844,6 @@ async def reset_hwid(ctx: discord.ApplicationContext, user: discord.Option(str, 
         await ctx.respond(f"✅ HWID reset for `{user.lower()}`. Next login from any machine rebinds the account.", ephemeral=True)
     else:
         await ctx.respond(f"❌ {data.get('message') or 'Account not found'}", ephemeral=True)
-
 
 @bot.slash_command(name="rekey", guild_ids=[GUILD_ID], description="(Admin) Swap the license key on an existing account")
 async def rekey(ctx: discord.ApplicationContext, user: discord.Option(str, "Account username"), key: discord.Option(str, "New license key")):
@@ -887,7 +855,6 @@ async def rekey(ctx: discord.ApplicationContext, user: discord.Option(str, "Acco
     else:
         await ctx.respond(f"❌ {data.get('message') or 'Rekey failed'}", ephemeral=True)
 
-
 @bot.slash_command(name="ban", guild_ids=[GUILD_ID], description="(Admin) Ban an account")
 async def ban(
     ctx: discord.ApplicationContext,
@@ -898,10 +865,20 @@ async def ban(
         return await ctx.respond("❌ Admin only.", ephemeral=True)
     status, data = api(f"/api/admin/accounts/{user.lower()}/ban", "POST", {"reason": reason})
     if status == 200:
+        if BUYER_ROLE_ID and ctx.guild:
+            try:
+                acc_status, acc_data = api(f"/api/admin/accounts/{user.lower()}")
+                if acc_status == 200 and acc_data.get("discordUserId"):
+                    mem = ctx.guild.get_member(int(acc_data["discordUserId"]))
+                    if mem:
+                        role = ctx.guild.get_role(BUYER_ROLE_ID)
+                        if role and role in mem.roles:
+                            await mem.remove_roles(role, reason="Respect Account Banned")
+            except Exception as e:
+                print(f"[bot] error revoking role on ban: {e}")
         await ctx.respond(f"✅ Banned `{user.lower()}`. Reason: `{reason or 'None'}`.", ephemeral=True)
     else:
         await ctx.respond(f"❌ {data.get('message') or 'Account not found'}", ephemeral=True)
-
 
 @bot.slash_command(name="unban", guild_ids=[GUILD_ID], description="(Admin) Unban an account")
 async def unban(ctx: discord.ApplicationContext, user: discord.Option(str, "Account username")):
@@ -913,7 +890,6 @@ async def unban(ctx: discord.ApplicationContext, user: discord.Option(str, "Acco
     else:
         await ctx.respond(f"❌ {data.get('message') or 'Account not found'}", ephemeral=True)
 
-
 @bot.slash_command(name="delete-user", guild_ids=[GUILD_ID], description="(Admin) Permanently delete an account and free its key")
 async def delete_user(ctx: discord.ApplicationContext, user: discord.Option(str, "Account username")):
     if not admin_only(ctx):
@@ -923,7 +899,6 @@ async def delete_user(ctx: discord.ApplicationContext, user: discord.Option(str,
         await ctx.respond(f"✅ Account `{user.lower()}` has been deleted and its key returned to unclaimed pool.", ephemeral=True)
     else:
         await ctx.respond(f"❌ {data.get('message') or 'Account not found'}", ephemeral=True)
-
 
 @bot.slash_command(name="userinfo", guild_ids=[GUILD_ID], description="(Admin) Full account status with action buttons")
 async def userinfo(ctx: discord.ApplicationContext, user: discord.Option(str, "Account username")):
@@ -936,11 +911,6 @@ async def userinfo(ctx: discord.ApplicationContext, user: discord.Option(str, "A
     embed = build_user_card_embed(a)
     view = UserCardView(username=a["username"], is_banned=a.get("banned", False), author_id=ctx.author.id)
     await ctx.respond(embed=embed, view=view, ephemeral=True)
-
-
-# ---------------------------------------------------------------------------
-# /register — modal flow
-# ---------------------------------------------------------------------------
 
 class RegisterModal(ui.Modal):
     def __init__(self, key: str):
@@ -962,8 +932,19 @@ class RegisterModal(ui.Modal):
                             "discordUserId": str(interaction.user.id),
                             "discordTag": str(interaction.user)})
         if status == 201:
+            role_msg = ""
+            if BUYER_ROLE_ID and interaction.guild:
+                try:
+                    member = interaction.guild.get_member(interaction.user.id)
+                    if member:
+                        role = interaction.guild.get_role(BUYER_ROLE_ID)
+                        if role and role not in member.roles:
+                            await member.add_roles(role, reason="Respect License Claimed")
+                            role_msg = "\n🎉 **Role Assigned**: You have been granted the Customer role!"
+                except Exception as e:
+                    print(f"[bot] failed to assign role: {e}")
             await interaction.response.send_message(
-                f"✅ Account created!\n\nUsername: `{username}`\n\n"
+                f"✅ Account created!\n\nUsername: `{username}`{role_msg}\n\n"
                 "You can now log in two ways:\n"
                 "• terminal — the client asks for your username and password\n"
                 "• no terminal? run `/login` and paste your HWID — the client unlocks itself.\n"
@@ -971,7 +952,6 @@ class RegisterModal(ui.Modal):
         else:
             await interaction.response.send_message(
                 f"❌ {data.get('message') or data.get('error') or 'failed'}", ephemeral=True)
-
 
 @bot.slash_command(name="register", guild_ids=[GUILD_ID], description="Claim your Respect key and create your account")
 async def register(ctx: discord.ApplicationContext, key: str):
@@ -985,11 +965,6 @@ async def register(ctx: discord.ApplicationContext, key: str):
     if data["status"] != "UNCLAIMED":
         return await ctx.respond("❌ This key was already claimed.", ephemeral=True)
     await ctx.send_modal(RegisterModal(key))
-
-
-# ---------------------------------------------------------------------------
-# /login — passwordless launch via HWID (no terminal needed)
-# ---------------------------------------------------------------------------
 
 class LoginModal(ui.Modal):
     def __init__(self):
@@ -1014,18 +989,11 @@ class LoginModal(ui.Modal):
             await interaction.response.send_message(
                 f"❌ {data.get('message') or data.get('error') or 'authorization failed'}", ephemeral=True)
 
-
 @bot.slash_command(name="login", guild_ids=[GUILD_ID], description="Authorize this machine to launch the client (no terminal needed)")
 async def login(ctx: discord.ApplicationContext):
     await ctx.send_modal(LoginModal())
 
-
-# ---------------------------------------------------------------------------
-# Config sharing — account-scoped, shareable by code
-# ---------------------------------------------------------------------------
-
 config_group = bot.create_group("config", "Respect config sharing", guild_ids=[GUILD_ID])
-
 
 @config_group.command(name="list", description="List your shared configs")
 async def config_list(ctx: discord.ApplicationContext):
@@ -1042,7 +1010,6 @@ async def config_list(ctx: discord.ApplicationContext):
             ephemeral=True)
     lines = [f"• `{c['name']}` — code `{c['shareCode']}`" for c in cfgs]
     await ctx.respond("Your shared configs:\n" + "\n".join(lines), ephemeral=True)
-
 
 @config_group.command(name="upload", description="Store a config under your account and get a share code")
 async def config_upload(ctx: discord.ApplicationContext,
@@ -1071,7 +1038,6 @@ async def config_upload(ctx: discord.ApplicationContext,
         f"Import in-game with `.config import {data['shareCode']}`",
         ephemeral=True)
 
-
 @config_group.command(name="get", description="Fetch any shared config by code")
 async def config_get(ctx: discord.ApplicationContext, code: str):
     status, data = api("/api/admin/configs/fetch", "POST", {"code": code})
@@ -1084,7 +1050,6 @@ async def config_get(ctx: discord.ApplicationContext, code: str):
         file=discord.File(io.BytesIO(data["content"].encode("utf-8")), filename=filename),
         ephemeral=True)
 
-
 @config_group.command(name="delete", description="Delete one of your shared configs")
 async def config_delete(ctx: discord.ApplicationContext, name: str):
     status, data = api("/api/admin/configs/delete", "POST", {
@@ -1094,11 +1059,6 @@ async def config_delete(ctx: discord.ApplicationContext, name: str):
     if status != 200:
         return await ctx.respond(f"❌ {data.get('message') or 'config not found'}", ephemeral=True)
     await ctx.respond(f"✅ Deleted config `{name}`.", ephemeral=True)
-
-
-# ---------------------------------------------------------------------------
-# /review — Client review command
-# ---------------------------------------------------------------------------
 
 class ReviewModal(ui.Modal):
     def __init__(self, stars: int):
@@ -1133,7 +1093,6 @@ class ReviewModal(ui.Modal):
             ephemeral=False
         )
 
-
 @bot.slash_command(
     name="review",
     guild_ids=[GUILD_ID],
@@ -1154,11 +1113,6 @@ async def review(
     )
 ):
     await ctx.send_modal(ReviewModal(stars=rating))
-
-
-# ---------------------------------------------------------------------------
-# Build Commands (/latest, /postbuild)
-# ---------------------------------------------------------------------------
 
 def find_latest_jar() -> Path | None:
     candidates_dirs = [
@@ -1181,7 +1135,6 @@ def find_latest_jar() -> Path | None:
                 return jars[0]
     return None
 
-
 def get_git_info() -> dict:
     root = Path(__file__).resolve().parent.parent
     info = {"hash": "latest", "branch": "main", "message": "Latest build", "author": "Respect Dev"}
@@ -1193,7 +1146,6 @@ def get_git_info() -> dict:
     except Exception:
         pass
     return info
-
 
 def create_build_embed(jar_path: Path, notes: str = None) -> discord.Embed:
     jar_bytes = jar_path.read_bytes()
@@ -1222,7 +1174,6 @@ def create_build_embed(jar_path: Path, notes: str = None) -> discord.Embed:
     embed.add_field(name="🛡️ SHA-256", value=f"`{sha256_hash}`", inline=False)
     embed.set_footer(text="Respect v2 • Fabric 1.21.4 (MC 26.1.2)")
     return embed
-
 
 @bot.slash_command(
     name="postbuild",
@@ -1259,6 +1210,89 @@ async def post_build(
     )
     await ctx.respond(f"✅ Published build `{jar_path.name}` to {channel.mention} ([Jump to message]({msg.jump_url}))", ephemeral=True)
 
+@bot.slash_command(name="stats", guild_ids=[GUILD_ID], description="View Respect licensing server statistics")
+async def server_stats(ctx: discord.ApplicationContext):
+    status, data = api("/api/admin/stats", "GET")
+    if status != 200:
+        return await ctx.respond("❌ Failed to fetch stats from auth server.", ephemeral=True)
+
+    embed = discord.Embed(
+        title="📊 Respect Auth Sentinel — Statistics",
+        color=0x3498db,
+        timestamp=datetime.datetime.now(datetime.timezone.utc)
+    )
+    embed.add_field(name="🔑 Total Keys", value=str(data.get("totalKeys", 0)), inline=True)
+    embed.add_field(name="✨ Unclaimed Keys", value=str(data.get("unclaimedKeys", 0)), inline=True)
+    embed.add_field(name="🔒 Claimed Keys", value=str(data.get("claimedKeys", 0)), inline=True)
+    embed.add_field(name="🚫 Revoked Keys", value=str(data.get("revokedKeys", 0)), inline=True)
+    embed.add_field(name="👥 Active Users", value=str(data.get("activeUsers", 0)), inline=True)
+    embed.add_field(name="⛔ Banned Users", value=str(data.get("bannedAccounts", 0)), inline=True)
+    embed.add_field(name="💻 Bound Hardware", value=str(data.get("totalUsers", 0)), inline=True)
+    embed.set_footer(text="Respect Sentinel Security Core")
+    await ctx.respond(embed=embed, ephemeral=False)
+
+@bot.slash_command(name="lookup", guild_ids=[GUILD_ID], description="(Admin) Look up an account or license key")
+async def lookup_cmd(
+    ctx: discord.ApplicationContext,
+    query: discord.Option(str, "Username or license key")
+):
+    if not admin_only(ctx):
+        return await ctx.respond("❌ Admin only.", ephemeral=True)
+
+    query = query.strip()
+    embed = discord.Embed(title=f"🔍 Lookup: `{query}`", color=0x3498db)
+
+    k_status, k_data = api("/api/admin/keys/lookup", "POST", {"key": query})
+    if k_status == 200:
+        embed.add_field(name="Type", value="License Key", inline=True)
+        embed.add_field(name="Plan", value=f"`{k_data.get('plan')}`", inline=True)
+        embed.add_field(name="Status", value=f"`{k_data.get('status')}`", inline=True)
+        embed.add_field(name="Expires", value=fmt_datetime(k_data.get("expiresAt")), inline=True)
+        embed.add_field(name="Discord Tag", value=f"`{k_data.get('discordTag') or 'None'}`", inline=True)
+        return await ctx.respond(embed=embed, ephemeral=True)
+
+    u_status, u_data = api(f"/api/admin/accounts/{query.lower()}")
+    if u_status == 200:
+        embed.add_field(name="Type", value="User Account", inline=True)
+        embed.add_field(name="Username", value=f"`{u_data.get('username')}`", inline=True)
+        embed.add_field(name="Plan", value=f"`{u_data.get('plan')}`", inline=True)
+        embed.add_field(name="Banned", value="`Yes`" if u_data.get("banned") else "`No`", inline=True)
+        embed.add_field(name="Bound HWID", value=f"`{u_data.get('hwidHash', 'None')[:16]}…`", inline=True)
+        embed.add_field(name="Discord User", value=f"<@{u_data.get('discordUserId')}>" if u_data.get("discordUserId") else "`None`", inline=True)
+        return await ctx.respond(embed=embed, ephemeral=True)
+
+    await ctx.respond(f"❌ Nothing found matching `{query}`.", ephemeral=True)
+
+@bot.slash_command(name="webhook-test", guild_ids=[GUILD_ID], description="(Admin) Test configured Discord webhooks")
+async def webhook_test_cmd(ctx: discord.ApplicationContext):
+    if not admin_only(ctx):
+        return await ctx.respond("❌ Admin only.", ephemeral=True)
+
+    test_embed = discord.Embed(
+        title="🔔 Discord Webhook Test",
+        description="Testing Respect Webhook notification channels.",
+        color=0x2ecc71,
+        timestamp=datetime.datetime.now(datetime.timezone.utc)
+    )
+    test_embed.add_field(name="Triggered By", value=str(ctx.author), inline=True)
+    test_embed.add_field(name="Status", value="Operational", inline=True)
+
+    results = []
+    if AUTH_WEBHOOK_URL:
+        ok = send_webhook(AUTH_WEBHOOK_URL, test_embed, username="Respect Auth Test")
+        results.append(f"• Auth Webhook: {'✅ Success' if ok else '❌ Failed'}")
+    else:
+        results.append("• Auth Webhook: ⚠️ Not configured")
+
+    if ALERT_WEBHOOK_URL and ALERT_WEBHOOK_URL != AUTH_WEBHOOK_URL:
+        ok = send_webhook(ALERT_WEBHOOK_URL, test_embed, username="Respect Alert Test")
+        results.append(f"• Alert Webhook: {'✅ Success' if ok else '❌ Failed'}")
+
+    if BUILD_WEBHOOK_URL and BUILD_WEBHOOK_URL not in (AUTH_WEBHOOK_URL, ALERT_WEBHOOK_URL):
+        ok = send_webhook(BUILD_WEBHOOK_URL, test_embed, username="Respect Build Test")
+        results.append(f"• Build Webhook: {'✅ Success' if ok else '❌ Failed'}")
+
+    await ctx.respond("Webhook Test Results:\n" + "\n".join(results), ephemeral=True)
 
 if __name__ == "__main__":
     if not DISCORD.get("enabled") or not DISCORD.get("botToken"):

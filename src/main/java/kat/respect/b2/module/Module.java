@@ -29,8 +29,6 @@ public abstract class Module {
         this.key = key;
     }
 
-    // ---- lifecycle ----
-
     public final void toggle() {
         setEnabled(!enabled);
     }
@@ -54,7 +52,6 @@ public abstract class Module {
         }
     }
 
-    /** Sets the enabled state without firing onEnable/onDisable (used when loading configs). */
     public final void setEnabledStatus(boolean enabled) {
         this.enabled = enabled;
     }
@@ -64,8 +61,6 @@ public abstract class Module {
 
     protected void onDisable() {
     }
-
-    // ---- settings ----
 
     protected void addSetting(Setting<?> setting) {
         settings.add(setting);
@@ -77,7 +72,6 @@ public abstract class Module {
         }
     }
 
-    /** Public variant used by framework-defined settings holders (bridge layer). */
     public void addPublicSettings(Setting<?>... settings) {
         addSettings(settings);
     }
@@ -93,8 +87,6 @@ public abstract class Module {
         }
         return null;
     }
-
-    // ---- accessors ----
 
     public String getName() {
         return name;

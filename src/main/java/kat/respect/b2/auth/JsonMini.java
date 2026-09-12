@@ -1,10 +1,5 @@
 package kat.respect.b2.auth;
 
-/**
- * Minimal flat-JSON reader used by the standalone auth terminal (which runs
- * without Gson on its classpath). Only needs string/number values from flat
- * objects — exactly the shapes this auth protocol produces.
- */
 final class JsonMini {
 
     static String strVal(String json, String key) {
@@ -44,7 +39,7 @@ final class JsonMini {
             }
             return sb.toString();
         }
-        // bare value (number/bool/null)
+
         int end = start;
         while (end < json.length() && ",}] \t\n".indexOf(json.charAt(end)) < 0) end++;
         return json.substring(start, end);
