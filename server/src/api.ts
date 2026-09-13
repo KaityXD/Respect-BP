@@ -520,9 +520,10 @@ export async function adminCreateKeys(req: Request): Promise<Response> {
   return json(req, 201, { created });
 }
 
-export async function adminListKeys(_req: Request): Promise<Response> {
+export async function adminListKeys(req: Request): Promise<Response> {
+  requireAdmin(req);
   const keys = await db.listKeys();
-  return json(_req, 200, {
+  return json(req, 200, {
     keys: keys.map((k) => ({
       id: k.id,
       keyHash: k.keyHash,
@@ -601,13 +602,14 @@ export async function adminGetStats(req: Request): Promise<Response> {
   });
 }
 
-export async function adminListUsers(_req: Request): Promise<Response> {
+export async function adminListUsers(req: Request): Promise<Response> {
+  requireAdmin(req);
   const users = await db.listUsers();
   const accounts = await db.listAccounts();
   const keys = await db.listKeys();
   const keyById = new Map(keys.map((k) => [k.id, k]));
   const accByName = new Map(accounts.map((a) => [a.username, a]));
-  return json(_req, 200, {
+  return json(req, 200, {
     users: users.map((u) => {
       const acc = accByName.get(u.accountId);
       const key = acc ? keyById.get(acc.keyId) : undefined;
