@@ -64,6 +64,7 @@ public final class ControlFlowFlattener {
         }
 
         // Check local variable slots consistency across basic blocks
+        // Restrict local variables beyond parameters to primitive types to guarantee zero type decay in JVM verifier
         int paramCount = (Type.getArgumentsAndReturnSizes(mn.desc) >> 2) - 1;
         if ((mn.access & Opcodes.ACC_STATIC) != 0) {
             paramCount--;
@@ -77,6 +78,12 @@ public final class ControlFlowFlattener {
                 if (slot >= f.getLocals()) break;
                 BasicValue v = f.getLocal(slot);
                 if (v != null && v != BasicValue.UNINITIALIZED_VALUE) {
+                    if (v.getType() != null) {
+                        int sort = v.getType().getSort();
+                        if (sort == Type.OBJECT || sort == Type.ARRAY) {
+                            return false; // Skip methods with non-primitive local variables to prevent verifier type decay
+                        }
+                    }
                     if (slotTypes[slot] == null) {
                         slotTypes[slot] = v;
                     } else if (!slotTypes[slot].equals(v)) {

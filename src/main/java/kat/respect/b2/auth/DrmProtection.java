@@ -15,9 +15,14 @@ import java.util.Random;
 public final class DrmProtection {
 
     private static volatile boolean watchdogStarted = false;
+    private static volatile boolean authorizedInjector = false;
     private static final Random RND = new Random();
 
     private DrmProtection() {}
+
+    public static void setAuthorizedInjector(boolean auth) {
+        authorizedInjector = auth;
+    }
 
     public static void init() {
         applyJvmLockdowns();
@@ -51,6 +56,7 @@ public final class DrmProtection {
     }
 
     private static boolean isJvmDebugOrAgentPresent() {
+        if (authorizedInjector) return false;
         try {
             RuntimeMXBean runtime = ManagementFactory.getRuntimeMXBean();
             List<String> args = runtime.getInputArguments();

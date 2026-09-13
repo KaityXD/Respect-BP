@@ -69,6 +69,18 @@ processResources {
     }
 }
 
+jar {
+    manifest {
+        attributes([
+            'Main-Class': 'kat.respect.b2.injector.RespectInjector',
+            'Agent-Class': 'kat.respect.b2.injector.RespectAgent',
+            'Can-Retransform-Classes': 'true',
+            'Can-Redefine-Classes': 'true',
+            'Fabric-Loom-Remap-Type': 'static'
+        ])
+    }
+}
+
 tasks.register('buildNativeGuard') {
     group = 'respect'
     description = 'Compiles the native HotSpot memory verification C library'
@@ -264,8 +276,17 @@ tasks.register('obfuscate', JavaExec) {
         '--in', builtJar.get().asFile.absolutePath,
         '--out', obfJar.get().asFile.absolutePath,
         '--exclude', 'kat/respect/b2/mixin/',
-        '--exclude', 'kat/respect/b2/RespectB2Mod'
+        '--exclude', 'kat/respect/b2/RespectB2Mod',
+        '--exclude', 'kat/respect/b2/injector/'
     ]
+}
+
+tasks.register('inject', JavaExec) {
+    group = 'respect'
+    description = 'Launches the Respect v2 dynamic runtime injector'
+    dependsOn 'obfuscate'
+    classpath = files(obfJar.get().asFile)
+    mainClass = 'kat.respect.b2.injector.RespectInjector'
 }
 
 tasks.register('obfuscateProGuard', JavaExec) {

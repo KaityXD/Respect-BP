@@ -30,9 +30,10 @@ public final class PearlCatch extends Module {
     private final KeySetting highActivateKey = new KeySetting("High Pearl Catch", GLFW.GLFW_KEY_UNKNOWN);
     private final KeySetting lowActivateKey = new KeySetting("Low Pearl Catch", GLFW.GLFW_KEY_UNKNOWN);
     private final KeySetting instantActivateKey = new KeySetting("Instant Pearl Catch", GLFW.GLFW_KEY_UNKNOWN);
+    private final KeySetting asyncActivateKey = new KeySetting("Async Pearl Catch", GLFW.GLFW_KEY_UNKNOWN);
 
     public enum AimMath {
-        REGULAR, BLATANT, WINDMOUSE
+        REGULAR, BLATANT, WINDMOUSE, ASYNC_LOCATOR
     }
 
     public enum PearlAim {
@@ -42,16 +43,19 @@ public final class PearlCatch extends Module {
     private boolean highKeyWasDown = false;
     private boolean lowKeyWasDown = false;
     private boolean instantKeyWasDown = false;
+    private boolean asyncKeyWasDown = false;
 
     private final PearlAimCalculator aimCalc = new PearlAimCalculator(this);
     private final NormalPearlCatchMode normalMode = new NormalPearlCatchMode(this, aimCalc);
     private final InstantPearlCatchMode instantMode = new InstantPearlCatchMode(this);
+    private final kat.respect.b2.module.modules.movement.pearlcatch.AsyncLocatorPearlCatchMode asyncMode =
+            new kat.respect.b2.module.modules.movement.pearlcatch.AsyncLocatorPearlCatchMode(this);
 
     public PearlCatch() {
         super("PearlCatch", "Catches your own thrown ender pearl in mid-air", Category.MOVEMENT);
         silentAim.setVisibility(autoAim::getValue);
         addSettings(autoAim, aimMath, pearlAim, silentAim, highDelay, predictionTicks, switchBack,
-                highActivateKey, lowActivateKey, instantActivateKey);
+                highActivateKey, lowActivateKey, instantActivateKey, asyncActivateKey);
     }
 
     @Override
@@ -61,6 +65,7 @@ public final class PearlCatch extends Module {
         aimCalc.cleanupRotation();
         normalMode.resetState(false);
         instantMode.resetInstantState();
+        asyncMode.resetState(false);
     }
 
     @EventHandler
@@ -70,12 +75,18 @@ public final class PearlCatch extends Module {
 
         handleActivationKeys();
         instantMode.handleTick();
+        asyncMode.handleTick();
     }
 
     @EventHandler
     public void onMotion(MotionEvent event) {
         if (event.getState() != MotionEvent.State.PRE) return;
         if (mc.player == null || mc.level == null) return;
+
+        if (!asyncMode.isIdle()) {
+            asyncMode.onMotionPre();
+            return;
+        }
 
         if (instantMode.onMotionPre()) {
             return;
@@ -88,6 +99,7 @@ public final class PearlCatch extends Module {
         boolean highKeyDown = KeyUtils.isKeyPressed(highActivateKey.getValue());
         boolean lowKeyDown = KeyUtils.isKeyPressed(lowActivateKey.getValue());
         boolean instantKeyDown = KeyUtils.isKeyPressed(instantActivateKey.getValue());
+        boolean asyncKeyDown = KeyUtils.isKeyPressed(asyncActivateKey.getValue());
 
         if (highKeyDown && !highKeyWasDown) {
             normalMode.startNormalSequence(NormalPearlCatchMode.NormalMode.HIGH);
@@ -98,10 +110,14 @@ public final class PearlCatch extends Module {
         if (instantKeyDown && !instantKeyWasDown) {
             instantMode.startInstantSequence();
         }
+        if (asyncKeyDown && !asyncKeyWasDown) {
+            asyncMode.startAsyncSequence();
+        }
 
         highKeyWasDown = highKeyDown;
         lowKeyWasDown = lowKeyDown;
         instantKeyWasDown = instantKeyDown;
+        asyncKeyWasDown = asyncKeyDown;
     }
 
     public BooleanSetting getAutoAim() { return autoAim; }
@@ -114,8 +130,10 @@ public final class PearlCatch extends Module {
     public KeySetting getHighActivateKey() { return highActivateKey; }
     public KeySetting getLowActivateKey() { return lowActivateKey; }
     public KeySetting getInstantActivateKey() { return instantActivateKey; }
+    public KeySetting getAsyncActivateKey() { return asyncActivateKey; }
 
     public NormalPearlCatchMode getNormalMode() { return normalMode; }
     public InstantPearlCatchMode getInstantMode() { return instantMode; }
+    public kat.respect.b2.module.modules.movement.pearlcatch.AsyncLocatorPearlCatchMode getAsyncMode() { return asyncMode; }
     public PearlAimCalculator getAimCalc() { return aimCalc; }
 }
