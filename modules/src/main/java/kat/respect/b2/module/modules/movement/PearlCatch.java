@@ -102,10 +102,18 @@ public final class PearlCatch extends Module {
         boolean asyncKeyDown = KeyUtils.isKeyPressed(asyncActivateKey.getValue());
 
         if (highKeyDown && !highKeyWasDown) {
-            normalMode.startNormalSequence(NormalPearlCatchMode.NormalMode.HIGH);
+            if (aimMath.getValue() == AimMath.ASYNC_LOCATOR) {
+                asyncMode.startAsyncSequence();
+            } else {
+                normalMode.startNormalSequence(NormalPearlCatchMode.NormalMode.HIGH);
+            }
         }
         if (lowKeyDown && !lowKeyWasDown) {
-            normalMode.startNormalSequence(NormalPearlCatchMode.NormalMode.LOW);
+            if (aimMath.getValue() == AimMath.ASYNC_LOCATOR) {
+                asyncMode.startAsyncSequence();
+            } else {
+                normalMode.startNormalSequence(NormalPearlCatchMode.NormalMode.LOW);
+            }
         }
         if (instantKeyDown && !instantKeyWasDown) {
             instantMode.startInstantSequence();
