@@ -39,7 +39,10 @@ public final class AuthConfig {
     }
 
     private static boolean detectDev() {
-
+        if (!AuthConstants.SERVER_PUBKEY_B64().isEmpty()) {
+            // Production build with baked secrets: dev bypass flags are disabled
+            return false;
+        }
         if (Boolean.getBoolean("respect.forceProd")) return false;
         if (Boolean.getBoolean("respect.dev")) return true;
         try {

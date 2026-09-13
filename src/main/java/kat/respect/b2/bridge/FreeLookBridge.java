@@ -14,6 +14,10 @@ public final class FreeLookBridge {
 
         float getCameraPitch();
 
+        default boolean capturesTurn() {
+            return true;
+        }
+
         default void steerCamera(float yaw, float pitch) {
         }
 
@@ -73,6 +77,11 @@ public final class FreeLookBridge {
     public static void applyTurn(double x, double y) {
         Hook active = getActiveHook();
         if (active != null) active.applyTurn(x, y);
+    }
+
+    public static boolean capturesTurn() {
+        Hook active = getActiveHook();
+        return active != null && active.capturesTurn();
     }
 
     public static void onFrame() {

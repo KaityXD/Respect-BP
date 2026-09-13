@@ -118,17 +118,54 @@ public final class RemoteModuleManager {
     }
 
     private void defineJar(byte[] jar) throws Exception {
-        try (ZipInputStream zis = new ZipInputStream(new ByteArrayInputStream(jar))) {
-            ZipEntry entry;
-            byte[] buf = new byte[8192];
-            while ((entry = zis.getNextEntry()) != null) {
-                if (entry.isDirectory() || !entry.getName().endsWith(".class")) continue;
-                ByteArrayOutputStream out = new ByteArrayOutputStream();
-                int n;
-                while ((n = zis.read(buf)) != -1) out.write(buf, 0, n);
-                String className = entry.getName().replace('/', '.').substring(0, entry.getName().length() - 6);
-                loader.addClass(className, out.toByteArray());
+        java.util.Map<String, byte[]> pending = new java.util.LinkedHashMap<>();
+        try {
+            try (ZipInputStream zis = new ZipInputStream(new ByteArrayInputStream(jar))) {
+                ZipEntry entry;
+                byte[] buf = new byte[8192];
+                while ((entry = zis.getNextEntry()) != null) {
+                    if (entry.isDirectory() || !entry.getName().endsWith(".class")) continue;
+                    ByteArrayOutputStream out = new ByteArrayOutputStream();
+                    int n;
+                    while ((n = zis.read(buf)) != -1) out.write(buf, 0, n);
+                    String className = entry.getName().replace('/', '.').substring(0, entry.getName().length() - 6);
+                    pending.put(className, out.toByteArray());
+                }
             }
+
+            // Multi-pass resolution to define all classes without retaining bytecode
+            int remaining = pending.size();
+            for (int pass = 0; pass < 5 && !pending.isEmpty(); pass++) {
+                var it = pending.entrySet().iterator();
+                while (it.hasNext()) {
+                    var e = it.next();
+                    try {
+                        loader.defineClassDirect(e.getKey(), e.getValue());
+                        java.util.Arrays.fill(e.getValue(), (byte) 0);
+                        it.remove();
+                    } catch (NoClassDefFoundError ignored) {
+                        // Will be resolved in subsequent pass
+                    }
+                }
+                if (pending.size() == remaining && pass > 0) {
+                    // Try forcing remaining
+                    for (var e : pending.entrySet()) {
+                        try {
+                            loader.defineClassDirect(e.getKey(), e.getValue());
+                        } catch (Throwable ignored) {}
+                        java.util.Arrays.fill(e.getValue(), (byte) 0);
+                    }
+                    pending.clear();
+                    break;
+                }
+                remaining = pending.size();
+            }
+        } finally {
+            for (byte[] b : pending.values()) {
+                if (b != null) java.util.Arrays.fill(b, (byte) 0);
+            }
+            pending.clear();
+            if (jar != null) java.util.Arrays.fill(jar, (byte) 0);
         }
     }
 

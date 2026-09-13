@@ -3,6 +3,7 @@ package kat.respect.b2.module.modules.combat;
 import kat.respect.b2.event.EventHandler;
 import kat.respect.b2.event.EventPriority;
 import kat.respect.b2.event.events.MotionEvent;
+import kat.respect.b2.event.events.PacketEvent;
 import kat.respect.b2.friend.FriendManager;
 import kat.respect.b2.module.Category;
 import kat.respect.b2.module.Module;
@@ -13,10 +14,13 @@ import kat.respect.b2.module.setting.BooleanSetting;
 import kat.respect.b2.module.setting.EnumSetting;
 import kat.respect.b2.module.setting.KeySetting;
 import kat.respect.b2.module.setting.NumberSetting;
+import kat.respect.b2.util.PacketDispatchGuard;
 import kat.respect.b2.util.RotationHandler;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.Holder;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ServerboundInteractPacket;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
@@ -31,6 +35,8 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.lwjgl.glfw.GLFW;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 
 import static net.minecraft.world.item.enchantment.Enchantments.KNOCKBACK;
@@ -47,6 +53,7 @@ public class HitFlick extends Module {
     public enum AttackMode { CPS, COOLDOWN }
 
     private static final float FLICK_SPEED = 10.0f;
+    private static final int BLINK_TIMEOUT_TICKS = 7;
 
     private final EnumSetting<Mode> mode = new EnumSetting<>("Mode",
             "DISPLACE: flicks away before the hit so knockback goes in the configured direction. FOLLOW_CAM: no flick away, it just aims at the target and hits so knockback follows your camera.",
@@ -64,11 +71,15 @@ public class HitFlick extends Module {
     private final NumberSetting yawOffset = new NumberSetting("Yaw Offset", "Offset applied when displacing Left/Right.", 90.0, 0.0, 180.0, 5.0);
     private final BooleanSetting knockbackEnchant = new BooleanSetting("Knockback Enchant", "Only displace when sprinting or holding a Knockback-enchanted weapon.", true);
     private final BooleanSetting keepSprint = new BooleanSetting("Keep Sprint", "Keep sprinting when attacking to preserve the extra knockback.", true);
+    private final BooleanSetting blink = new BooleanSetting("Blink", "Holds your outgoing packets during the flick and flushes them together with the hit.", false);
 
     private static final Minecraft mc = Minecraft.getInstance();
 
+    private final List<Packet<?>> heldPackets = new ArrayList<>();
     private boolean flickPending;
     private boolean strictMovementTick;
+    private boolean blinking;
+    private int blinkTicks;
     private int pendingTargetId = -1;
     private long lastAttackTime = 0L;
     private long nextAttackDelayMs = 0L;
@@ -78,16 +89,20 @@ public class HitFlick extends Module {
         direction.setVisibility(() -> mode.getValue() == Mode.DISPLACE);
         yawOffset.setVisibility(() -> mode.getValue() == Mode.DISPLACE && direction.getValue() != Direction.BACK);
         knockbackEnchant.setVisibility(() -> mode.getValue() == Mode.DISPLACE);
+        blink.setVisibility(() -> mode.getValue() == Mode.DISPLACE);
         minCps.setVisibility(() -> attackMode.getValue() == AttackMode.CPS);
         maxCps.setVisibility(() -> attackMode.getValue() == AttackMode.CPS);
         addSettings(mode, triggerKey, aimSpeed, attackMode, minCps, maxCps, range, lookRange, wallRange,
-                targetsMobs, direction, yawOffset, knockbackEnchant, keepSprint);
+                targetsMobs, direction, yawOffset, knockbackEnchant, keepSprint, blink);
     }
 
     @Override
     protected void onEnable() {
         flickPending = false;
         strictMovementTick = false;
+        blinking = false;
+        blinkTicks = 0;
+        heldPackets.clear();
         pendingTargetId = -1;
         lastAttackTime = System.currentTimeMillis();
         nextAttackDelayMs = 0L;
@@ -114,6 +129,10 @@ public class HitFlick extends Module {
         if (!triggerKey.isPressed()) {
             resetState();
             return;
+        }
+
+        if (blinking && ++blinkTicks > BLINK_TIMEOUT_TICKS) {
+            flushHeldPackets();
         }
 
         if (flickPending) {
@@ -152,7 +171,38 @@ public class HitFlick extends Module {
         flickPending = true;
         strictMovementTick = true;
         MovementFix.forceMode(MovementFix.Mode.STRICT);
+        if (blink.getValue()) {
+            blinking = true;
+            blinkTicks = 0;
+            heldPackets.clear();
+        }
         RotationHandler.setSilent(getFlickYaw(aim[0]), aim[1], FLICK_SPEED, RotationHandler.PRIORITY_HIGHEST);
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onPacketSend(PacketEvent event) {
+        if (!blinking || !event.isSend() || event.isCancelled()) return;
+        if (PacketDispatchGuard.isGuarded(event.getPacket())) return;
+
+        heldPackets.add(event.getPacket());
+        event.cancel();
+
+        if (isAttackPacket(event.getPacket())) {
+            flushHeldPackets();
+        }
+    }
+
+    private void flushHeldPackets() {
+        blinking = false;
+        blinkTicks = 0;
+        if (heldPackets.isEmpty()) return;
+
+        PacketDispatchGuard.sendAll(heldPackets);
+        heldPackets.clear();
+    }
+
+    private boolean isAttackPacket(Packet<?> packet) {
+        return packet instanceof ServerboundInteractPacket interact && interact.hand() == null;
     }
 
     @EventHandler(priority = EventPriority.LOWEST)
@@ -313,6 +363,9 @@ public class HitFlick extends Module {
         if (strictMovementTick) {
             strictMovementTick = false;
             MovementFix.clearForcedMode();
+        }
+        if (blinking) {
+            flushHeldPackets();
         }
         flickPending = false;
         pendingTargetId = -1;

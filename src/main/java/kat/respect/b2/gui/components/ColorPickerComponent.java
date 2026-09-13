@@ -9,7 +9,7 @@ import org.lwjgl.nanovg.NVGColor;
 import org.lwjgl.nanovg.NVGPaint;
 import org.lwjgl.nanovg.NanoVG;
 
-import java.awt.Color;
+import kat.respect.b2.util.ColorUtil;
 
 public class ColorPickerComponent extends SettingComponent {
     private static final float BOX_MARGIN = 6f;
@@ -44,7 +44,7 @@ public class ColorPickerComponent extends SettingComponent {
         int g = (argb >> 8) & 0xFF;
         int b = argb & 0xFF;
 
-        float[] hsb = Color.RGBtoHSB(r, g, b, null);
+        float[] hsb = ColorUtil.rgbToHsb(r, g, b, null);
         float hue = hsb[0];
         float sat = hsb[1];
         float bright = hsb[2];
@@ -80,8 +80,8 @@ public class ColorPickerComponent extends SettingComponent {
         float sbH = 50f;
         float sx = x + BOX_MARGIN;
 
-        int solidRGB = Color.HSBtoRGB(hue, 1f, 1f) & 0xFFFFFF;
-        int pickRGB = Color.HSBtoRGB(hue, sat, bright) & 0xFFFFFF;
+        int solidRGB = ColorUtil.hsbToRgb(hue, 1f, 1f) & 0xFFFFFF;
+        int pickRGB = ColorUtil.hsbToRgb(hue, sat, bright) & 0xFFFFFF;
 
         NvgUtil.save(vg);
         NvgUtil.intersectScissor(vg, sx, sbY, boxW, sbH);
@@ -123,8 +123,8 @@ public class ColorPickerComponent extends SettingComponent {
             for (int i = 0; i < segments; i++) {
                 float hue0 = (float) i / segments;
                 float hue1 = (float) (i + 1) / segments;
-                NvgUtil.setColor(h1, 0xFF000000 | (Color.HSBtoRGB(hue0, 1f, 1f) & 0xFFFFFF));
-                NvgUtil.setColor(h2, 0xFF000000 | (Color.HSBtoRGB(hue1, 1f, 1f) & 0xFFFFFF));
+                NvgUtil.setColor(h1, 0xFF000000 | (ColorUtil.hsbToRgb(hue0, 1f, 1f) & 0xFFFFFF));
+                NvgUtil.setColor(h2, 0xFF000000 | (ColorUtil.hsbToRgb(hue1, 1f, 1f) & 0xFFFFFF));
                 NvgUtil.fillGradient(vg, paint, h1, h2, sx + i * segW, hueY, segW, hueH, 0, false);
             }
         } finally {
@@ -160,7 +160,7 @@ public class ColorPickerComponent extends SettingComponent {
     }
 
     private void updateColor(ColorSetting cs, float h, float s, float b, int a) {
-        int rgb = Color.HSBtoRGB(h, s, b) & 0xFFFFFF;
+        int rgb = ColorUtil.hsbToRgb(h, s, b) & 0xFFFFFF;
         cs.setValue(((a & 0xFF) << 24) | rgb);
     }
 
@@ -214,7 +214,7 @@ public class ColorPickerComponent extends SettingComponent {
         int r = (argb >> 16) & 0xFF;
         int g = (argb >> 8) & 0xFF;
         int b = argb & 0xFF;
-        float[] hsb = Color.RGBtoHSB(r, g, b, null);
+        float[] hsb = ColorUtil.rgbToHsb(r, g, b, null);
         float hue = hsb[0];
         float sat = hsb[1];
         float bright = hsb[2];
@@ -253,7 +253,7 @@ public class ColorPickerComponent extends SettingComponent {
         int r = (argb >> 16) & 0xFF;
         int g = (argb >> 8) & 0xFF;
         int b = argb & 0xFF;
-        float[] hsb = Color.RGBtoHSB(r, g, b, null);
+        float[] hsb = ColorUtil.rgbToHsb(r, g, b, null);
         float hue = hsb[0];
         float sat = hsb[1];
         float bright = hsb[2];

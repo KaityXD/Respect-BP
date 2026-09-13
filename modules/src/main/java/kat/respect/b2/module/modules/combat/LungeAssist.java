@@ -1,6 +1,7 @@
 package kat.respect.b2.module.modules.combat;
 
 import kat.respect.b2.event.EventHandler;
+import kat.respect.b2.event.events.KeyEvent;
 import kat.respect.b2.event.events.TickEvent;
 import kat.respect.b2.mixin.IMinecraftAccessor;
 import kat.respect.b2.module.Category;
@@ -12,9 +13,12 @@ import kat.respect.b2.module.setting.NumberSetting;
 import kat.respect.b2.util.KeyUtils;
 import kat.respect.b2.util.PacketUtils;
 import net.minecraft.core.Holder;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.tags.ItemTags;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.PiercingWeapon;
 import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.item.enchantment.Enchantments;
@@ -31,6 +35,8 @@ public final class LungeAssist extends Module {
         BOTH
     }
 
+    private static final long LUNGE_CHARGE_TIMEOUT_MS = 1000L;
+
     private final KeySetting triggerKey = new KeySetting("Trigger Key", GLFW.GLFW_KEY_UNKNOWN);
     private final BooleanSetting switchBack = new BooleanSetting("Switch Back", true);
     private final EnumSetting<HoldToUse> holdToUse = new EnumSetting<>("Hold To Use",
@@ -39,12 +45,18 @@ public final class LungeAssist extends Module {
     private final NumberSetting holdDelay = new NumberSetting("Hold Delay",
             "How long to hold the trigger before USE mode starts charging (a shorter press counts as a tap lunge)", 180.0, 50.0, 500.0, 10.0);
 
-    private boolean keyWasDown = false;
-    private boolean holdingUse = false;
-    private long usePressStartMs = 0L;
-    private boolean useHoldActive = false;
+    private boolean eventKeyDown;
+    private boolean tapQueued;
+
+    private boolean holdingUse;
+    private boolean useHoldActive;
+    private long usePressStartMs;
     private int originalSlot = -1;
-    private int switchBackTick = 0;
+    private int switchBackTick;
+
+    private boolean lungePending;
+    private int pendingSpearSlot = -1;
+    private long lungeDeadlineMs;
 
     public LungeAssist() {
         super("LungeAssist", "Lunges forward with a spear instantly", Category.COMBAT);
@@ -54,22 +66,40 @@ public final class LungeAssist extends Module {
 
     @Override
     protected void onDisable() {
+        lungePending = false;
+        pendingSpearSlot = -1;
         releaseHeldUse();
         if (originalSlot != -1 && mc.player != null) {
             PacketUtils.setSelectedSlot(originalSlot);
         }
         originalSlot = -1;
         switchBackTick = 0;
-        keyWasDown = false;
+        eventKeyDown = false;
+        tapQueued = false;
         useHoldActive = false;
         usePressStartMs = 0L;
+    }
+
+    @EventHandler
+    public void onKey(KeyEvent event) {
+        if (mc.screen != null) return;
+        if (event.getKey() != triggerKey.getValue()) return;
+
+        if (event.isPress()) {
+            if (!eventKeyDown) {
+                tapQueued = true;
+            }
+            eventKeyDown = true;
+        } else if (event.isRelease()) {
+            eventKeyDown = false;
+        }
     }
 
     @EventHandler
     public void onTick(TickEvent event) {
         if (!event.isPre()) return;
         if (mc.player == null || mc.level == null || mc.gameMode == null || mc.screen != null) {
-            if (holdingUse) releaseHeldUse();
+            releaseHeldUse();
             useHoldActive = false;
             usePressStartMs = 0L;
             return;
@@ -81,82 +111,118 @@ public final class LungeAssist extends Module {
                 if (switchBack.getValue() && originalSlot != -1) {
                     PacketUtils.setSelectedSlot(originalSlot);
                 }
-
                 originalSlot = -1;
             }
         }
 
-        boolean keyDown = KeyUtils.isKeyPressed(triggerKey.getValue());
+        boolean keyDown = eventKeyDown || KeyUtils.isKeyPressed(triggerKey.getValue());
+        boolean tapped = tapQueued;
+        tapQueued = false;
+
+        updatePendingLunge();
 
         if (holdToUse.getValue() == HoldToUse.USE) {
-            handleUseTapHold(keyDown);
-            keyWasDown = keyDown;
+            handleUseTapHold(keyDown, tapped);
             return;
         }
 
-        boolean holdUse = isHoldUse();
         boolean holdLunge = isHoldLunge();
-
-        boolean lungedThisTick = false;
-        if (keyDown && !keyWasDown) {
-            lungedThisTick = tryLunge();
+        if (tapped) {
+            queueLunge();
+        } else if (keyDown && holdLunge && !lungePending && switchBackTick == 0 && isCooldownReady()) {
+            queueLunge();
         }
 
-        if (keyDown && holdLunge && !lungedThisTick && switchBackTick == 0 && isCooldownReady()) {
-            tryLunge();
-        }
-
-        if (keyDown && holdUse) {
-            int spearSlot = findSpearSlotWithLunge();
-            int current = PacketUtils.getSelectedSlot();
-            if (spearSlot != -1 && current == spearSlot) {
-                mc.options.keyUse.setDown(true);
-                if (!mc.player.isUsingItem()) {
-                    ((IMinecraftAccessor) mc).invokeStartUseItem();
-                }
-                holdingUse = true;
-            } else if (spearSlot != -1 && !holdLunge) {
-
-                if (current != spearSlot) {
-                    if (originalSlot == -1 && switchBack.getValue()) {
-                        originalSlot = current;
-                    }
-                    PacketUtils.setSelectedSlot(spearSlot);
-                }
-                mc.options.keyUse.setDown(true);
-                if (!mc.player.isUsingItem()) {
-                    ((IMinecraftAccessor) mc).invokeStartUseItem();
-                }
-                holdingUse = true;
-            } else if (holdingUse) {
-
-                releaseHeldUse();
-            }
+        if (isHoldUse()) {
+            updateUseHold(keyDown);
         } else if (holdingUse) {
             releaseHeldUse();
+        }
+    }
 
-            if (!keyDown && !holdLunge && switchBack.getValue() && originalSlot != -1
-                    && switchBackTick == 0) {
+    private void updatePendingLunge() {
+        if (!lungePending) return;
+        if (mc.player == null || mc.gameMode == null || pendingSpearSlot < 0) {
+            cancelPendingLunge();
+            return;
+        }
+
+        if (System.currentTimeMillis() > lungeDeadlineMs) {
+            cancelPendingLunge();
+            if (switchBack.getValue() && originalSlot != -1 && switchBackTick == 0) {
                 PacketUtils.setSelectedSlot(originalSlot);
                 originalSlot = -1;
             }
-        } else if (!keyDown && !holdLunge && switchBack.getValue() && originalSlot != -1
-                && switchBackTick == 0 && holdUse) {
-
-            PacketUtils.setSelectedSlot(originalSlot);
-            originalSlot = -1;
-        }
-        keyWasDown = keyDown;
-    }
-
-    private void handleUseTapHold(boolean keyDown) {
-        long now = System.currentTimeMillis();
-        if (keyDown && !keyWasDown) {
-            usePressStartMs = now;
-            useHoldActive = false;
             return;
         }
+
+        ItemStack spear = mc.player.getInventory().getItem(pendingSpearSlot);
+        boolean isSpear = !spear.isEmpty() && spear.is(ItemTags.SPEARS);
+        if (!isSpear) {
+            cancelPendingLunge();
+            return;
+        }
+
+        if (mc.player.cannotAttackWithItem(spear, 0)) return;
+        if (mc.player.isHandsBusy()) return;
+
+        PiercingWeapon weapon = spear.get(DataComponents.PIERCING_WEAPON);
+        if (weapon == null) {
+            cancelPendingLunge();
+            return;
+        }
+
+        ((IMinecraftAccessor) mc).setMissTime(0);
+        mc.gameMode.piercingAttack(weapon);
+        mc.player.swing(InteractionHand.MAIN_HAND);
+
+        lungePending = false;
+        pendingSpearSlot = -1;
+        if (switchBack.getValue()) {
+            switchBackTick = 1;
+        } else {
+            originalSlot = -1;
+        }
+    }
+
+    private boolean queueLunge() {
+        if (lungePending) return false;
+
+        int spearSlot = findSpearSlotWithLunge();
+        if (spearSlot == -1) return false;
+
+        if (mc.player.isUsingItem()) {
+            releaseHeldUse();
+        }
+
+        if (PacketUtils.getSelectedSlot() != spearSlot) {
+            if (originalSlot == -1) {
+                originalSlot = PacketUtils.getSelectedSlot();
+            }
+            PacketUtils.setSelectedSlot(spearSlot);
+        }
+
+        lungePending = true;
+        pendingSpearSlot = spearSlot;
+        lungeDeadlineMs = System.currentTimeMillis() + LUNGE_CHARGE_TIMEOUT_MS;
+        return true;
+    }
+
+    private void cancelPendingLunge() {
+        lungePending = false;
+        pendingSpearSlot = -1;
+    }
+
+    private void handleUseTapHold(boolean keyDown, boolean tapped) {
+        long now = System.currentTimeMillis();
+
+        if (tapped) {
+            usePressStartMs = now;
+            useHoldActive = false;
+        }
+
         if (keyDown) {
+            if (lungePending) return;
             if (!useHoldActive && now - usePressStartMs >= holdDelay.getValue().longValue()) {
                 useHoldActive = true;
                 int spearSlot = findSpearSlotWithLunge();
@@ -174,7 +240,6 @@ public final class LungeAssist extends Module {
                     holdingUse = true;
                 }
             } else if (useHoldActive) {
-
                 int spearSlot = findSpearSlotWithLunge();
                 if (spearSlot != -1 && PacketUtils.getSelectedSlot() != spearSlot) {
                     PacketUtils.setSelectedSlot(spearSlot);
@@ -188,39 +253,17 @@ public final class LungeAssist extends Module {
             return;
         }
 
-        if (keyWasDown) {
-            if (useHoldActive) {
-                releaseHeldUse();
-                if (switchBack.getValue() && originalSlot != -1 && switchBackTick == 0) {
-                    PacketUtils.setSelectedSlot(originalSlot);
-                    originalSlot = -1;
-                }
-            } else if (usePressStartMs != 0L) {
-
-                tryTapLunge();
+        if (useHoldActive) {
+            releaseHeldUse();
+            if (switchBack.getValue() && originalSlot != -1 && switchBackTick == 0 && !lungePending) {
+                PacketUtils.setSelectedSlot(originalSlot);
+                originalSlot = -1;
             }
+        } else if (usePressStartMs != 0L && !lungePending) {
+            queueLunge();
         }
         useHoldActive = false;
         usePressStartMs = 0L;
-    }
-
-    private boolean tryTapLunge() {
-        int spearSlot = findSpearSlotWithLunge();
-        if (spearSlot == -1) return false;
-        if (mc.player.isUsingItem()) {
-            releaseHeldUse();
-        }
-        if (PacketUtils.getSelectedSlot() != spearSlot) {
-            if (originalSlot == -1) {
-                originalSlot = PacketUtils.getSelectedSlot();
-            }
-            PacketUtils.setSelectedSlot(spearSlot);
-            if (switchBack.getValue()) {
-                switchBackTick = 1;
-            }
-        }
-        ((IMinecraftAccessor) mc).invokeStartAttack();
-        return true;
     }
 
     private boolean isHoldUse() {
@@ -228,33 +271,41 @@ public final class LungeAssist extends Module {
         return mode == HoldToUse.USE || mode == HoldToUse.BOTH;
     }
 
-    private boolean isHoldLunge() {
-        HoldToUse mode = holdToUse.getValue();
-        return mode == HoldToUse.LUNGE || mode == HoldToUse.BOTH;
-    }
-
-    private boolean tryLunge() {
-        int spearSlot = findSpearSlotWithLunge();
-        if (spearSlot == -1) return false;
-
-        if (mc.player.isUsingItem()) {
-            releaseHeldUse();
+    private void updateUseHold(boolean keyDown) {
+        if (!keyDown || lungePending) {
+            if (holdingUse) {
+                releaseHeldUse();
+                if (!keyDown && switchBack.getValue() && originalSlot != -1
+                        && switchBackTick == 0 && !lungePending) {
+                    PacketUtils.setSelectedSlot(originalSlot);
+                    originalSlot = -1;
+                }
+            }
+            return;
         }
+
+        int spearSlot = findSpearSlotWithLunge();
+        if (spearSlot == -1) {
+            releaseHeldUse();
+            return;
+        }
+
         if (PacketUtils.getSelectedSlot() != spearSlot) {
-            if (originalSlot == -1) {
+            if (originalSlot == -1 && switchBack.getValue()) {
                 originalSlot = PacketUtils.getSelectedSlot();
             }
             PacketUtils.setSelectedSlot(spearSlot);
-
-            if (switchBack.getValue() && isHoldLunge()) {
-                switchBackTick = 1;
-            } else if (switchBack.getValue() && !isHoldUse()) {
-                switchBackTick = 1;
-            }
         }
+        mc.options.keyUse.setDown(true);
+        if (!mc.player.isUsingItem()) {
+            ((IMinecraftAccessor) mc).invokeStartUseItem();
+        }
+        holdingUse = true;
+    }
 
-        ((IMinecraftAccessor) mc).invokeStartAttack();
-        return true;
+    private boolean isHoldLunge() {
+        HoldToUse mode = holdToUse.getValue();
+        return mode == HoldToUse.LUNGE || mode == HoldToUse.BOTH;
     }
 
     private boolean isCooldownReady() {

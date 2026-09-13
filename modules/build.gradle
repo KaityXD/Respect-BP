@@ -149,9 +149,27 @@ task packageModules(dependsOn: classes) {
     }
 }
 
-task deployModules(dependsOn: packageModules) {
+task obfuscateModules(type: JavaExec) {
     group = 'respect'
-    description = 'Copies module jars + manifest into server/modules/'
+    description = 'Obfuscates all module jars with Aegis (CFF, string encryption, opaque predicates, metadata scrubbing)'
+    dependsOn ':compileAegis', packageModules
+    def aegisJar = rootProject.file('tools/aegis/build/aegis.jar')
+    def asmJars = [
+        rootProject.file('server/tools/game/asm-9.9.jar'),
+        rootProject.file('server/tools/game/asm-tree-9.9.jar'),
+        rootProject.file('server/tools/game/asm-commons-9.9.jar'),
+        rootProject.file('server/tools/game/asm-analysis-9.9.jar')
+    ]
+    classpath = files([aegisJar] + asmJars)
+    mainClass = 'kat.respect.aegis.Aegis'
+    args = [
+        '--dir', file('build/libs').absolutePath
+    ]
+}
+
+task deployModules(dependsOn: obfuscateModules) {
+    group = 'respect'
+    description = 'Copies obfuscated module jars + manifest into server/modules/'
     doLast {
         def serverDir = rootProject.file('server/modules')
         if (!serverDir.exists()) {
@@ -162,6 +180,6 @@ task deployModules(dependsOn: packageModules) {
             include '*.jar', 'manifest.json'
             into serverDir
         }
-        println "deployed modules to ${serverDir}"
+        println "deployed obfuscated modules to ${serverDir}"
     }
 }

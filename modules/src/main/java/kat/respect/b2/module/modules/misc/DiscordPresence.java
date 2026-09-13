@@ -8,16 +8,13 @@ import kat.respect.b2.module.Module;
 import kat.respect.b2.module.modules.misc.discordpresence.DiscordIpcClient;
 import kat.respect.b2.module.setting.BooleanSetting;
 import kat.respect.b2.module.setting.StringSetting;
-import kat.respect.b2.util.NotificationManager;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.resources.Identifier;
 
 public class DiscordPresence extends Module {
 
-    private static final String DEFAULT_APPLICATION_ID = "1489992302700134421";
+    private static final String APPLICATION_ID = "1548800911726616737";
 
-    private final StringSetting applicationId = new StringSetting("Application ID",
-            "Discord application (client) ID used for Rich Presence", DEFAULT_APPLICATION_ID);
     private final StringSetting detailsTemplate = new StringSetting("Details",
             "Placeholders: {activity} {server} {dimension} {player} {version} {client}",
             "{activity}");
@@ -44,7 +41,7 @@ public class DiscordPresence extends Module {
 
     public DiscordPresence() {
         super("DiscordRPC", "Shows what you are doing in Minecraft on Discord", Category.MISC);
-        addSettings(applicationId, detailsTemplate, stateTemplate,
+        addSettings(detailsTemplate, stateTemplate,
                 largeImage, largeText, smallImage, smallText,
                 showServerIp, showElapsedTime);
     }
@@ -68,14 +65,8 @@ public class DiscordPresence extends Module {
     }
 
     private void connect() {
-        String id = applicationId.getValue() == null ? "" : applicationId.getValue().trim();
-        if (id.isEmpty()) {
-            NotificationManager.push("DiscordRPC", "Set an Application ID to enable Rich Presence",
-                    NotificationManager.Type.WARNING);
-            return;
-        }
-        activeClientId = id;
-        rpc.start(id);
+        activeClientId = APPLICATION_ID;
+        rpc.start(APPLICATION_ID);
         updatePresence();
     }
 
@@ -83,12 +74,6 @@ public class DiscordPresence extends Module {
     public void onTick(TickEvent event) {
         if (event.getPhase() != TickEvent.Phase.PRE) return;
         if (!isEnabled() || rpc == null) return;
-
-        String id = applicationId.getValue() == null ? "" : applicationId.getValue().trim();
-        if (!id.equals(activeClientId)) {
-            connect();
-            return;
-        }
 
         long now = System.currentTimeMillis();
         if (now - lastUpdate < 1_000L) return;

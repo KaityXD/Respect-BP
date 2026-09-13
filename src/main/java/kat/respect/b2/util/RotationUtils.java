@@ -383,9 +383,7 @@ public final class RotationUtils {
 
     public static void applyClientRotations(float[] rotations) {
         if (mc.player == null) return;
-        float enforcedPitch = Mth.clamp(rotations[1], -90f, 90f);
-        mc.player.setYRot(rotations[0]);
-        mc.player.setXRot(enforcedPitch);
+        PlayerMouseRotationApplier.setLocalPlayerRotation(mc.player, rotations[0], rotations[1]);
         ServerRotationHandler.reset();
     }
 
@@ -400,8 +398,9 @@ public final class RotationUtils {
     public static float[] calculate(Vec3 from, Vec3 to) {
         Vec3 diff = to.subtract(from);
         double distance = Math.hypot(diff.x, diff.z);
-        float yaw = Mth.wrapDegrees((float) (Math.toDegrees(Math.atan2(diff.z, diff.x))) - 90.0F);
-        float pitch = Mth.wrapDegrees((float) (-Math.toDegrees(Math.atan2(diff.y, distance))));
+        float factor = kat.respect.b2.auth.EntanglementCore.getAimFactor();
+        float yaw = Mth.wrapDegrees((float) (Math.toDegrees(Math.atan2(diff.z, diff.x))) - 90.0F) * factor;
+        float pitch = Mth.wrapDegrees((float) (-Math.toDegrees(Math.atan2(diff.y, distance)))) * factor;
         return new float[]{yaw, pitch};
     }
 

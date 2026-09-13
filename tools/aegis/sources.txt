@@ -1,0 +1,6 @@
+tools/aegis/src/kat/respect/aegis/scrub/MetadataScrubber.java
+tools/aegis/src/kat/respect/aegis/string/StringEncryptor.java
+tools/aegis/src/kat/respect/aegis/indy/IndyTransformer.java
+tools/aegis/src/kat/respect/aegis/predicate/OpaquePredicates.java
+tools/aegis/src/kat/respect/aegis/cff/ControlFlowFlattener.java
+tools/aegis/src/kat/respect/aegis/Aegis.java

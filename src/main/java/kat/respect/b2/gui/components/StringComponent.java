@@ -63,6 +63,22 @@ public class StringComponent extends SettingComponent {
         if (!focused) return false;
         StringSetting ss = getSetting();
 
+        if (event.isPaste()) {
+            String pasted = kat.respect.b2.gui.GuiClipboard.getSanitized(256);
+            if (!pasted.isEmpty()) {
+                ss.setValue(ss.getValue() + pasted);
+            }
+            return true;
+        }
+        if (event.isCopy() || event.isCut()) {
+            if (!ss.getValue().isEmpty()) {
+                kat.respect.b2.gui.GuiClipboard.set(ss.getValue());
+            }
+            if (event.isCut()) {
+                ss.setValue("");
+            }
+            return true;
+        }
         if (event.key() == GLFW.GLFW_KEY_BACKSPACE) {
             String cur = ss.getValue();
             if (!cur.isEmpty()) {

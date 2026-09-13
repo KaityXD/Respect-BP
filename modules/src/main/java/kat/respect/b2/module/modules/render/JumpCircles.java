@@ -112,8 +112,8 @@ public class JumpCircles extends Module {
                 float b = color.getBlue() / 255f;
 
                 if (vibrant.getValue()) {
-                    float[] hsb = java.awt.Color.RGBtoHSB((int) (r * 255), (int) (g * 255), (int) (b * 255), null);
-                    int rgb = java.awt.Color.HSBtoRGB(hsb[0], 1.0f, 1.0f);
+                    float[] hsb = kat.respect.b2.util.ColorUtil.rgbToHsb((int) (r * 255), (int) (g * 255), (int) (b * 255), null);
+                    int rgb = kat.respect.b2.util.ColorUtil.hsbToRgb(hsb[0], 1.0f, 1.0f);
                     r = ((rgb >> 16) & 0xFF) / 255f;
                     g = ((rgb >> 8) & 0xFF) / 255f;
                     b = (rgb & 0xFF) / 255f;

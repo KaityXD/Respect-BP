@@ -136,7 +136,7 @@ public class RotationHandler {
             if ((float) (deltaX * deltaX + deltaZ * deltaZ) > 0.0025f) {
                 targetBodyYaw = (float) (Math.atan2(deltaZ, deltaX) * 180.0 / Math.PI) - 90.0f;
             }
-            if (player.hurtTime > 0) {
+            if (player.swingTime > 0) {
                 targetBodyYaw = aimYaw;
             }
 
@@ -204,7 +204,7 @@ public class RotationHandler {
                     if (mc.player != null) {
                         float currentVisual = mc.player.getYRot();
                         float continuousVisual = silentYaw + getAngleDifference(currentVisual, silentYaw);
-                        mc.player.setYRot(continuousVisual);
+                        PlayerMouseRotationApplier.setLocalPlayerRotation(mc.player, continuousVisual, mc.player.getXRot());
                     }
                 }
                 silentActive.set(false);
@@ -367,7 +367,7 @@ public class RotationHandler {
                 if (mc.player != null) {
                     float currentVisual = mc.player.getYRot();
                     float continuousVisual = silentYaw + getAngleDifference(currentVisual, silentYaw);
-                    mc.player.setYRot(continuousVisual);
+                    PlayerMouseRotationApplier.setLocalPlayerRotation(mc.player, continuousVisual, mc.player.getXRot());
                 }
             }
             silentActive.set(false);

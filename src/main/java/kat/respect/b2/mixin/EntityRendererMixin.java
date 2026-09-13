@@ -15,8 +15,6 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-import java.util.List;
-
 @Mixin(EntityRenderer.class)
 public class EntityRendererMixin {
 
@@ -38,18 +36,8 @@ public class EntityRendererMixin {
         Entity entity = mc.level.getEntity(avatar.id);
         if (!(entity instanceof Player player)) return;
 
-        ci.cancel();
-
-        boolean self = player == mc.player;
-        if (!hook.shouldRender(player, self)) return;
-
-        List<NameTagsBridge.Line> lines = hook.buildLines(player, state.nameTag, state.scoreText);
-        if (lines == null || lines.isEmpty()) return;
-
-        for (NameTagsBridge.Line line : lines) {
-            if (line == null || line.text == null || line.text.getString().isEmpty()) continue;
-            collector.submitNameTag(poseStack, state.nameTagAttachment, line.y, line.text,
-                    !state.isDiscrete, state.lightCoords, state.distanceToCameraSq, camera);
+        if (hook.shouldHide(player, player == mc.player)) {
+            ci.cancel();
         }
     }
 }

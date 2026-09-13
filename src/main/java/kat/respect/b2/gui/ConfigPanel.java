@@ -552,6 +552,25 @@ public class ConfigPanel {
     public boolean keyPressed(KeyEvent event) {
         if (!textboxFocused) return false;
 
+        if (event.isPaste()) {
+            String pasted = kat.respect.b2.gui.GuiClipboard.getSanitized(MAX_NAME_LEN);
+            if (!pasted.isEmpty()) {
+                newConfigName = newConfigName + pasted;
+                if (newConfigName.length() > MAX_NAME_LEN) {
+                    newConfigName = newConfigName.substring(0, MAX_NAME_LEN);
+                }
+            }
+            return true;
+        }
+        if (event.isCopy() || event.isCut()) {
+            if (!newConfigName.isEmpty()) {
+                kat.respect.b2.gui.GuiClipboard.set(newConfigName);
+            }
+            if (event.isCut()) {
+                newConfigName = "";
+            }
+            return true;
+        }
         if (event.key() == GLFW.GLFW_KEY_BACKSPACE) {
             if (!newConfigName.isEmpty()) {
                 newConfigName = newConfigName.substring(0, newConfigName.length() - 1);

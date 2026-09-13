@@ -526,6 +526,27 @@ public class ClickGuiScreen extends Screen {
     @Override
     public boolean keyPressed(KeyEvent event) {
         if (searchFocused) {
+            if (event.isPaste()) {
+                String pasted = kat.respect.b2.gui.GuiClipboard.getSanitized(40);
+                if (!pasted.isEmpty()) {
+                    searchQuery = (searchQuery + pasted);
+                    if (searchQuery.length() > 40) {
+                        searchQuery = searchQuery.substring(0, 40);
+                    }
+                    applySearch();
+                }
+                return true;
+            }
+            if (event.isCopy() || event.isCut()) {
+                if (!searchQuery.isEmpty()) {
+                    kat.respect.b2.gui.GuiClipboard.set(searchQuery);
+                }
+                if (event.isCut()) {
+                    searchQuery = "";
+                    applySearch();
+                }
+                return true;
+            }
             if (event.key() == GLFW.GLFW_KEY_BACKSPACE) {
                 if (!searchQuery.isEmpty()) {
                     searchQuery = searchQuery.substring(0, searchQuery.length() - 1);

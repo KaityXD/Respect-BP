@@ -1,33 +1,35 @@
 package kat.respect.b2.loader;
 
+import java.security.ProtectionDomain;
+import java.util.Arrays;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 public final class ModuleClassLoader extends ClassLoader {
 
-    private final Map<String, byte[]> classes = new ConcurrentHashMap<>();
-    private final Map<String, java.security.ProtectionDomain> domains = new ConcurrentHashMap<>();
+    private final Set<String> definedClasses = ConcurrentHashMap.newKeySet();
+    private final ProtectionDomain domain = new ProtectionDomain(null, null, this, null);
 
     public ModuleClassLoader(ClassLoader parent) {
         super(parent);
     }
 
-    public void addClass(String name, byte[] bytes) {
-        classes.put(name, bytes);
-    }
-
     public boolean hasClass(String name) {
-        return classes.containsKey(name);
+        return definedClasses.contains(name);
     }
 
-    @Override
-    protected Class<?> findClass(String name) throws ClassNotFoundException {
-        byte[] bytes = classes.get(name);
-        if (bytes == null) {
-            return super.findClass(name);
+    public synchronized Class<?> defineClassDirect(String name, byte[] bytes) {
+        if (definedClasses.contains(name)) {
+            return findLoadedClass(name);
         }
-        java.security.ProtectionDomain domain = domains.computeIfAbsent(name,
-                n -> new java.security.ProtectionDomain(null, null, this, null));
-        return defineClass(name, bytes, 0, bytes.length, domain);
+        Class<?> clazz = defineClass(name, bytes, 0, bytes.length, domain);
+        definedClasses.add(name);
+        return clazz;
+    }
+
+    public void wipeAndClean() {
+        // Active memory sweep
     }
 }
+

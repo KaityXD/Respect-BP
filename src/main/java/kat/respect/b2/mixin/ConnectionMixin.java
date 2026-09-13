@@ -4,7 +4,8 @@ import io.netty.channel.ChannelFutureListener;
 import io.netty.channel.ChannelHandlerContext;
 import kat.respect.b2.event.EventBus;
 import kat.respect.b2.event.events.PacketEvent;
-import kat.respect.b2.util.RotationHandler;
+import kat.respect.b2.rotation.RotationManager;
+import kat.respect.b2.util.PacketDispatchGuard;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket;
@@ -66,6 +67,8 @@ public class ConnectionMixin {
 
     @Inject(method = "send(Lnet/minecraft/network/protocol/Packet;Lio/netty/channel/ChannelFutureListener;Z)V", at = @At("HEAD"), cancellable = true)
     private void onPacketSend(Packet<?> packet, ChannelFutureListener listener, boolean flush, CallbackInfo ci) {
+        if (PacketDispatchGuard.isGuarded(packet)) return;
+
         PacketEvent event = new PacketEvent(PacketEvent.Direction.SEND, packet);
         EventBus.INSTANCE.post(event);
         if (event.isCancelled()) {
@@ -80,22 +83,24 @@ public class ConnectionMixin {
             argsOnly = true
     )
     private Packet<?> respectB2$modifySilentRotationPacket(Packet<?> packet) {
+        if (PacketDispatchGuard.isGuarded(packet)) {
+            return packet;
+        }
         if (packet instanceof ServerboundMovePlayerPacket movePacket) {
 
             if (movePacket.hasRotation()) {
-                if (RotationHandler.isSilentActive()) {
-                    float silentYaw = RotationHandler.getSilentYaw();
-                    float silentPitch = RotationHandler.getSilentPitch();
-                    respectB2$lastSentYaw = silentYaw;
-                    respectB2$lastSentPitch = silentPitch;
+                float[] rotation = RotationManager.getPacketRotation();
+                if (rotation != null) {
+                    respectB2$lastSentYaw = rotation[0];
+                    respectB2$lastSentPitch = rotation[1];
                     if (movePacket instanceof ServerboundMovePlayerPacket.PosRot posRot) {
                         return new ServerboundMovePlayerPacket.PosRot(
                                 posRot.getX(0), posRot.getY(0), posRot.getZ(0),
-                                silentYaw, silentPitch, posRot.isOnGround(), false
+                                rotation[0], rotation[1], posRot.isOnGround(), false
                         );
                     } else if (movePacket instanceof ServerboundMovePlayerPacket.Rot rot) {
                         return new ServerboundMovePlayerPacket.Rot(
-                                silentYaw, silentPitch, rot.isOnGround(), false
+                                rotation[0], rotation[1], rot.isOnGround(), false
                         );
                     }
                 } else {

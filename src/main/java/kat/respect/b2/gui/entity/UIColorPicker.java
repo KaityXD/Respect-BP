@@ -7,7 +7,7 @@ import net.minecraft.client.input.MouseButtonEvent;
 import org.lwjgl.nanovg.NVGColor;
 import org.lwjgl.nanovg.NVGPaint;
 
-import java.awt.Color;
+import kat.respect.b2.util.ColorUtil;
 import java.util.function.Consumer;
 
 public class UIColorPicker extends UIEntity {
@@ -48,7 +48,7 @@ public class UIColorPicker extends UIEntity {
         int g = (argb >> 8) & 0xFF;
         int b = argb & 0xFF;
 
-        float[] hsb = Color.RGBtoHSB(r, g, b, null);
+        float[] hsb = ColorUtil.rgbToHsb(r, g, b, null);
         float hue = hsb[0];
         float sat = hsb[1];
         float bright = hsb[2];
@@ -72,7 +72,7 @@ public class UIColorPicker extends UIEntity {
         float sbY = y + 24f;
         float sbH = 54f;
 
-        int solidRGB = Color.HSBtoRGB(hue, 1f, 1f) & 0xFFFFFF;
+        int solidRGB = ColorUtil.hsbToRgb(hue, 1f, 1f) & 0xFFFFFF;
 
         NvgUtil.setColor(col, 0xFF000000 | solidRGB);
         NvgUtil.fillRounded(vg, col, x, sbY, boxW, sbH, 3f);
@@ -125,12 +125,12 @@ public class UIColorPicker extends UIEntity {
 
         int argb = setting.getValue();
         int a = (argb >> 24) & 0xFF;
-        float[] hsb = Color.RGBtoHSB((argb >> 16) & 0xFF, (argb >> 8) & 0xFF, argb & 0xFF, null);
+        float[] hsb = ColorUtil.rgbToHsb((argb >> 16) & 0xFF, (argb >> 8) & 0xFF, argb & 0xFF, null);
 
         float sat = Math.max(0f, Math.min(1f, (mouseX - x) / boxW));
         float bright = Math.max(0f, Math.min(1f, 1f - (mouseY - sbY) / sbH));
 
-        int newRgb = Color.HSBtoRGB(hsb[0], sat, bright) & 0xFFFFFF;
+        int newRgb = ColorUtil.hsbToRgb(hsb[0], sat, bright) & 0xFFFFFF;
         setting.setValue((a << 24) | newRgb);
     }
 
@@ -138,10 +138,10 @@ public class UIColorPicker extends UIEntity {
         float boxW = width;
         int argb = setting.getValue();
         int a = (argb >> 24) & 0xFF;
-        float[] hsb = Color.RGBtoHSB((argb >> 16) & 0xFF, (argb >> 8) & 0xFF, argb & 0xFF, null);
+        float[] hsb = ColorUtil.rgbToHsb((argb >> 16) & 0xFF, (argb >> 8) & 0xFF, argb & 0xFF, null);
 
         float newHue = Math.max(0f, Math.min(1f, (mouseX - x) / boxW));
-        int newRgb = Color.HSBtoRGB(newHue, hsb[1], hsb[2]) & 0xFFFFFF;
+        int newRgb = ColorUtil.hsbToRgb(newHue, hsb[1], hsb[2]) & 0xFFFFFF;
         setting.setValue((a << 24) | newRgb);
     }
 

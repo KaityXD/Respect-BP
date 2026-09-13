@@ -39,6 +39,7 @@ public final class AuthManager {
 
         if (AuthConfig.isDevMode()) {
             AuthGate.setState(AuthGate.State.DEV);
+            EntanglementCore.activateDev();
             Thread t = new Thread(() -> {
                 try {
                     if (AuthConfig.isSelfContained()) {
@@ -143,6 +144,7 @@ public final class AuthManager {
     private boolean applySession(SessionStore.Session s) {
         try {
             session = s;
+            EntanglementCore.activate(s);
             AuthGate.setState(AuthGate.State.AUTHED);
             RemoteModuleManager.INSTANCE.load(s);
             ConfigManager.getInstance().loadDefault();
@@ -151,6 +153,7 @@ public final class AuthManager {
             return true;
         } catch (Exception e) {
             System.err.println("[respect] session apply failed: " + e);
+            EntanglementCore.poison();
             SessionStore.clear(sessionFile());
             RemoteModuleManager.INSTANCE.reset();
             session = null;
@@ -262,6 +265,7 @@ public final class AuthManager {
     }
 
     private void kick(String reason) {
+        EntanglementCore.poison();
         AuthGate.lock(reason);
         RemoteModuleManager.INSTANCE.lockAll();
         SessionStore.clear(sessionFile());

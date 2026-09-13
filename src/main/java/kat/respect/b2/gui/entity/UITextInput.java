@@ -134,6 +134,24 @@ public class UITextInput extends UIEntity {
     public boolean keyPressed(KeyEvent event) {
         if (focused && visible && enabled) {
             int key = event.key();
+            if (event.isPaste()) {
+                String pasted = kat.respect.b2.gui.GuiClipboard.getSanitized(256);
+                if (!pasted.isEmpty()) {
+                    text += pasted;
+                    if (changeListener != null) changeListener.accept(text);
+                }
+                return true;
+            }
+            if (event.isCopy() || event.isCut()) {
+                if (!text.isEmpty()) {
+                    kat.respect.b2.gui.GuiClipboard.set(text);
+                }
+                if (event.isCut() && !text.isEmpty()) {
+                    text = "";
+                    if (changeListener != null) changeListener.accept(text);
+                }
+                return true;
+            }
             if (key == GLFW.GLFW_KEY_BACKSPACE) {
                 if (!text.isEmpty()) {
                     text = text.substring(0, text.length() - 1);
