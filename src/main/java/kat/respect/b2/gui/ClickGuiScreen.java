@@ -108,7 +108,7 @@ public class ClickGuiScreen extends Screen {
         configPanel = new ConfigPanel(startX + (displayCategories.length * spacing), startY, panelWidth);
         configPanel.refresh();
 
-        panelMode = new PanelModeGui(configPanel);
+        panelMode = new PanelModeGui();
     }
 
     public void resetPanelPositions() {

@@ -20,6 +20,8 @@
 		"ReachMixin",
 		"PlayerEntityRendererMixin",
 		"LivingEntityRendererMixin",
+		"EntityRendererMixin",
+		"FontMixin",
 		"IMinecraftAccessor",
 		"IMultiPlayerGameModeAccessor",
 		"MultiPlayerGameModeMixin",

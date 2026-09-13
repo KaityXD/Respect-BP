@@ -4,14 +4,24 @@ import kat.respect.b2.config.ConfigManager;
 import kat.respect.b2.event.EventBus;
 import kat.respect.b2.event.EventHandler;
 import kat.respect.b2.event.events.PacketEvent;
+import kat.respect.b2.friend.FriendManager;
+import kat.respect.b2.module.Module;
+import kat.respect.b2.module.ModuleManager;
 import kat.respect.b2.util.ChatUtils;
 import kat.respect.b2.util.NotificationManager;
+import net.minecraft.client.Minecraft;
 import net.minecraft.network.protocol.game.ServerboundChatPacket;
 
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 public final class CommandManager {
     public static final CommandManager INSTANCE = new CommandManager();
+
+    private static final Minecraft mc = Minecraft.getInstance();
+
+    private boolean suppressCommands = false;
 
     private CommandManager() {
         EventBus.INSTANCE.subscribe(this);
@@ -24,6 +34,7 @@ public final class CommandManager {
     @EventHandler
     public void onPacketSend(PacketEvent event) {
         if (event.getDirection() != PacketEvent.Direction.SEND) return;
+        if (suppressCommands) return;
         if (!(event.getPacket() instanceof ServerboundChatPacket chatPacket)) return;
 
         String message = chatPacket.message();
@@ -40,6 +51,12 @@ public final class CommandManager {
 
         if (cmd.equals("config") || cmd.equals("cfg") || cmd.equals("c")) {
             handleConfigCommand(args);
+        } else if (cmd.equals("friend") || cmd.equals("friends")) {
+            handleFriendCommand(args);
+        } else if (cmd.equals("panic")) {
+            handlePanicCommand();
+        } else if (cmd.equals("say")) {
+            handleSayCommand(args);
         } else if (cmd.equals("hwid")) {
             String hwid = kat.respect.b2.auth.Hwid.get();
             ChatUtils.info("Your HWID: " + hwid);
@@ -50,6 +67,9 @@ public final class CommandManager {
         } else if (cmd.equals("help")) {
             ChatUtils.info("Commands:");
             ChatUtils.info(" .hwid - View and copy your HWID to clipboard");
+            ChatUtils.info(" .friend <add|remove|list|clear> [name] - Manage the friend list");
+            ChatUtils.info(" .panic - Disable every enabled module");
+            ChatUtils.info(" .say <message> - Send a chat message or /command");
             ChatUtils.info(" .config save <name> - Save config");
             ChatUtils.info(" .config load <name> - Load config");
             ChatUtils.info(" .config list - List all configs");
@@ -58,6 +78,83 @@ public final class CommandManager {
             ChatUtils.info(" .config import <code> - Import a config by share code");
         } else {
             ChatUtils.error("Unknown command. Type .help for a list of commands.");
+        }
+    }
+
+    private void handleFriendCommand(String[] args) {
+        if (args.length < 2) {
+            ChatUtils.warn("Usage: .friend <add|remove|list|clear> [name]");
+            return;
+        }
+
+        String sub = args[1].toLowerCase();
+        switch (sub) {
+            case "add" -> {
+                if (args.length < 3) {
+                    ChatUtils.warn("Usage: .friend add <name>");
+                    return;
+                }
+                String name = args[2];
+                FriendManager.INSTANCE.addFriend(name);
+                ConfigManager.getInstance().saveGui();
+                NotificationManager.push("Friends", "Added " + name, NotificationManager.Type.SUCCESS);
+            }
+            case "remove", "del", "delete" -> {
+                if (args.length < 3) {
+                    ChatUtils.warn("Usage: .friend remove <name>");
+                    return;
+                }
+                String name = args[2];
+                FriendManager.INSTANCE.removeFriend(name);
+                ConfigManager.getInstance().saveGui();
+                NotificationManager.push("Friends", "Removed " + name, NotificationManager.Type.INFO);
+            }
+            case "list" -> {
+                List<String> friends = new ArrayList<>(FriendManager.INSTANCE.getFriends());
+                if (friends.isEmpty()) {
+                    ChatUtils.info("Friend list is empty.");
+                } else {
+                    friends.sort(String.CASE_INSENSITIVE_ORDER);
+                    ChatUtils.info("Friends (" + friends.size() + "): " + String.join(", ", friends));
+                }
+            }
+            case "clear" -> {
+                FriendManager.INSTANCE.clear();
+                ConfigManager.getInstance().saveGui();
+                NotificationManager.push("Friends", "Friend list cleared", NotificationManager.Type.WARNING);
+            }
+            default -> ChatUtils.warn("Usage: .friend <add|remove|list|clear> [name]");
+        }
+    }
+
+    private void handlePanicCommand() {
+        int disabled = 0;
+        for (Module module : new ArrayList<>(ModuleManager.INSTANCE.getEnabledModules())) {
+            if ("ClickGUI".equalsIgnoreCase(module.getName())) continue;
+            module.setEnabled(false);
+            disabled++;
+        }
+        NotificationManager.push("Panic", "Disabled " + disabled + " module" + (disabled == 1 ? "" : "s"),
+                NotificationManager.Type.WARNING);
+    }
+
+    private void handleSayCommand(String[] args) {
+        if (args.length < 2) {
+            ChatUtils.warn("Usage: .say <message>");
+            return;
+        }
+        if (mc.player == null || mc.player.connection == null) return;
+
+        String message = String.join(" ", Arrays.copyOfRange(args, 1, args.length));
+        suppressCommands = true;
+        try {
+            if (message.startsWith("/")) {
+                mc.player.connection.sendCommand(message.substring(1));
+            } else {
+                mc.player.connection.sendChat(message);
+            }
+        } finally {
+            suppressCommands = false;
         }
     }
 

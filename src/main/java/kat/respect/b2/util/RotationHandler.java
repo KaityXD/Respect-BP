@@ -1,6 +1,7 @@
 package kat.respect.b2.util;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
@@ -44,6 +45,10 @@ public class RotationHandler {
     private static float renderPitch = 0;
     private static float prevRenderPitch = 0;
     private static boolean renderInitialized = false;
+
+    private static float renderBodyYaw = 0;
+    private static float prevRenderBodyYaw = 0;
+    private static boolean renderBodyYawActive = false;
 
     public static boolean isSilentActive() {
         return silentActive.get();
@@ -100,6 +105,64 @@ public class RotationHandler {
     public static float getPrevRenderPitch() {
         synchronized (silentActive) {
             return renderInitialized ? prevRenderPitch : silentPitch;
+        }
+    }
+
+    public static float getRenderBodyYaw() {
+        synchronized (silentActive) {
+            return renderBodyYawActive ? renderBodyYaw : getRenderYaw();
+        }
+    }
+
+    public static float getPrevRenderBodyYaw() {
+        synchronized (silentActive) {
+            return renderBodyYawActive ? prevRenderBodyYaw : getPrevRenderYaw();
+        }
+    }
+
+    public static void updateRenderBodyYaw(LocalPlayer player, float aimYaw) {
+        synchronized (silentActive) {
+            if (!renderBodyYawActive) {
+                renderBodyYaw = player.yBodyRot;
+                prevRenderBodyYaw = player.yBodyRotO;
+                renderBodyYawActive = true;
+            } else {
+                prevRenderBodyYaw = renderBodyYaw;
+            }
+
+            double deltaX = player.getX() - player.xo;
+            double deltaZ = player.getZ() - player.zo;
+            float targetBodyYaw = renderBodyYaw;
+            if ((float) (deltaX * deltaX + deltaZ * deltaZ) > 0.0025f) {
+                targetBodyYaw = (float) (Math.atan2(deltaZ, deltaX) * 180.0 / Math.PI) - 90.0f;
+            }
+            if (player.hurtTime > 0) {
+                targetBodyYaw = aimYaw;
+            }
+
+            renderBodyYaw += getAngleDifference(targetBodyYaw, renderBodyYaw) * 0.3f;
+
+            float headDelta = getAngleDifference(aimYaw, renderBodyYaw);
+            headDelta = Mth.clamp(headDelta, -75.0f, 75.0f);
+            renderBodyYaw = aimYaw - headDelta;
+            if (headDelta * headDelta > 2500.0f) {
+                renderBodyYaw += headDelta * 0.2f;
+            }
+
+            while (renderBodyYaw - prevRenderBodyYaw < -180.0f) {
+                prevRenderBodyYaw -= 360.0f;
+            }
+            while (renderBodyYaw - prevRenderBodyYaw >= 180.0f) {
+                prevRenderBodyYaw += 360.0f;
+            }
+        }
+    }
+
+    public static void clearRenderBodyYaw() {
+        synchronized (silentActive) {
+            renderBodyYawActive = false;
+            renderBodyYaw = 0.0f;
+            prevRenderBodyYaw = 0.0f;
         }
     }
 
@@ -317,6 +380,9 @@ public class RotationHandler {
             yawVelocity = 0.0F;
             pitchVelocity = 0.0F;
             renderInitialized = false;
+            renderBodyYawActive = false;
+            renderBodyYaw = 0.0f;
+            prevRenderBodyYaw = 0.0f;
         }
     }
 

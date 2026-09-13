@@ -2,9 +2,11 @@ package kat.respect.b2.config;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import kat.respect.b2.friend.FriendManager;
 import kat.respect.b2.gui.CategoryPanel;
 import kat.respect.b2.gui.ClickGuiScreen;
 import kat.respect.b2.module.Module;
@@ -213,6 +215,12 @@ public class ConfigManager {
                 root.add("panelMode", panelModeObj);
             }
 
+            JsonArray friendsArr = new JsonArray();
+            for (String friend : FriendManager.INSTANCE.getFriends()) {
+                friendsArr.add(friend);
+            }
+            root.add("friends", friendsArr);
+
             try (FileWriter writer = new FileWriter(file.toFile())) {
                 GSON.toJson(root, writer);
             }
@@ -276,6 +284,15 @@ public class ConfigManager {
                         int px = pmObj.has("x") ? pmObj.get("x").getAsInt() : screen.getPanelMode().getX();
                         int py = pmObj.has("y") ? pmObj.get("y").getAsInt() : screen.getPanelMode().getY();
                         screen.getPanelMode().setPosition(px, py);
+                    }
+                }
+
+                if (root.has("friends") && root.get("friends").isJsonArray()) {
+                    FriendManager.INSTANCE.clear();
+                    for (JsonElement el : root.getAsJsonArray("friends")) {
+                        if (el.isJsonPrimitive()) {
+                            FriendManager.INSTANCE.addFriend(el.getAsString());
+                        }
                     }
                 }
             }

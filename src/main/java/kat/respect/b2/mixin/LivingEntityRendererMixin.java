@@ -46,8 +46,8 @@ public class LivingEntityRendererMixin {
             entity.xRotO = prevRPitch;
             entity.yHeadRot = rYaw;
             entity.yHeadRotO = prevRYaw;
-            entity.yBodyRot = rYaw;
-            entity.yBodyRotO = prevRYaw;
+            entity.yBodyRot = RotationHandler.getRenderBodyYaw();
+            entity.yBodyRotO = RotationHandler.getPrevRenderBodyYaw();
         }
     }
 

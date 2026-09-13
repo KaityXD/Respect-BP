@@ -55,11 +55,13 @@ public class LocalPlayerMixin {
         RotationManager.INSTANCE.onSendPositionPost(player);
 
         if (ServerRotationHandler.isHasSilentRotation()) {
+            RotationHandler.updateRenderBodyYaw(player, ServerRotationHandler.getServerYaw());
             player.yHeadRot = ServerRotationHandler.getServerYaw();
-            player.yBodyRot = ServerRotationHandler.getServerYaw();
+            player.yBodyRot = RotationHandler.getRenderBodyYaw();
         } else if (RotationHandler.isSilentActive()) {
+            RotationHandler.updateRenderBodyYaw(player, RotationHandler.getSilentYaw());
             player.yHeadRot = RotationHandler.getRenderYaw();
-            player.yBodyRot = RotationHandler.getRenderYaw();
+            player.yBodyRot = RotationHandler.getRenderBodyYaw();
         }
 
         RotationHandler.endTick();
@@ -151,10 +153,12 @@ public class LocalPlayerMixin {
 
         if (ServerRotationHandler.isHasSilentRotation()) {
             player.yHeadRot = ServerRotationHandler.getServerYaw();
-            player.yBodyRot = ServerRotationHandler.getServerYaw();
+            player.yBodyRot = RotationHandler.getRenderBodyYaw();
         } else if (RotationHandler.isSilentHeld()) {
             player.yHeadRot = RotationHandler.getRenderYaw();
-            player.yBodyRot = RotationHandler.getRenderYaw();
+            player.yBodyRot = RotationHandler.getRenderBodyYaw();
+        } else {
+            RotationHandler.clearRenderBodyYaw();
         }
 
         RotationManager.INSTANCE.onPlayerTickReturn(player);
