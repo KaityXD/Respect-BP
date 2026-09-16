@@ -148,9 +148,12 @@ public class MobileRenderer2D implements IRenderer2D {
             Font font = Minecraft.getInstance().font;
             float tw = font.width(text);
             float drawX = x;
-            if (align == 1) drawX -= tw / 2f;
-            else if (align == 2) drawX -= tw;
-            graphics.text(font, text, (int) drawX, (int) y, applyAlpha(argb), false);
+            if ((align & 2) != 0 || align == 1) drawX -= tw / 2f;
+            else if ((align & 4) != 0 || align == 2) drawX -= tw;
+            float drawY = y;
+            if ((align & 16) != 0) drawY -= font.lineHeight / 2f;
+            else if ((align & 32) != 0) drawY -= font.lineHeight;
+            graphics.text(font, text, (int) drawX, (int) drawY, applyAlpha(argb), false);
         }
     }
 
@@ -162,9 +165,13 @@ public class MobileRenderer2D implements IRenderer2D {
             Font font = Minecraft.getInstance().font;
             float tw = font.width(text);
             float drawX = x;
-            if (align == 1) drawX -= tw / 2f;
-            else if (align == 2) drawX -= tw;
-            graphics.text(font, text, (int) drawX, (int) y, applyAlpha(argb), true);
+            if ((align & 2) != 0 || align == 1) drawX -= tw / 2f;
+            else if ((align & 4) != 0 || align == 2) drawX -= tw;
+            float drawY = y;
+            if ((align & 16) != 0) drawY -= font.lineHeight / 2f;
+            else if ((align & 32) != 0) drawY -= font.lineHeight;
+            graphics.text(font, text, (int) (drawX + 1f), (int) (drawY + 1f), applyAlpha(shadowArgb), false);
+            graphics.text(font, text, (int) drawX, (int) drawY, applyAlpha(argb), false);
         }
     }
 

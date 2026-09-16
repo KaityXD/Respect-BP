@@ -7,16 +7,23 @@ import kat.respect.aegis.scrub.MetadataScrubber;
 import kat.respect.aegis.string.StringEncryptor;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.FrameNode;
+import org.objectweb.asm.tree.MethodNode;
 
 import java.io.*;
 import java.nio.file.*;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.util.*;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
 
 public final class Aegis {
+
+    public static ClassLoader targetClassLoader = Aegis.class.getClassLoader();
 
     public static void main(String[] args) throws Exception {
         Path inJar = null;
@@ -29,6 +36,7 @@ public final class Aegis {
         boolean enableIndy = false;
         boolean enableScrub = true;
         List<String> exclusions = new ArrayList<>();
+        List<String> cpEntries = new ArrayList<>();
 
         for (int i = 0; i < args.length; i++) {
             switch (args[i]) {
@@ -42,7 +50,29 @@ public final class Aegis {
                 case "--enable-indy" -> enableIndy = true;
                 case "--no-scrub" -> enableScrub = false;
                 case "--exclude" -> exclusions.add(args[++i]);
+                case "--cp" -> cpEntries.addAll(Arrays.asList(args[++i].split(File.pathSeparator)));
             }
+        }
+
+        List<URL> urls = new ArrayList<>();
+        if (inJar != null && Files.exists(inJar)) {
+            urls.add(inJar.toUri().toURL());
+        }
+        if (dirPath != null && Files.exists(dirPath)) {
+            try (DirectoryStream<Path> stream = Files.newDirectoryStream(dirPath, "*.jar")) {
+                for (Path p : stream) {
+                    urls.add(p.toUri().toURL());
+                }
+            }
+        }
+        for (String entry : cpEntries) {
+            Path p = Path.of(entry);
+            if (Files.exists(p)) {
+                urls.add(p.toUri().toURL());
+            }
+        }
+        if (!urls.isEmpty()) {
+            targetClassLoader = new URLClassLoader(urls.toArray(new URL[0]), Aegis.class.getClassLoader());
         }
 
         if (dirPath != null) {
@@ -142,7 +172,15 @@ public final class Aegis {
                                 @Override
                                 protected String getCommonSuperClass(String type1, String type2) {
                                     try {
-                                        return super.getCommonSuperClass(type1, type2);
+                                        Class<?> c1 = Class.forName(type1.replace('/', '.'), false, targetClassLoader);
+                                        Class<?> c2 = Class.forName(type2.replace('/', '.'), false, targetClassLoader);
+                                        if (c1.isAssignableFrom(c2)) return type1;
+                                        if (c2.isAssignableFrom(c1)) return type2;
+                                        if (c1.isInterface() || c2.isInterface()) return "java/lang/Object";
+                                        do {
+                                            c1 = c1.getSuperclass();
+                                        } while (c1 != null && !c1.isAssignableFrom(c2));
+                                        return c1 == null ? "java/lang/Object" : c1.getName().replace('.', '/');
                                     } catch (Throwable t) {
                                         return "java/lang/Object";
                                     }

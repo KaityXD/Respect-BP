@@ -7,7 +7,7 @@ import kat.respect.b2.keybind.KeybindManager;
 
 public final class RespectB2 {
     public static final String NAME = "Respect";
-    public static final String VERSION = "b2.0";
+    public static final String VERSION = "b+";
 
     private static RespectB2 instance;
 
@@ -27,6 +27,7 @@ public final class RespectB2 {
         KeybindManager.INSTANCE.hashCode();
         kat.respect.b2.command.CommandManager.INSTANCE.init();
         kat.respect.b2.gui.notification.NotificationRenderer.init();
+        kat.respect.b2.util.TargetCache.init();
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             kat.respect.b2.config.ConfigManager.getInstance().saveDefault();
         }));

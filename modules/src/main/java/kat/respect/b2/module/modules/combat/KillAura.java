@@ -5,6 +5,7 @@ import kat.respect.b2.event.events.MotionEvent;
 import kat.respect.b2.mixin.IMinecraftAccessor;
 import kat.respect.b2.module.Category;
 import kat.respect.b2.module.Module;
+import kat.respect.b2.module.ModuleManager;
 import kat.respect.b2.module.modules.combat.killaura.AuraTargetFinder;
 import kat.respect.b2.module.modules.combat.killaura.AutoBlockHandler;
 import kat.respect.b2.module.setting.BooleanSetting;
@@ -55,6 +56,9 @@ public class KillAura extends Module {
     private final BooleanSetting keepSprint = new BooleanSetting("Keep Sprint", "Keep sprinting velocity when attacking targets.", true);
     private final BooleanSetting targetsMobs = new BooleanSetting("Mobs", "", false);
     private final BooleanSetting sameTarget = new BooleanSetting("Same Target", "Attack the shared target locked by other combat modules", false);
+    private final BooleanSetting webCheck = new BooleanSetting("Web Check", "Skip targets standing inside cobwebs", true);
+    private final EnumSetting<kat.respect.b2.util.CombatTargetUtil.Obstruction> obstruction = new EnumSetting<>("Obstruction",
+            "Skip targets covered by another hitbox (end crystals, boats, ...)", kat.respect.b2.util.CombatTargetUtil.Obstruction.CRYSTALS);
     private final EnumSetting<AutoBlockMode> autoBlockMode = new EnumSetting<>("Autoblock Mode", "Autoblock mode for combat.", AutoBlockMode.NONE);
     private final NumberSetting aimSpeed = new NumberSetting("Aim Speed", "Rotations interpolation speed.", 1.0, 0.1, 10.0, 0.1);
     private final EnumSetting<AimMode> aimMode = new EnumSetting<>("Aim Mode", "Normal uses smooth-damp. ML Based uses a session-unique behavioral profile.", AimMode.NORMAL);
@@ -80,7 +84,7 @@ public class KillAura extends Module {
         addSettings(
                 attackMode, minCps, maxCps,
                 targetPriority, range, lookRange, wallRange,
-                crits, keepSprint, targetsMobs, sameTarget, autoBlockMode,
+                crits, keepSprint, targetsMobs, sameTarget, webCheck, obstruction, autoBlockMode,
                 aimSpeed, aimMode, targetPointMode, autoF5, noCombatDelay
         );
     }
@@ -134,6 +138,19 @@ public class KillAura extends Module {
         }
 
         if (event.getState() == MotionEvent.State.PRE) {
+            CrystalAura crystalAura = ModuleManager.INSTANCE.getModule(CrystalAura.class);
+            if (crystalAura != null && crystalAura.isEnabled() && crystalAura.isActivelyWorking()) {
+                if (autoBlockHandler.isBlocking()) {
+                    autoBlockHandler.stopBlock(player);
+                }
+                LivingEntity caTarget = crystalAura.getCurrentTarget();
+                if (caTarget != null) {
+                    target = caTarget;
+                }
+                updateF5(false);
+                return;
+            }
+
             target = targetFinder.findOptimalTarget(player, level);
             LivingEntity currentTarget = target;
 
@@ -159,7 +176,7 @@ public class KillAura extends Module {
                 RotationHandler.setSilent(finalRotations[0], finalRotations[1], silentSpeed);
 
                 boolean attacked = false;
-                if (targetFinder.isValidTarget(player, currentTarget, range.getValue()) && canAttack(player)) {
+                if (targetFinder.isAttackable(player, currentTarget, range.getValue()) && canAttack(player)) {
                     if (crits.getValue() && !player.onGround() && !isLegitCritState(player)) {
                         autoBlockHandler.handleAutoBlockPost(player, false);
                         updateF5(true);
@@ -279,5 +296,7 @@ public class KillAura extends Module {
     public NumberSetting getWallRange() { return wallRange; }
     public BooleanSetting getTargetsMobs() { return targetsMobs; }
     public BooleanSetting getSameTarget() { return sameTarget; }
+    public BooleanSetting getWebCheck() { return webCheck; }
+    public EnumSetting<kat.respect.b2.util.CombatTargetUtil.Obstruction> getObstruction() { return obstruction; }
     public EnumSetting<TargetPointMode> getTargetPointMode() { return targetPointMode; }
 }

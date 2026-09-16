@@ -5,13 +5,10 @@ import kat.respect.b2.event.EventBus;
 import kat.respect.b2.event.EventHandler;
 import kat.respect.b2.event.EventPriority;
 import kat.respect.b2.event.events.PacketEvent;
-import kat.respect.b2.event.events.PlayerTickEvent;
 import kat.respect.b2.module.Module;
 import kat.respect.b2.util.RotationHandler;
 import kat.respect.b2.util.ServerRotationHandler;
-import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.Options;
 import net.minecraft.client.player.ClientInput;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket;
@@ -41,11 +38,8 @@ public class RotationManager {
     private float savedPlayerPitch;
 
     private boolean movementCorrection = true;
-    private boolean movementKeysRemapped;
     private boolean strafeInvert;
     private boolean cameraMode;
-    private final boolean[] savedKeyStates = new boolean[4];
-    private KeyMapping[] remappedKeys;
     private OverrideState forwardOverride = OverrideState.NONE;
 
     private double controllerUpdateAccumulator;
@@ -219,10 +213,6 @@ public class RotationManager {
             playerYawRestorePending = false;
             return;
         }
-        if (movementKeysRemapped) {
-            restoreMovementKeyStates();
-            movementKeysRemapped = false;
-        }
         applyManagedRotation(false);
     }
 
@@ -230,10 +220,6 @@ public class RotationManager {
         if (cameraMode || MovementBridge.isChangeLook()) {
             playerYawRestorePending = false;
             return;
-        }
-        if (movementKeysRemapped) {
-            restoreMovementKeyStates();
-            movementKeysRemapped = false;
         }
         applyManagedRotation(false);
     }
@@ -307,20 +293,16 @@ public class RotationManager {
         }
     }
 
-    @EventHandler(priority = EventPriority.LOWEST)
-    public void onPlayerTick(PlayerTickEvent event) {
-        LocalPlayer player = mc.player;
+    public void onInputTick(LocalPlayer player) {
         if (player == null || !(player.input instanceof ClientInput input)) {
-            movementKeysRemapped = false;
             return;
         }
-        if (!movementCorrection || !hasAdaptiveController() || cameraMode) {
-            movementKeysRemapped = false;
+        if (!movementCorrection || !hasAdaptiveController() || cameraMode
+                || RotationHandler.isSilentActive() || ServerRotationHandler.isHasSilentRotation()) {
             return;
         }
         Input keys = input.keyPresses;
         if (keys == null || !(keys.forward() || keys.backward() || keys.left() || keys.right())) {
-            movementKeysRemapped = false;
             return;
         }
         AdaptiveRotationController controller = (AdaptiveRotationController) activeController;
@@ -346,33 +328,10 @@ public class RotationManager {
             pressLeft = pressRight;
             pressRight = swap;
         }
-        Options options = mc.options;
-        KeyMapping forwardKey = options.keyUp;
-        KeyMapping leftKey = options.keyLeft;
-        KeyMapping rightKey = options.keyRight;
-        KeyMapping backKey = options.keyDown;
-        savedKeyStates[0] = forwardKey.isDown();
-        savedKeyStates[1] = leftKey.isDown();
-        savedKeyStates[2] = rightKey.isDown();
-        savedKeyStates[3] = backKey.isDown();
-        remappedKeys = new KeyMapping[]{forwardKey, leftKey, rightKey, backKey};
-        forwardKey.setDown(pressForward);
-        leftKey.setDown(pressLeft);
-        rightKey.setDown(pressRight);
-        backKey.setDown(pressBack);
-        movementKeysRemapped = true;
-    }
-
-    private void restoreMovementKeyStates() {
-        if (remappedKeys == null) {
-            return;
-        }
-        for (int i = 0; i < remappedKeys.length; i++) {
-            if (remappedKeys[i] != null) {
-                remappedKeys[i].setDown(savedKeyStates[i]);
-            }
-        }
-        remappedKeys = null;
+        input.keyPresses = new Input(
+                pressForward, pressBack, pressLeft, pressRight,
+                keys.jump(), keys.shift(), keys.sprint()
+        );
     }
 
     public float adjustMovementYaw(float yaw, boolean forward, boolean left, boolean right, boolean back) {
@@ -432,6 +391,28 @@ public class RotationManager {
         }
         HitResult hitResult = player.raycastHitResult(1.0f, mc.getCameraEntity());
         return hitResult instanceof EntityHitResult ehr ? ehr.getEntity() : null;
+    }
+
+    public HitResult rayTraceHitResult() {
+        LocalPlayer player = mc.player;
+        if (player == null) {
+            return null;
+        }
+        if (!hasAdaptiveController()) {
+            return player.raycastHitResult(1.0f, mc.getCameraEntity());
+        }
+        float savedYaw = player.getYRot();
+        float savedPitch = player.getXRot();
+        player.setYRot(managedYaw);
+        player.yHeadRot = managedYaw;
+        player.setXRot(managedPitch);
+        try {
+            return player.raycastHitResult(1.0f, mc.getCameraEntity());
+        } finally {
+            player.setYRot(savedYaw);
+            player.yHeadRot = savedYaw;
+            player.setXRot(savedPitch);
+        }
     }
 
     @EventHandler(priority = EventPriority.HIGHEST)

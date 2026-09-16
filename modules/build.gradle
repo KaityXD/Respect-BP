@@ -32,12 +32,14 @@ java {
 def moduleMains = [
 
         'client.clickgui'           : 'kat.respect.b2.module.modules.client.ClickGUI',
+        'client.arraylists'         : 'kat.respect.b2.module.modules.client.ArrayLists',
         'combat.killaura'           : 'kat.respect.b2.module.modules.combat.KillAura',
         'combat.aimassist'          : 'kat.respect.b2.module.modules.combat.AimAssist',
         'combat.antibot'            : 'kat.respect.b2.module.modules.combat.AntiBot',
         'combat.triggerbot'         : 'kat.respect.b2.module.modules.combat.TriggerBot',
         'combat.crystal'            : 'kat.respect.b2.module.modules.combat.Crystal',
         'combat.crystaloptimizer'   : 'kat.respect.b2.module.modules.combat.CrystalOptimizer',
+        'combat.crystalaura'        : 'kat.respect.b2.module.modules.combat.CrystalAura',
         'combat.dtap'               : 'kat.respect.b2.module.modules.combat.Dtap',
         'combat.shieldstun'         : 'kat.respect.b2.module.modules.combat.ShieldStun',
         'combat.stunweb'            : 'kat.respect.b2.module.modules.combat.StunWeb',
@@ -149,10 +151,17 @@ task packageModules(dependsOn: classes) {
     }
 }
 
+def obfProp = project.findProperty('respectObf') ?: 'false'
+def obfEnabled = String.valueOf(obfProp).trim().toLowerCase() == 'true'
+
 task obfuscateModules(type: JavaExec) {
     group = 'respect'
     description = 'Obfuscates all module jars with Aegis (CFF, string encryption, opaque predicates, metadata scrubbing)'
-    dependsOn ':compileAegis', packageModules
+    dependsOn packageModules
+    if (obfEnabled) {
+        dependsOn ':compileAegis'
+    }
+    onlyIf { obfEnabled }
     def aegisJar = rootProject.file('tools/aegis/build/aegis.jar')
     def asmJars = [
         rootProject.file('server/tools/game/asm-9.9.jar'),
@@ -162,9 +171,12 @@ task obfuscateModules(type: JavaExec) {
     ]
     classpath = files([aegisJar] + asmJars)
     mainClass = 'kat.respect.aegis.Aegis'
-    args = [
-        '--dir', file('build/libs').absolutePath
-    ]
+    doFirst {
+        args = [
+            '--dir', file('build/libs').absolutePath,
+            '--cp', sourceSets.main.compileClasspath.asPath
+        ]
+    }
 }
 
 task deployModules(dependsOn: obfuscateModules) {

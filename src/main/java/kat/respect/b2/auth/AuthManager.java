@@ -148,7 +148,7 @@ public final class AuthManager {
             AuthGate.setState(AuthGate.State.AUTHED);
             RemoteModuleManager.INSTANCE.load(s);
             ConfigManager.getInstance().loadDefault();
-            ChatUtils.info("Respect b2.0 — authenticated as " + s.plan);
+            ChatUtils.info("Respect b+ — authenticated as " + s.plan);
             startHeartbeat();
             return true;
         } catch (Exception e) {

@@ -4,7 +4,9 @@ import kat.respect.b2.friend.FriendManager;
 import kat.respect.b2.module.ModuleManager;
 import kat.respect.b2.module.modules.combat.AutoMace;
 import kat.respect.b2.module.modules.misc.Teams;
+import kat.respect.b2.util.CombatTargetUtil;
 import kat.respect.b2.util.RotationHandler;
+import kat.respect.b2.util.TargetCache;
 import kat.respect.b2.util.TargetSync;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.Mth;
@@ -102,10 +104,21 @@ public class AutoMaceTargeting {
         return isValidTarget(entity, parent.getRange().getValue());
     }
 
+    public boolean isAttackable(Entity entity) {
+        return isAttackable(entity, parent.getRange().getValue());
+    }
+
+    public boolean isAttackable(Entity entity, double maxRange) {
+        if (!isValidTarget(entity, maxRange)) return false;
+        if (!(entity instanceof LivingEntity living)) return false;
+        return !CombatTargetUtil.isObstructed(mc.player, living, parent.getObstruction().getValue(), maxRange);
+    }
+
     public boolean isValidTarget(Entity entity, double maxRange) {
         if (entity == null || entity == mc.player || entity == mc.getCameraEntity()) return false;
         if (!(entity instanceof LivingEntity living) || !living.isAlive()) return false;
         if (mc.player.distanceTo(entity) > maxRange) return false;
+        if (parent.getWebCheck().getValue() && CombatTargetUtil.inWeb(living)) return false;
 
         if (entity instanceof Player p) {
             if (!parent.getTargetPlayers().getValue()) return false;
@@ -123,22 +136,21 @@ public class AutoMaceTargeting {
     public Entity findOptimalTarget() {
         if (parent.getSameTarget().getValue()) {
             Entity synced = TargetSync.get();
-            if (isValidTarget(synced, parent.getAimRange().getValue())) {
+            if (isAttackable(synced, parent.getAimRange().getValue())) {
                 TargetSync.set(synced);
                 return synced;
             }
         }
 
-        double maxRange = Math.max(parent.getRange().getValue(), parent.getAimRange().getValue());
         double bestMetric = Double.MAX_VALUE;
         Entity best = null;
 
-        for (Entity entity : mc.level.getEntities(mc.player, mc.player.getBoundingBox().inflate(maxRange))) {
-            if (!isValidTarget(entity, parent.getAimRange().getValue())) continue;
-            if (!mc.player.hasLineOfSight(entity)) continue;
+        for (LivingEntity living : TargetCache.living()) {
+            if (!isValidTarget(living, parent.getAimRange().getValue())) continue;
+            if (!mc.player.hasLineOfSight(living)) continue;
 
             if (parent.getFov().getValue() < 360.0) {
-                float[] rot = calculateAdvancedRotations(mc.player, entity);
+                float[] rot = calculateAdvancedRotations(mc.player, living);
                 float yawDiff = Math.abs(RotationHandler.getAngleDifference(rot[0], mc.player.getYRot()));
                 float pitchDiff = Math.abs(rot[1] - mc.player.getXRot());
                 if (Math.hypot(yawDiff, pitchDiff) > parent.getFov().getValue() / 2.0) continue;
@@ -147,20 +159,23 @@ public class AutoMaceTargeting {
             double metricValue;
             switch (parent.getTargetPriority().getValue()) {
                 case LOWEST_HP:
-                    metricValue = (entity instanceof LivingEntity living) ? living.getHealth() : Double.MAX_VALUE;
+                    metricValue = living.getHealth();
                     break;
                 case HIGHEST_HP:
-                    metricValue = (entity instanceof LivingEntity living) ? -living.getHealth() : Double.MAX_VALUE;
+                    metricValue = -living.getHealth();
                     break;
                 case DISTANCE:
                 default:
-                    metricValue = mc.player.distanceToSqr(entity);
+                    metricValue = mc.player.distanceToSqr(living);
                     break;
             }
 
             if (metricValue < bestMetric) {
+                if (CombatTargetUtil.isObstructed(mc.player, living, parent.getObstruction().getValue(), parent.getAimRange().getValue())) {
+                    continue;
+                }
                 bestMetric = metricValue;
-                best = entity;
+                best = living;
             }
         }
         if (best != null) {

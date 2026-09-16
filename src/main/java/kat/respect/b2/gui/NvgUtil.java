@@ -16,6 +16,10 @@ public final class NvgUtil {
     public static final int ALIGN_CENTER_TOP = NanoVG.NVG_ALIGN_CENTER | NanoVG.NVG_ALIGN_TOP;
     public static final int ALIGN_RIGHT_TOP = NanoVG.NVG_ALIGN_RIGHT | NanoVG.NVG_ALIGN_TOP;
 
+    public static final int ALIGN_LEFT_MIDDLE = NanoVG.NVG_ALIGN_LEFT | NanoVG.NVG_ALIGN_MIDDLE;
+    public static final int ALIGN_CENTER_MIDDLE = NanoVG.NVG_ALIGN_CENTER | NanoVG.NVG_ALIGN_MIDDLE;
+    public static final int ALIGN_RIGHT_MIDDLE = NanoVG.NVG_ALIGN_RIGHT | NanoVG.NVG_ALIGN_MIDDLE;
+
     private static final float[] textBounds = new float[4];
 
     private static final NVGColor SHARED = NVGColor.create();

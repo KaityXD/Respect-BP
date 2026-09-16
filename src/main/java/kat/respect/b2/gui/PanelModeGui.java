@@ -21,6 +21,7 @@ import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import org.lwjgl.nanovg.NVGColor;
 import org.lwjgl.nanovg.NVGPaint;
+import org.lwjgl.nanovg.NanoVG;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -31,17 +32,17 @@ import java.util.Map;
 
 public class PanelModeGui {
 
-    private static final float SIDEBAR_W = 140f;
-    private static final float HEADER_H = 40f;
-    private static final float MIN_W = 620f;
-    private static final float MIN_H = 360f;
-    private static final float DEFAULT_W = 720f;
-    private static final float DEFAULT_H = 460f;
+    private static final float SIDEBAR_W = 156f;
+    private static final float HEADER_H = 42f;
+    private static final float MIN_W = 640f;
+    private static final float MIN_H = 380f;
+    private static final float DEFAULT_W = 740f;
+    private static final float DEFAULT_H = 480f;
 
-    private static final float ITEM_H = 28f;
+    private static final float ITEM_H = 30f;
     private static final float ITEM_GAP = 3f;
-    private static final float ITEM_TOP = 30f;
-    private static final float SECTION_GAP = 14f;
+    private static final float ITEM_TOP = 28f;
+    private static final float SECTION_GAP = 16f;
 
     private static final Category[] CATEGORIES = {
             Category.COMBAT,
@@ -60,6 +61,9 @@ public class PanelModeGui {
     private float width = DEFAULT_W;
     private float height = DEFAULT_H;
     private boolean initialized = false;
+
+    private long lastVg = 0;
+    private int logoTexId = -1;
 
     private boolean dragging = false;
     private float dragOffsetX = 0f;
@@ -92,7 +96,7 @@ public class PanelModeGui {
         this.searchInput.onChange(this::onSearchQueryChanged);
 
         this.moduleScroll.layout(UIEntity.LayoutMode.COLUMN);
-        this.moduleScroll.gap(0f, 4f);
+        this.moduleScroll.gap(0f, 5f);
         this.moduleScroll.padding(2f, 0f, 8f, 0f);
 
         this.settingsScroll.layout(UIEntity.LayoutMode.COLUMN);
@@ -100,10 +104,11 @@ public class PanelModeGui {
         this.settingsScroll.padding(2f, 0f, 8f, 0f);
 
         this.configScroll.layout(UIEntity.LayoutMode.COLUMN);
-        this.configScroll.gap(0f, 6f);
-        this.configScroll.padding(2f, 0f, 8f, 0f);
+        this.configScroll.gap(0f, 0f);
+        this.configScroll.padding(2f, 0f, 2f, 0f);
 
         this.newConfigInput = new UITextInput("New config name...");
+        this.createConfigButton.radius(6f);
         this.createConfigButton.onClick(e -> {
             String name = newConfigInput.getText().trim();
             if (!name.isEmpty()) {
@@ -228,25 +233,51 @@ public class PanelModeGui {
         settingsScroll.resetScroll();
     }
 
+    private static class UIConfigRow extends UIContainer {
+        private final boolean isLast;
+
+        public UIConfigRow(boolean isLast) {
+            super();
+            this.layoutMode = LayoutMode.ROW;
+            this.gapX = 8f;
+            this.isLast = isLast;
+            this.fillWidth(true);
+            this.size(0f, 36f);
+            this.padding(6f, 12f);
+        }
+
+        @Override
+        protected void renderSelf(long vg, NVGColor col, NVGPaint paint, float mouseX, float mouseY) {
+            float hoverP = anim("rowHover", hovered ? 1.0f : 0.0f, 14.0f);
+            if (hoverP > 0.01f) {
+                NvgUtil.setColor(col, 0x12FFFFFF, hoverP);
+                NvgUtil.fillRect(vg, col, x, y, width, height);
+            }
+
+            if (!isLast) {
+                NvgUtil.setColor(col, 0x0EFFFFFF);
+                NvgUtil.drawLine(vg, col, x + 8f, y + height, x + width - 8f, y + height, 1f);
+            }
+        }
+    }
+
     private void rebuildConfigView() {
         configScroll.clear();
         List<String> configs = ConfigManager.getInstance().listConfigs();
 
-        for (String cfgName : configs) {
-            UIContainer card = UIContainer.row(8f);
-            card.fillWidth(true);
-            card.size(0f, 38f);
-            card.radius(7f);
-            card.bg(0xFF171524);
-            card.border(0x14FFFFFF, 1f);
-            card.padding(6f, 12f);
+        for (int i = 0; i < configs.size(); i++) {
+            String cfgName = configs.get(i);
+            boolean isLast = (i == configs.size() - 1);
+            UIConfigRow row = new UIConfigRow(isLast);
 
             UIText title = new UIText(cfgName).size(10.5f).color(0xFFFFFFFF);
             title.fillWidth(true);
-            card.add(title);
+            title.centerY();
+            row.add(title);
 
             UIButton loadBtn = new UIButton("Load").fontSize(9f).textColor(0xFFFFFFFF);
-            loadBtn.size(46f, 24f);
+            loadBtn.size(46f, 22f);
+            loadBtn.radius(4f);
             loadBtn.bg(0xFF2B2648);
             loadBtn.onClick(e -> {
                 boolean ok = ConfigManager.getInstance().loadConfig(cfgName);
@@ -257,28 +288,30 @@ public class PanelModeGui {
                     NotificationManager.push("Config", "Failed to load '" + cfgName + "'", NotificationManager.Type.ERROR);
                 }
             });
-            card.add(loadBtn);
+            row.add(loadBtn);
 
             UIButton saveBtn = new UIButton("Save").fontSize(9f).textColor(0xFFFFFFFF);
-            saveBtn.size(46f, 24f);
+            saveBtn.size(46f, 22f);
+            saveBtn.radius(4f);
             saveBtn.bg(0xFF222033);
             saveBtn.onClick(e -> {
                 ConfigManager.getInstance().saveConfig(cfgName);
                 NotificationManager.push("Config", "Saved to '" + cfgName + "'", NotificationManager.Type.INFO);
             });
-            card.add(saveBtn);
+            row.add(saveBtn);
 
             UIButton delBtn = new UIButton("Del").fontSize(9f).textColor(0xFFEF4444);
-            delBtn.size(38f, 24f);
+            delBtn.size(38f, 22f);
+            delBtn.radius(4f);
             delBtn.bg(0xFF261820);
             delBtn.onClick(e -> {
                 ConfigManager.getInstance().deleteConfig(cfgName);
                 NotificationManager.push("Config", "Deleted '" + cfgName + "'", NotificationManager.Type.WARNING);
                 rebuildConfigView();
             });
-            card.add(delBtn);
+            row.add(delBtn);
 
-            configScroll.add(card);
+            configScroll.add(row);
         }
     }
 
@@ -331,85 +364,123 @@ public class PanelModeGui {
 
         float winR = GuiTheme.radius() > 0f ? 12f : 0f;
 
-        NvgUtil.drawShadow(vg, col, x, y, width, height, 12f, 0x80000000);
+        NvgUtil.drawShadow(vg, col, x, y, width, height, 18f, 0x95000000);
 
         float trans = Math.max(0.1f, Math.min(1.0f, ClickGuiSettings.transparency.getValueFloat()));
-        int winBg = (Math.max(0x18, Math.round(0xF8 * trans)) << 24) | 0x110F1D;
+        int winBg = (Math.max(0x18, Math.round(0xF8 * trans)) << 24) | 0x0E0D16;
         if (Renderer2D.isMobileActive() || ClickGuiSettings.background.isMode("Liquid Glass")) {
             int glassAlpha = Math.max(0x10, Math.min(0xFF, Math.round(0x75 * trans)));
-            NvgUtil.liquidGlass(vg, x, y, width, height, winR, (glassAlpha << 24) | 0x110F1D, 16.0f);
+            NvgUtil.liquidGlass(vg, x, y, width, height, winR, (glassAlpha << 24) | 0x0E0D16, 16.0f);
         } else {
             NvgUtil.setColor(col, winBg);
             NvgUtil.fillRounded(vg, col, x, y, width, height, winR);
         }
 
-        NvgUtil.setColor(col, 0x18FFFFFF);
-        NvgUtil.strokeRounded(vg, col, x - 0.5f, y - 0.5f, width + 1f, height + 1f, winR, 1f);
+        NvgUtil.setColor(col, 0x1EFFFFFF);
+        NvgUtil.strokeRounded(vg, col, x - 0.5f, y - 0.5f, width + 1f, height + 1f, winR, 1.2f);
 
-        renderHeader(vg, col, mouseX, mouseY, accentColor, winR);
+        renderHeader(vg, col, paint, mouseX, mouseY, accentColor, winR);
         renderSidebar(vg, col, mouseX, mouseY, accentColor);
         renderContent(vg, col, paint, mouseX, mouseY, accentColor, screenW, screenH);
         renderResizeHandle(vg, col, mouseX, mouseY);
     }
 
-    private void renderHeader(long vg, NVGColor col, float mouseX, float mouseY, int accentColor, float winR) {
+    private void renderHeader(long vg, NVGColor col, NVGPaint paint, float mouseX, float mouseY, int accentColor, float winR) {
         NvgUtil.setColor(col, 0x12FFFFFF);
         NvgUtil.drawLine(vg, col, x, y + HEADER_H, x + width, y + HEADER_H, 1f);
 
+        if (vg > 0 && vg != lastVg) {
+            lastVg = vg;
+            logoTexId = NvgUtil.loadTexture(vg, "/assets/respect/textures/logo.png");
+        }
+
+        float logoS = 26f;
         float logoX = x + 14f;
-        float logoY = y + 9f;
-        float logoS = 22f;
-        NvgUtil.setColor(col, accentColor | 0xFF000000);
-        NvgUtil.fillRounded(vg, col, logoX, logoY, logoS, logoS, 5.5f);
+        float logoY = y + (HEADER_H - logoS) * 0.5f;
 
+        if (logoTexId > 0 && paint != null && Renderer2D.isNanoVGActive()) {
+            NanoVG.nvgImagePattern(vg, logoX, logoY, logoS, logoS, 0f, logoTexId, 1.0f, paint);
+            NanoVG.nvgBeginPath(vg);
+            NanoVG.nvgRoundedRect(vg, logoX, logoY, logoS, logoS, 6f);
+            NanoVG.nvgFillPaint(vg, paint);
+            NanoVG.nvgFill(vg);
+
+            NvgUtil.setColor(col, 0x28FFFFFF);
+            NvgUtil.strokeRounded(vg, col, logoX, logoY, logoS, logoS, 6f, 1f);
+        } else {
+            NvgUtil.setColor(col, 0xFF141322);
+            NvgUtil.fillRounded(vg, col, logoX, logoY, logoS, logoS, 6f);
+            NvgUtil.setColor(col, 0x30FFFFFF);
+            NvgUtil.strokeRounded(vg, col, logoX, logoY, logoS, logoS, 6f, 1f);
+
+            NvgUtil.setColor(col, 0xFFFFFFFF);
+            NvgUtil.drawText(vg, col, "R+", logoX + logoS * 0.5f, logoY + 5.5f, 12f, NvgUtil.ALIGN_CENTER_TOP);
+        }
+
+        float titleX = logoX + logoS + 10f;
+        float titleY = y + HEADER_H * 0.5f - 6.5f;
         NvgUtil.setColor(col, 0xFFFFFFFF);
-        NvgUtil.drawText(vg, col, "R", logoX + logoS * 0.5f, logoY + 4.5f, 12f, NvgUtil.ALIGN_CENTER_TOP);
+        NvgUtil.drawText(vg, col, "RESPECT", titleX, titleY, 12.5f, NvgUtil.ALIGN_LEFT_TOP);
 
-        NvgUtil.setColor(col, 0xFFFFFFFF);
-        NvgUtil.drawText(vg, col, "RESPECT", x + 44f, y + 14f, 11.5f, NvgUtil.ALIGN_LEFT_TOP);
+        float titleW = NvgUtil.textWidth(vg, "RESPECT", 12.5f);
+        float badgeX = titleX + titleW + 8f;
+        float badgeW = 22f;
+        float badgeH = 14f;
+        float badgeY = y + (HEADER_H - badgeH) * 0.5f;
 
-        float closeX = x + width - 26f;
-        float closeY = y + HEADER_H * 0.5f;
-        boolean closeHover = mouseX >= closeX - 10f && mouseX <= closeX + 10f
-                && mouseY >= closeY - 10f && mouseY <= closeY + 10f;
+        NvgUtil.setColor(col, NvgUtil.withAlpha(accentColor, 0x25));
+        NvgUtil.fillRounded(vg, col, badgeX, badgeY, badgeW, badgeH, 4f);
+        NvgUtil.setColor(col, NvgUtil.withAlpha(accentColor, 0x60));
+        NvgUtil.strokeRounded(vg, col, badgeX, badgeY, badgeW, badgeH, 4f, 1f);
+
+        NvgUtil.setColor(col, NvgUtil.brighten(accentColor, 0.25f));
+        NvgUtil.drawText(vg, col, "b+", badgeX + badgeW * 0.5f, badgeY + 1.5f, 8.5f, NvgUtil.ALIGN_CENTER_TOP);
+
+        float btnS = 26f;
+        float btnY = y + (HEADER_H - btnS) * 0.5f;
+
+        float closeX = x + width - 14f - btnS;
+        boolean closeHover = mouseX >= closeX && mouseX <= closeX + btnS && mouseY >= btnY && mouseY <= btnY + btnS;
         float closeHoverP = anim("closeHover", closeHover ? 1f : 0f, 14f);
 
-        if (closeHoverP > 0.01f) {
-            NvgUtil.setColor(col, 0xFFEF4444, closeHoverP * 0.25f);
-            NvgUtil.fillCircle(vg, col, closeX, closeY, 9f);
-        }
-        NvgUtil.setColor(col, NvgUtil.lerpColor(0x80FFFFFF, 0xFFEF4444, closeHoverP));
-        UIIcon.drawClose(vg, col, closeX, closeY, 9f, NvgUtil.toArgb(col));
+        NvgUtil.setColor(col, NvgUtil.lerpColor(0x0AFFFFFF, 0x30EF4444, closeHoverP));
+        NvgUtil.fillRounded(vg, col, closeX, btnY, btnS, btnS, 6f);
+        NvgUtil.setColor(col, NvgUtil.lerpColor(0x14FFFFFF, 0x60EF4444, closeHoverP));
+        NvgUtil.strokeRounded(vg, col, closeX, btnY, btnS, btnS, 6f, 1f);
+        int closeIconCol = NvgUtil.lerpColor(0x85FFFFFF, 0xFFEF4444, closeHoverP);
+        UIIcon.drawClose(vg, col, closeX + 13f, btnY + 13f, 8.5f, closeIconCol);
 
-        float modeX = closeX - 26f;
-        boolean modeHover = mouseX >= modeX - 10f && mouseX <= modeX + 10f
-                && mouseY >= closeY - 10f && mouseY <= closeY + 10f;
+        float modeX = closeX - 6f - btnS;
+        boolean modeHover = mouseX >= modeX && mouseX <= modeX + btnS && mouseY >= btnY && mouseY <= btnY + btnS;
         float modeHoverP = anim("modeHover", modeHover ? 1f : 0f, 14f);
 
-        if (modeHoverP > 0.01f) {
-            NvgUtil.setColor(col, 0x20FFFFFF, modeHoverP);
-            NvgUtil.fillCircle(vg, col, modeX, closeY, 9f);
-        }
-        NvgUtil.setColor(col, NvgUtil.lerpColor(0x80FFFFFF, 0xFFFFFFFF, modeHoverP));
-        UIIcon.drawInterface(vg, col, modeX, closeY, 11f, NvgUtil.toArgb(col));
+        NvgUtil.setColor(col, NvgUtil.lerpColor(0x0AFFFFFF, 0x1AFFFFFF, modeHoverP));
+        NvgUtil.fillRounded(vg, col, modeX, btnY, btnS, btnS, 6f);
+        NvgUtil.setColor(col, NvgUtil.lerpColor(0x14FFFFFF, 0x2AFFFFFF, modeHoverP));
+        NvgUtil.strokeRounded(vg, col, modeX, btnY, btnS, btnS, 6f, 1f);
+        int modeIconCol = NvgUtil.lerpColor(0x85FFFFFF, 0xFFFFFFFF, modeHoverP);
+        UIIcon.drawInterface(vg, col, modeX + 13f, btnY + 13f, 11f, modeIconCol);
 
-        float gearX = modeX - 26f;
-        boolean gearHover = mouseX >= gearX - 10f && mouseX <= gearX + 10f
-                && mouseY >= closeY - 10f && mouseY <= closeY + 10f;
-        float gearHoverP = anim("gearHover", (gearHover || isGuiSettingsSelected()) ? 1f : 0f, 14f);
+        float gearX = modeX - 6f - btnS;
+        boolean gearHover = mouseX >= gearX && mouseX <= gearX + btnS && mouseY >= btnY && mouseY <= btnY + btnS;
+        boolean gearActive = isGuiSettingsSelected();
+        float gearHoverP = anim("gearHover", (gearHover || gearActive) ? 1f : 0f, 14f);
 
-        if (gearHoverP > 0.01f) {
-            NvgUtil.setColor(col, 0x20FFFFFF, gearHoverP);
-            NvgUtil.fillCircle(vg, col, gearX, closeY, 9f);
-        }
-        NvgUtil.setColor(col, NvgUtil.lerpColor(0x80FFFFFF, 0xFFFFFFFF, gearHoverP));
-        UIIcon.drawGear(vg, col, gearX, closeY, 11f, NvgUtil.toArgb(col));
+        int gearBg = gearActive ? NvgUtil.withAlpha(accentColor, 0x28) : NvgUtil.lerpColor(0x0AFFFFFF, 0x1AFFFFFF, gearHoverP);
+        int gearBorder = gearActive ? NvgUtil.withAlpha(accentColor, 0x60) : NvgUtil.lerpColor(0x14FFFFFF, 0x2AFFFFFF, gearHoverP);
+        int gearIconCol = gearActive ? accentColor : NvgUtil.lerpColor(0x85FFFFFF, 0xFFFFFFFF, gearHoverP);
+
+        NvgUtil.setColor(col, gearBg);
+        NvgUtil.fillRounded(vg, col, gearX, btnY, btnS, btnS, 6f);
+        NvgUtil.setColor(col, gearBorder);
+        NvgUtil.strokeRounded(vg, col, gearX, btnY, btnS, btnS, 6f, 1f);
+        UIIcon.drawGear(vg, col, gearX + 13f, btnY + 13f, 11f, gearIconCol);
     }
 
     private float sidebarItemY(int index) {
         float base = y + HEADER_H + ITEM_TOP;
         float offset = index * (ITEM_H + ITEM_GAP);
-        if (index >= CONFIG_INDEX) offset += SECTION_GAP;
+        if (index >= CONFIG_INDEX) offset += SECTION_GAP + 14f;
         return base + offset;
     }
 
@@ -418,41 +489,55 @@ public class PanelModeGui {
         float sidebarH = height - HEADER_H;
         float bottomR = GuiTheme.radius() > 0f ? 12f : 0f;
 
-        NvgUtil.setColor(col, 0xF20B0A13);
+        NvgUtil.setColor(col, 0xF809080F);
         NvgUtil.fillRoundedVarying(vg, col, x, sidebarY, SIDEBAR_W, sidebarH, 0f, 0f, 0f, bottomR);
 
         NvgUtil.setColor(col, 0x12FFFFFF);
         NvgUtil.drawLine(vg, col, x + SIDEBAR_W, sidebarY, x + SIDEBAR_W, y + height, 1f);
 
-        NvgUtil.setColor(col, 0x45FFFFFF);
-        NvgUtil.drawText(vg, col, "MENU", x + 16f, sidebarY + 12f, 8f, NvgUtil.ALIGN_LEFT_TOP);
+        NvgUtil.setColor(col, 0x50FFFFFF);
+        NvgUtil.drawText(vg, col, "CATEGORIES", x + 16f, sidebarY + 12f, 8f, NvgUtil.ALIGN_LEFT_TOP);
 
-        float dividerY = sidebarItemY(CONFIG_INDEX) - SECTION_GAP * 0.5f - ITEM_GAP;
+        float dividerY = y + HEADER_H + ITEM_TOP + CATEGORIES.length * (ITEM_H + ITEM_GAP) + 4f;
         NvgUtil.setColor(col, 0x12FFFFFF);
         NvgUtil.drawLine(vg, col, x + 14f, dividerY, x + SIDEBAR_W - 14f, dividerY, 1f);
+
+        NvgUtil.setColor(col, 0x50FFFFFF);
+        NvgUtil.drawText(vg, col, "SYSTEM", x + 16f, dividerY + 6f, 8f, NvgUtil.ALIGN_LEFT_TOP);
 
         for (int i = 0; i < ITEM_COUNT; i++) {
             float itemX = x + 8f;
             float itemW = SIDEBAR_W - 16f;
             float itemY = sidebarItemY(i);
 
-            boolean selected = i == selectedIndex;
+            boolean selected = (i == selectedIndex);
             boolean itemHover = mouseX >= itemX && mouseX <= itemX + itemW
                     && mouseY >= itemY && mouseY <= itemY + ITEM_H;
-            float hoverP = anim("itemHover_" + i, (itemHover || selected) ? 1f : 0f, 16f);
+            float hoverP = anim("itemHover_" + i, itemHover ? 1f : 0f, 16f);
+            float selectP = anim("itemSelect_" + i, selected ? 1f : 0f, 16f);
 
-            if (selected) {
-                NvgUtil.setColor(col, accentColor | 0xFF000000, 0.95f);
+            if (selectP > 0.01f) {
+                NvgUtil.setColor(col, NvgUtil.withAlpha(accentColor, 0x22), selectP);
                 NvgUtil.fillRounded(vg, col, itemX, itemY, itemW, ITEM_H, 6f);
+                NvgUtil.setColor(col, NvgUtil.withAlpha(accentColor, 0x48), selectP);
+                NvgUtil.strokeRounded(vg, col, itemX + 0.5f, itemY + 0.5f, itemW - 1f, ITEM_H - 1f, 6f, 1f);
+
+                float barH = (ITEM_H - 12f) * selectP;
+                NvgUtil.setColor(col, accentColor | 0xFF000000, selectP);
+                NvgUtil.fillRounded(vg, col, itemX + 3.5f, itemY + (ITEM_H - barH) * 0.5f, 3f, barH, 1.5f);
             } else if (hoverP > 0.01f) {
-                NvgUtil.setColor(col, 0x16FFFFFF, hoverP);
+                NvgUtil.setColor(col, 0x10FFFFFF, hoverP);
                 NvgUtil.fillRounded(vg, col, itemX, itemY, itemW, ITEM_H, 6f);
+                NvgUtil.setColor(col, 0x16FFFFFF, hoverP);
+                NvgUtil.strokeRounded(vg, col, itemX + 0.5f, itemY + 0.5f, itemW - 1f, ITEM_H - 1f, 6f, 1f);
             }
 
-            int iconCol = selected ? 0xFFFFFFFF : NvgUtil.lerpColor(0xFF7A798C, 0xFFFFFFFF, hoverP);
-            float iconCx = itemX + 16f;
+            int iconIdle = NvgUtil.lerpColor(0xFF727086, 0xFFDDDCE8, hoverP);
+            int iconActive = accentColor | 0xFF000000;
+            int iconCol = NvgUtil.lerpColor(iconIdle, iconActive, selectP);
+            float iconCx = itemX + 18f;
             float iconCy = itemY + ITEM_H * 0.5f;
-            float iconSize = 13f;
+            float iconSize = 12.5f;
 
             if (i < CATEGORIES.length) {
                 drawCategoryIcon(vg, col, CATEGORIES[i], iconCx, iconCy, iconSize, iconCol);
@@ -462,13 +547,15 @@ public class PanelModeGui {
                 UIIcon.drawGear(vg, col, iconCx, iconCy, iconSize, iconCol);
             }
 
-            int labelCol = selected ? 0xFFFFFFFF : NvgUtil.lerpColor(0xFF9C9AAF, 0xFFFFFFFF, hoverP);
+            int labelIdle = NvgUtil.lerpColor(0xFF8E8CA2, 0xFFFFFFFF, hoverP);
+            int labelActive = 0xFFFFFFFF;
+            int labelCol = NvgUtil.lerpColor(labelIdle, labelActive, selectP);
             String label = i < CATEGORIES.length
                     ? CATEGORIES[i].getDisplayName()
                     : (i == CONFIG_INDEX ? "Configs" : "GUI Settings");
 
             NvgUtil.setColor(col, labelCol);
-            NvgUtil.drawText(vg, col, label, itemX + 30f, itemY + ITEM_H * 0.5f - 5f, 9.5f, NvgUtil.ALIGN_LEFT_TOP);
+            NvgUtil.drawText(vg, col, label, itemX + 32f, itemY + ITEM_H * 0.5f - 4.5f, 9.5f, NvgUtil.ALIGN_LEFT_TOP);
 
             if (i < CATEGORIES.length && ClickGuiSettings.showCounters.getValue()) {
                 List<UIModuleRow> rows = filteredRows.getOrDefault(CATEGORIES[i], Collections.emptyList());
@@ -476,10 +563,29 @@ public class PanelModeGui {
                 for (UIModuleRow row : rows) {
                     if (row.getModule().isEnabled()) active++;
                 }
-                String counter = active + "/" + rows.size();
-                int counterCol = selected ? 0xCCFFFFFF : 0x50FFFFFF;
+                String counterStr = active + "/" + rows.size();
+                float counterW = NvgUtil.textWidth(vg, counterStr, 8f) + 8f;
+                float badgeH = 14f;
+                float badgeX = itemX + itemW - counterW - 6f;
+                float badgeY = itemY + (ITEM_H - badgeH) * 0.5f;
+
+                int badgeBg = (active > 0)
+                        ? (selected ? NvgUtil.withAlpha(accentColor, 0x30) : 0x1AFFFFFF)
+                        : 0x0EFFFFFF;
+                int badgeStroke = (active > 0)
+                        ? (selected ? NvgUtil.withAlpha(accentColor, 0x55) : 0x20FFFFFF)
+                        : 0x12FFFFFF;
+                int counterCol = (active > 0)
+                        ? (selected ? NvgUtil.brighten(accentColor, 0.3f) : 0xFFFFFFFF)
+                        : 0x60FFFFFF;
+
+                NvgUtil.setColor(col, badgeBg);
+                NvgUtil.fillRounded(vg, col, badgeX, badgeY, counterW, badgeH, 4f);
+                NvgUtil.setColor(col, badgeStroke);
+                NvgUtil.strokeRounded(vg, col, badgeX, badgeY, counterW, badgeH, 4f, 1f);
+
                 NvgUtil.setColor(col, counterCol);
-                NvgUtil.drawText(vg, col, counter, itemX + itemW - 10f, itemY + ITEM_H * 0.5f - 4f, 8.5f, NvgUtil.ALIGN_RIGHT_TOP);
+                NvgUtil.drawText(vg, col, counterStr, badgeX + counterW * 0.5f, badgeY + 1.5f, 8f, NvgUtil.ALIGN_CENTER_TOP);
             }
         }
     }
@@ -496,23 +602,119 @@ public class PanelModeGui {
         }
     }
 
+    private String getCategorySubtitle(Category cat) {
+        return switch (cat) {
+            case COMBAT -> "Combat and PvP modules";
+            case MOVEMENT -> "Locomotion and player velocity";
+            case RENDER -> "Visual enhancements and overlays";
+            case WORLD -> "World interaction and environment";
+            case MISC -> "Utility and miscellaneous";
+            case INTERFACE -> "HUD and screen elements";
+            default -> "Feature modules";
+        };
+    }
+
+    private void renderCategoryBanner(long vg, NVGColor col, Category cat, float bx, float by, float bw, float bh,
+                                      int accentColor, String badgeText, boolean hasActive) {
+        float iconCx = bx + 9f;
+        float iconCy = by + bh * 0.5f;
+        drawCategoryIcon(vg, col, cat, iconCx, iconCy, 13f, accentColor | 0xFF000000);
+
+        float titleX = bx + 22f;
+        NvgUtil.setColor(col, 0xFFFFFFFF);
+        NvgUtil.drawText(vg, col, cat.getDisplayName(), titleX, by + bh * 0.5f - 6.5f, 12f, NvgUtil.ALIGN_LEFT_TOP);
+
+        String subtitle = getCategorySubtitle(cat);
+        float titleW = NvgUtil.textWidth(vg, cat.getDisplayName(), 12f);
+        NvgUtil.setColor(col, 0x50FFFFFF);
+        NvgUtil.drawText(vg, col, "•  " + subtitle, titleX + titleW + 8f, by + bh * 0.5f - 5f, 9f, NvgUtil.ALIGN_LEFT_TOP);
+
+        if (badgeText != null && !badgeText.isEmpty()) {
+            float badgeW = NvgUtil.textWidth(vg, badgeText, 8.5f) + 14f;
+            float badgeH = 17f;
+            float badgeX = bx + bw - badgeW;
+            float badgeY = by + (bh - badgeH) * 0.5f;
+
+            int bgCol = hasActive ? NvgUtil.withAlpha(accentColor, 0x22) : 0x10FFFFFF;
+            int borderCol = hasActive ? NvgUtil.withAlpha(accentColor, 0x50) : 0x18FFFFFF;
+            int textCol = hasActive ? NvgUtil.brighten(accentColor, 0.2f) : 0x85FFFFFF;
+
+            NvgUtil.setColor(col, bgCol);
+            NvgUtil.fillRounded(vg, col, badgeX, badgeY, badgeW, badgeH, 5f);
+            NvgUtil.setColor(col, borderCol);
+            NvgUtil.strokeRounded(vg, col, badgeX, badgeY, badgeW, badgeH, 5f, 1f);
+
+            if (hasActive) {
+                NvgUtil.setColor(col, 0xFF10B981);
+                NvgUtil.fillCircle(vg, col, badgeX + 7.5f, badgeY + badgeH * 0.5f, 2.2f);
+                NvgUtil.setColor(col, textCol);
+                NvgUtil.drawText(vg, col, badgeText, badgeX + 13f + (badgeW - 13f) * 0.5f, badgeY + 2.5f, 8.5f, NvgUtil.ALIGN_CENTER_TOP);
+            } else {
+                NvgUtil.setColor(col, textCol);
+                NvgUtil.drawText(vg, col, badgeText, badgeX + badgeW * 0.5f, badgeY + 2.5f, 8.5f, NvgUtil.ALIGN_CENTER_TOP);
+            }
+        }
+
+        NvgUtil.setColor(col, 0x10FFFFFF);
+        NvgUtil.drawLine(vg, col, bx, by + bh + 3f, bx + bw, by + bh + 3f, 1f);
+    }
+
+    private void renderBanner(long vg, NVGColor col, float bx, float by, float bw, float bh,
+                             int accentColor, String title, String subtitle, String badgeText) {
+        float iconCx = bx + 9f;
+        float iconCy = by + bh * 0.5f;
+        if (title.contains("Settings")) {
+            UIIcon.drawGear(vg, col, iconCx, iconCy, 13f, accentColor | 0xFF000000);
+        } else {
+            UIIcon.drawFolder(vg, col, iconCx, iconCy, 13f, accentColor | 0xFF000000);
+        }
+
+        float titleX = bx + 22f;
+        NvgUtil.setColor(col, 0xFFFFFFFF);
+        NvgUtil.drawText(vg, col, title, titleX, by + bh * 0.5f - 6.5f, 12f, NvgUtil.ALIGN_LEFT_TOP);
+
+        float titleW = NvgUtil.textWidth(vg, title, 12f);
+        if (subtitle != null) {
+            NvgUtil.setColor(col, 0x50FFFFFF);
+            NvgUtil.drawText(vg, col, "•  " + subtitle, titleX + titleW + 8f, by + bh * 0.5f - 5f, 9f, NvgUtil.ALIGN_LEFT_TOP);
+        }
+
+        if (badgeText != null) {
+            float badgeW = NvgUtil.textWidth(vg, badgeText, 8.5f) + 14f;
+            float badgeH = 17f;
+            float badgeX = bx + bw - badgeW;
+            float badgeY = by + (bh - badgeH) * 0.5f;
+
+            NvgUtil.setColor(col, 0x10FFFFFF);
+            NvgUtil.fillRounded(vg, col, badgeX, badgeY, badgeW, badgeH, 5f);
+            NvgUtil.setColor(col, 0x18FFFFFF);
+            NvgUtil.strokeRounded(vg, col, badgeX, badgeY, badgeW, badgeH, 5f, 1f);
+
+            NvgUtil.setColor(col, 0x85FFFFFF);
+            NvgUtil.drawText(vg, col, badgeText, badgeX + badgeW * 0.5f, badgeY + 2.5f, 8.5f, NvgUtil.ALIGN_CENTER_TOP);
+        }
+
+        NvgUtil.setColor(col, 0x10FFFFFF);
+        NvgUtil.drawLine(vg, col, bx, by + bh + 3f, bx + bw, by + bh + 3f, 1f);
+    }
+
     private void renderContent(long vg, NVGColor col, NVGPaint paint, float mouseX, float mouseY,
                                int accentColor, float screenW, float screenH) {
         float contentX = x + SIDEBAR_W + 16f;
         float contentY = y + HEADER_H + 12f;
         float contentW = width - SIDEBAR_W - 32f;
-        float listTop = contentY + 42f;
 
-        searchInput.bounds(contentX, contentY, contentW, 30f);
+        searchInput.bounds(contentX, contentY, contentW, 32f);
         searchInput.render(vg, col, paint, mouseX, mouseY);
 
-        if (isGuiSettingsSelected()) {
-            NvgUtil.setColor(col, 0xFFFFFFFF);
-            NvgUtil.drawText(vg, col, "ClickGUI Settings", contentX, listTop, 12.5f, NvgUtil.ALIGN_LEFT_TOP);
-            NvgUtil.setColor(col, 0x70FFFFFF);
-            NvgUtil.drawText(vg, col, "Layout • Theme • Background", contentX + contentW - 4f, listTop + 2f, 9f, NvgUtil.ALIGN_RIGHT_TOP);
+        float bannerY = contentY + 40f;
+        float bannerH = 26f;
 
-            float settingsY = listTop + 20f;
+        if (isGuiSettingsSelected()) {
+            renderBanner(vg, col, contentX, bannerY, contentW, bannerH,
+                    accentColor, "ClickGUI Settings", "Appearance, layout and customization", null);
+
+            float settingsY = bannerY + bannerH + 8f;
             float settingsH = height - (settingsY - y) - 14f;
             settingsScroll.bounds(contentX, settingsY, contentW, settingsH);
             settingsScroll.layout();
@@ -521,62 +723,75 @@ public class PanelModeGui {
         }
 
         if (isConfigSelected()) {
-            NvgUtil.setColor(col, 0xFFFFFFFF);
-            NvgUtil.drawText(vg, col, "Config Profiles", contentX, listTop, 12.5f, NvgUtil.ALIGN_LEFT_TOP);
+            List<String> configs = ConfigManager.getInstance().listConfigs();
+            renderBanner(vg, col, contentX, bannerY, contentW, bannerH,
+                    accentColor, "Config Profiles", "Save, load and manage client configurations",
+                    configs.size() + (configs.size() == 1 ? " profile" : " profiles"));
 
-            float inputY = listTop + 20f;
-            float btnW = 62f;
+            float inputY = bannerY + bannerH + 8f;
+            float btnW = 68f;
             newConfigInput.bounds(contentX, inputY, contentW - btnW - 8f, 30f);
             newConfigInput.render(vg, col, paint, mouseX, mouseY);
 
             UIButton createBtn = createConfigButton;
             createBtn.bounds(contentX + contentW - btnW, inputY, btnW, 30f);
             createBtn.bg(accentColor | 0xFF000000);
+            createBtn.radius(6f);
             createBtn.render(vg, col, paint, mouseX, mouseY);
 
             float listY = inputY + 38f;
             float listH = height - (listY - y) - 14f;
+
+            float containerR = GuiTheme.radius() > 0f ? 8f : 0f;
+            NvgUtil.setColor(col, 0xFF141320);
+            NvgUtil.fillRounded(vg, col, contentX, listY, contentW, listH, containerR);
+            NvgUtil.setColor(col, 0x14FFFFFF);
+            NvgUtil.strokeRounded(vg, col, contentX - 0.5f, listY - 0.5f, contentW + 1f, listH + 1f, containerR, 1f);
+
             configScroll.bounds(contentX, listY, contentW, listH);
             configScroll.layout();
             configScroll.render(vg, col, paint, mouseX, mouseY);
 
-            if (configScroll.getChildren().isEmpty()) {
-                NvgUtil.setColor(col, 0x60FFFFFF);
-                NvgUtil.drawText(vg, col, "No configs saved yet", contentX + contentW * 0.5f, listY + 20f, 9.5f, NvgUtil.ALIGN_CENTER_TOP);
+            if (configs.isEmpty()) {
+                NvgUtil.setColor(col, 0x50FFFFFF);
+                NvgUtil.drawText(vg, col, "No configs saved yet. Type a name above to create one.",
+                        contentX + contentW * 0.5f, listY + listH * 0.5f - 6f, 10f, NvgUtil.ALIGN_CENTER_TOP);
             }
             return;
         }
 
         Category cat = CATEGORIES[selectedIndex];
         List<UIModuleRow> rows = filteredRows.getOrDefault(cat, Collections.emptyList());
-
         int active = 0;
         for (UIModuleRow row : rows) {
             if (row.getModule().isEnabled()) active++;
         }
 
-        NvgUtil.setColor(col, 0xFFFFFFFF);
-        NvgUtil.drawText(vg, col, cat.getDisplayName(), contentX, listTop, 12.5f, NvgUtil.ALIGN_LEFT_TOP);
+        String badgeText = ClickGuiSettings.showCounters.getValue()
+                ? (active + " / " + rows.size() + " enabled")
+                : (rows.size() + " modules");
 
-        if (ClickGuiSettings.showCounters.getValue()) {
-            NvgUtil.setColor(col, 0x70FFFFFF);
-            NvgUtil.drawText(vg, col, rows.size() + " modules • " + active + " active",
-                    contentX + contentW - 4f, listTop + 2f, 9f, NvgUtil.ALIGN_RIGHT_TOP);
-        }
+        renderCategoryBanner(vg, col, cat, contentX, bannerY, contentW, bannerH, accentColor, badgeText, active > 0);
 
-        float gridY = listTop + 20f;
+        float gridY = bannerY + bannerH + 8f;
         float gridH = height - (gridY - y) - 14f;
         moduleScroll.bounds(contentX, gridY, contentW, gridH);
         moduleScroll.layout();
         moduleScroll.render(vg, col, paint, mouseX, mouseY);
 
         if (rows.isEmpty()) {
+            float emptyY = gridY + 36f;
+            NvgUtil.setColor(col, 0x35FFFFFF);
+            UIIcon.drawSearch(vg, col, contentX + contentW * 0.5f, emptyY, 18f, 0x35FFFFFF);
             NvgUtil.setColor(col, 0x60FFFFFF);
-            NvgUtil.drawText(vg, col, "No modules found", contentX + contentW * 0.5f, gridY + 24f, 9.5f, NvgUtil.ALIGN_CENTER_TOP);
+            String emptyMsg = searchInput.getText().trim().isEmpty()
+                    ? "No modules in this category"
+                    : "No modules matching \"" + searchInput.getText().trim() + "\"";
+            NvgUtil.drawText(vg, col, emptyMsg, contentX + contentW * 0.5f, emptyY + 16f, 10f, NvgUtil.ALIGN_CENTER_TOP);
         }
     }
 
-    private static final float RESIZE_HIT = 16f;
+    private static final float RESIZE_HIT = 18f;
 
     private boolean isInResizeGrip(float mx, float my) {
         return mx >= x + width - RESIZE_HIT && mx <= x + width
@@ -585,17 +800,16 @@ public class PanelModeGui {
 
     private void renderResizeHandle(long vg, NVGColor col, float mouseX, float mouseY) {
         boolean gripHover = isInResizeGrip(mouseX, mouseY) || resizing;
-        float hl = RESIZE_HIT;
+        float gripP = anim("resizeGrip", gripHover ? 1f : 0f, 14f);
 
-        if (gripHover) {
-            NvgUtil.setColor(col, 0x14FFFFFF);
-            NvgUtil.fillRounded(vg, col, x + width - hl, y + height - hl, hl, hl, 4f);
-            NvgUtil.setColor(col, 0x24FFFFFF);
-            NvgUtil.strokeRounded(vg, col, x + width - hl - 0.5f, y + height - hl - 0.5f, hl + 1f, hl + 1f, 4f, 1f);
+        if (gripP > 0.01f) {
+            NvgUtil.setColor(col, 0x14FFFFFF, gripP);
+            NvgUtil.fillRounded(vg, col, x + width - RESIZE_HIT, y + height - RESIZE_HIT, RESIZE_HIT, RESIZE_HIT, 6f);
         }
 
-        NvgUtil.setColor(col, gripHover ? 0xE8FFFFFF : 0x50FFFFFF);
-        float dotR = gripHover ? 1.6f : 1.2f;
+        int dotCol = NvgUtil.lerpColor(0x35FFFFFF, 0xAAFFFFFF, gripP);
+        NvgUtil.setColor(col, dotCol);
+        float dotR = 1.3f;
         float ox = x + width - 12f;
         float oy = y + height - 12f;
         NvgUtil.fillCircle(vg, col, ox + 6f, oy + 6f, dotR);
@@ -636,22 +850,23 @@ public class PanelModeGui {
         }
 
         if (my >= y && my <= y + HEADER_H && mx >= x && mx <= x + width) {
-            float closeX = x + width - 26f;
-            float closeY = y + HEADER_H * 0.5f;
+            float btnS = 26f;
+            float btnY = y + (HEADER_H - btnS) * 0.5f;
 
-            if (btn == 0 && mx >= closeX - 10f && mx <= closeX + 10f && my >= closeY - 10f && my <= closeY + 10f) {
+            float closeX = x + width - 14f - btnS;
+            if (btn == 0 && mx >= closeX && mx <= closeX + btnS && my >= btnY && my <= btnY + btnS) {
                 Minecraft.getInstance().setScreen(null);
                 return true;
             }
 
-            float modeX = closeX - 26f;
-            if (btn == 0 && mx >= modeX - 10f && mx <= modeX + 10f && my >= closeY - 10f && my <= closeY + 10f) {
+            float modeX = closeX - 6f - btnS;
+            if (btn == 0 && mx >= modeX && mx <= modeX + btnS && my >= btnY && my <= btnY + btnS) {
                 ClickGuiSettings.mode.setValue("Windows");
                 return true;
             }
 
-            float gearX = modeX - 26f;
-            if (btn == 0 && mx >= gearX - 10f && mx <= gearX + 10f && my >= closeY - 10f && my <= closeY + 10f) {
+            float gearX = modeX - 6f - btnS;
+            if (btn == 0 && mx >= gearX && mx <= gearX + btnS && my >= btnY && my <= btnY + btnS) {
                 selectedIndex = GUI_SETTINGS_INDEX;
                 rebuildActiveView();
                 return true;

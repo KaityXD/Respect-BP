@@ -15,6 +15,7 @@ public final class NativeGuard {
     private NativeGuard() {}
 
     public static synchronized void init() {
+        if (!AuthConfig.isDrmEnabled()) return;
         if (active) return;
         String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
         if (!os.contains("linux")) {

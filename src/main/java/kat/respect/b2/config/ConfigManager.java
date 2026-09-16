@@ -74,6 +74,18 @@ public class ConfigManager {
         return "ClickGUI".equalsIgnoreCase(name) || "Click GUI".equalsIgnoreCase(name);
     }
 
+    private boolean isArrayListModule(Module module) {
+        if (module == null) return false;
+        String name = module.getName();
+        return "ArrayLists".equalsIgnoreCase(name) || "ArrayList".equalsIgnoreCase(name);
+    }
+
+    private boolean isGuiModule(Module module) {
+        if (module == null) return false;
+        if (module.getCategory() == kat.respect.b2.module.Category.INTERFACE || module.getCategory() == kat.respect.b2.module.Category.HUD) return true;
+        return isClickGuiModule(module) || isArrayListModule(module);
+    }
+
     public void saveConfig(String name) {
         if (name == null || name.isBlank()) name = "default";
         name = sanitizeName(name);
@@ -87,7 +99,7 @@ public class ConfigManager {
 
             JsonObject modulesObj = new JsonObject();
             for (Module module : ModuleManager.INSTANCE.getModules()) {
-                if (isClickGuiModule(module)) continue;
+                if (isGuiModule(module)) continue;
 
                 JsonObject moduleObj = new JsonObject();
                 moduleObj.addProperty("enabled", module.isEnabled());
@@ -99,16 +111,6 @@ public class ConfigManager {
                 modulesObj.add(module.getName(), moduleObj);
             }
             root.add("modules", modulesObj);
-
-            Module clickGui = ModuleManager.INSTANCE.getModuleByName("ClickGUI");
-            if (clickGui != null) {
-                JsonObject clickGuiObj = new JsonObject();
-                clickGuiObj.addProperty("key", clickGui.getKey());
-                JsonObject settingsObj = new JsonObject();
-                serializeSettings(clickGui, settingsObj);
-                clickGuiObj.add("settings", settingsObj);
-                root.add("clickGui", clickGuiObj);
-            }
 
             try (FileWriter writer = new FileWriter(file)) {
                 GSON.toJson(root, writer);
@@ -132,7 +134,7 @@ public class ConfigManager {
             if (root.has("modules") && root.get("modules").isJsonObject()) {
                 JsonObject modulesObj = root.getAsJsonObject("modules");
                 for (Module module : ModuleManager.INSTANCE.getModules()) {
-                    if (isClickGuiModule(module)) continue;
+                    if (isGuiModule(module)) continue;
 
                     if (modulesObj.has(module.getName())) {
                         JsonObject moduleObj = modulesObj.getAsJsonObject(module.getName());
@@ -148,20 +150,6 @@ public class ConfigManager {
                         }
                     }
                 }
-            }
-
-            if (root.has("clickGui") && root.get("clickGui").isJsonObject()) {
-                JsonObject clickGuiObj = root.getAsJsonObject("clickGui");
-                Module clickGui = ModuleManager.INSTANCE.getModuleByName("ClickGUI");
-                if (clickGui != null) {
-                    if (clickGuiObj.has("key")) {
-                        clickGui.setKey(clickGuiObj.get("key").getAsInt());
-                    }
-                    if (clickGuiObj.has("settings") && clickGuiObj.get("settings").isJsonObject()) {
-                        deserializeSettings(clickGui, clickGuiObj.getAsJsonObject("settings"));
-                    }
-                }
-                saveGui();
             }
 
             return true;
@@ -183,7 +171,14 @@ public class ConfigManager {
                     serializeSettings(module, settingsObj);
                     moduleObj.add("settings", settingsObj);
                     root.add("clickGui", moduleObj);
-                    break;
+                } else if (isArrayListModule(module)) {
+                    JsonObject moduleObj = new JsonObject();
+                    moduleObj.addProperty("enabled", module.isEnabled());
+                    moduleObj.addProperty("key", module.getKey());
+                    JsonObject settingsObj = new JsonObject();
+                    serializeSettings(module, settingsObj);
+                    moduleObj.add("settings", settingsObj);
+                    root.add("arrayList", moduleObj);
                 }
             }
 
@@ -240,6 +235,24 @@ public class ConfigManager {
                     JsonObject moduleObj = root.getAsJsonObject("clickGui");
                     for (Module module : ModuleManager.INSTANCE.getModules()) {
                         if (isClickGuiModule(module)) {
+                            if (moduleObj.has("key")) {
+                                module.setKey(moduleObj.get("key").getAsInt());
+                            }
+                            if (moduleObj.has("settings") && moduleObj.get("settings").isJsonObject()) {
+                                deserializeSettings(module, moduleObj.getAsJsonObject("settings"));
+                            }
+                            break;
+                        }
+                    }
+                }
+
+                if (root.has("arrayList") && root.get("arrayList").isJsonObject()) {
+                    JsonObject moduleObj = root.getAsJsonObject("arrayList");
+                    for (Module module : ModuleManager.INSTANCE.getModules()) {
+                        if (isArrayListModule(module)) {
+                            if (moduleObj.has("enabled")) {
+                                module.setEnabled(moduleObj.get("enabled").getAsBoolean());
+                            }
                             if (moduleObj.has("key")) {
                                 module.setKey(moduleObj.get("key").getAsInt());
                             }

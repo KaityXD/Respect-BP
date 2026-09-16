@@ -16,7 +16,7 @@ public final class OpaquePredicates {
 
         for (MethodNode mn : cn.methods) {
             if ((mn.access & Opcodes.ACC_ABSTRACT) != 0 || mn.instructions == null || mn.instructions.size() < 10) continue;
-            if (mn.name.equals("<init>") || mn.name.equals("<clinit>")) continue;
+            if (mn.name.equals("<init>") || mn.name.equals("<clinit>") || mn.name.equals("$d")) continue;
             if (mn.tryCatchBlocks != null && !mn.tryCatchBlocks.isEmpty()) continue;
 
             AbstractInsnNode[] array = mn.instructions.toArray();

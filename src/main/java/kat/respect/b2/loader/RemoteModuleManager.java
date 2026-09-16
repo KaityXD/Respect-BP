@@ -82,7 +82,9 @@ public final class RemoteModuleManager {
             loaded.add(instance);
             ModuleManager.INSTANCE.register(instance);
         } catch (Throwable t) {
-            System.err.println("[respect] failed to load module " + mod.get("id") + ": " + t);
+            Throwable cause = (t instanceof java.lang.reflect.InvocationTargetException && t.getCause() != null) ? t.getCause() : t;
+            System.err.println("[respect] failed to load module " + mod.get("id") + ": " + cause);
+            cause.printStackTrace();
         }
     }
 

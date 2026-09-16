@@ -2,7 +2,13 @@ plugins {
     id 'net.fabricmc.fabric-loom' version "${loom_version}"
 }
 
-version = project.mod_version
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+
+def buildDate = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyyMMdd"))
+def buildTag = "[${buildDate}]"
+
+version = buildTag
 group = project.maven_group
 
 base {
@@ -53,14 +59,26 @@ java {
 def selfContained = project.findProperty('respectSelfContained') ?: 'false'
 def selfContainedFlag = String.valueOf(selfContained).trim().toLowerCase() == 'true'
 
+def drmProp = project.findProperty('respectDrm') ?: 'false'
+def drmEnabled = String.valueOf(drmProp).trim().toLowerCase() == 'true'
+
+def obfProp = project.findProperty('respectObf') ?: 'false'
+def obfEnabled = String.valueOf(obfProp).trim().toLowerCase() == 'true'
+
 processResources {
-    inputs.property "version", project.version
+    inputs.property "version", "b+-[${buildDate}]"
     inputs.property 'selfContained', selfContainedFlag
+    inputs.property 'drmEnabled', drmEnabled
+    inputs.property 'obfEnabled', obfEnabled
     filesMatching("fabric.mod.json") {
-        expand "version": project.version
+        expand "version": "b+-[${buildDate}]"
     }
     if (selfContainedFlag) {
-        dependsOn ':modules:packageModules', ':modules:obfuscateModules', ':modules:jar'
+        if (obfEnabled) {
+            dependsOn ':modules:packageModules', ':modules:obfuscateModules', ':modules:jar'
+        } else {
+            dependsOn ':modules:packageModules', ':modules:jar'
+        }
         from(rootProject.file('modules/build/libs')) {
             include '*.jar', 'manifest.json'
             exclude 'modules-*.jar'
@@ -103,9 +121,11 @@ tasks.register('buildNativeGuard') {
     }
 }
 
-sourceSets.main.resources.srcDir layout.buildDirectory.dir('generated/natives')
-tasks.named('processResources') { dependsOn 'buildNativeGuard' }
-tasks.named('sourcesJar') { dependsOn 'buildNativeGuard' }
+if (drmEnabled) {
+    sourceSets.main.resources.srcDir layout.buildDirectory.dir('generated/natives')
+    tasks.named('processResources') { dependsOn 'buildNativeGuard' }
+    tasks.named('sourcesJar') { dependsOn 'buildNativeGuard' }
+}
 
 def polyEncode(String plain) {
     def random = new java.security.SecureRandom()
@@ -138,6 +158,7 @@ tasks.register('generateAuthConstants') {
     inputs.property('serverPubkey', serverPubkey)
     inputs.property('moduleMasterKey', moduleMasterKey)
     inputs.property('selfContained', selfContainedFlag)
+    inputs.property('drmEnabled', drmEnabled)
 
     def targetFile = outDir.map { it.file('AuthConstants.java') }
 
@@ -201,6 +222,13 @@ public final class AuthConstants {
         return ${selfContainedFlag};
     }
 
+    /**
+     * True when DRM protection checks (HotSpot integrity, debuggers, agents) are enabled.
+     */
+    public static boolean DRM_ENABLED() {
+        return ${drmEnabled};
+    }
+
     private AuthConstants() {
     }
 }
@@ -219,8 +247,8 @@ tasks.named('sourcesJar') {
     dependsOn 'generateAuthConstants'
 }
 
-def builtJar = layout.buildDirectory.file("libs/${base.archivesName.get()}-${project.mod_version}.jar")
-def obfJar = layout.buildDirectory.file("libs/${base.archivesName.get()}-${project.mod_version}-obf.jar")
+def builtJar = layout.buildDirectory.file("libs/${base.archivesName.get()}-${project.version}.jar")
+def obfJar = layout.buildDirectory.file("libs/${base.archivesName.get()}-${project.version}-obf.jar")
 
 configurations {
     proguardCfg
@@ -251,34 +279,65 @@ tasks.register('compileAegis') {
         def javaFiles = []
         aegisSrc.traverse(type: groovy.io.FileType.FILES) { if (it.name.endsWith('.java')) javaFiles << it.absolutePath }
 
-        new ProcessBuilder(['javac', '-d', aegisClasses.absolutePath, '-cp', asmJars, *javaFiles])
+        def javacCode = new ProcessBuilder(['javac', '-d', aegisClasses.absolutePath, '-cp', asmJars, *javaFiles])
             .inheritIO().start().waitFor()
-        new ProcessBuilder(['jar', 'cf', aegisJar.absolutePath, '-C', aegisClasses.absolutePath, '.'])
+        if (javacCode != 0) {
+            throw new GradleException("Aegis compilation failed with code ${javacCode}")
+        }
+        def jarCode = new ProcessBuilder(['jar', 'cf', aegisJar.absolutePath, '-C', aegisClasses.absolutePath, '.'])
             .inheritIO().start().waitFor()
+        if (jarCode != 0) {
+            throw new GradleException("Aegis jar packaging failed with code ${jarCode}")
+        }
         println "Compiled Aegis obfuscator to ${aegisJar}"
     }
 }
 
-tasks.register('obfuscate', JavaExec) {
+tasks.register('obfuscate') {
     group = 'respect'
     description = 'Obfuscates the client jar using the Aegis custom obfuscation pipeline'
-    dependsOn 'build', 'compileAegis'
-    def aegisJar = rootProject.file('tools/aegis/build/aegis.jar')
-    def asmJars = [
-        rootProject.file('server/tools/game/asm-9.9.jar'),
-        rootProject.file('server/tools/game/asm-tree-9.9.jar'),
-        rootProject.file('server/tools/game/asm-commons-9.9.jar'),
-        rootProject.file('server/tools/game/asm-analysis-9.9.jar')
-    ]
-    classpath = files([aegisJar] + asmJars)
-    mainClass = 'kat.respect.aegis.Aegis'
-    args = [
-        '--in', builtJar.get().asFile.absolutePath,
-        '--out', obfJar.get().asFile.absolutePath,
-        '--exclude', 'kat/respect/b2/mixin/',
-        '--exclude', 'kat/respect/b2/RespectB2Mod',
-        '--exclude', 'kat/respect/b2/injector/'
-    ]
+    dependsOn 'build'
+    if (obfEnabled) {
+        dependsOn 'compileAegis'
+    }
+    doLast {
+        if (obfEnabled) {
+            def aegisJar = rootProject.file('tools/aegis/build/aegis.jar')
+            def asmJars = [
+                rootProject.file('server/tools/game/asm-9.9.jar'),
+                rootProject.file('server/tools/game/asm-tree-9.9.jar'),
+                rootProject.file('server/tools/game/asm-commons-9.9.jar'),
+                rootProject.file('server/tools/game/asm-analysis-9.9.jar')
+            ]
+            def cp = ([aegisJar] + asmJars).collect { it.absolutePath }.join(File.pathSeparator)
+            def javaBin = java.nio.file.Paths.get(System.getProperty('java.home'), 'bin', 'java').toString()
+            def cmd = [
+                javaBin,
+                '-cp', cp,
+                'kat.respect.aegis.Aegis',
+                '--in', builtJar.get().asFile.absolutePath,
+                '--out', obfJar.get().asFile.absolutePath,
+                '--exclude', 'kat/respect/b2/mixin/',
+                '--exclude', 'kat/respect/b2/RespectB2Mod',
+                '--exclude', 'kat/respect/b2/injector/',
+                '--exclude', 'kat/respect/b2/gui/',
+                '--exclude', 'kat/respect/b2/event/',
+                '--exclude', 'kat/respect/b2/render/',
+                '--exclude', 'kat/respect/b2/nanovg/',
+                '--exclude', 'kat/respect/b2/bridge/',
+                '--exclude', 'kat/respect/b2/keybind/',
+                '--cp', sourceSets.main.compileClasspath.asPath
+            ]
+            def proc = new ProcessBuilder(cmd).inheritIO().start()
+            def exitCode = proc.waitFor()
+            if (exitCode != 0) {
+                throw new GradleException("Aegis obfuscation failed with exit code ${exitCode}")
+            }
+        } else {
+            println "Obfuscation disabled (respectObf=false) — copying plain jar to ${obfJar.get().asFile.name}"
+            java.nio.file.Files.copy(builtJar.get().asFile.toPath(), obfJar.get().asFile.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        }
+    }
 }
 
 tasks.register('inject', JavaExec) {
@@ -306,6 +365,7 @@ tasks.register('obfuscateProGuard', JavaExec) {
     }
     args proguardArgs
 }
+
 
 tasks.named('runClient') {
     dependsOn ':modules:packageModules'

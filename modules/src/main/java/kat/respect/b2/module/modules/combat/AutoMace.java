@@ -66,6 +66,9 @@ public class AutoMace extends Module {
 
     private final BooleanSetting targetPlayers = new BooleanSetting("Target Players", "Attack players", true);
     private final BooleanSetting targetMobs = new BooleanSetting("Target Mobs", "Attack mobs", false);
+    private final BooleanSetting webCheck = new BooleanSetting("Web Check", "Skip targets standing inside cobwebs", true);
+    private final EnumSetting<kat.respect.b2.util.CombatTargetUtil.Obstruction> obstruction = new EnumSetting<>("Obstruction",
+            "Skip targets covered by another hitbox (end crystals, boats, ...)", kat.respect.b2.util.CombatTargetUtil.Obstruction.CRYSTALS);
     private final BooleanSetting autoSwitch = new BooleanSetting("Auto Switch", "Switch to Mace automatically", true);
     private final BooleanSetting stayOnMace = new BooleanSetting("Stay on Mace", "Keep mace equipped after attack", false);
     private final BooleanSetting swapBackOnHit = new BooleanSetting("Swap Back on Hit", "Restore the previous slot right after the hit instead of waiting to land", true);
@@ -112,7 +115,7 @@ public class AutoMace extends Module {
         rocketPathfind.setVisibility(autoRocket::getValue);
         rocketRecover.setVisibility(autoRocket::getValue);
 
-        addSettings(mode, targetPriority, range, aimRange, fov, sameTarget, aimMode, targetPointMode, aimSpeed, checkFalling, minFallDistance, densityThreshold, autoRocket, rocketLoop, rocketTargetRange, rocketAttackRange, rocketSnapFov, rocketHeightAboveTarget, rocketFireworkDelay, rocketDropDelay, rocketAttackDelay, rocketReequipDelay, rocketGlideDelay, rocketAimOffset, rocketJuice, rocketPathfind, rocketRecover, shieldMode, fastStunSlam, stunSlamDelay, directPackets, reactionDelay, drainClicks, targetPlayers, targetMobs, autoSwitch, stayOnMace, swapBackOnHit, retrySlam, retryDelay, spearDtap);
+        addSettings(mode, targetPriority, range, aimRange, fov, sameTarget, aimMode, targetPointMode, aimSpeed, checkFalling, minFallDistance, densityThreshold, autoRocket, rocketLoop, rocketTargetRange, rocketAttackRange, rocketSnapFov, rocketHeightAboveTarget, rocketFireworkDelay, rocketDropDelay, rocketAttackDelay, rocketReequipDelay, rocketGlideDelay, rocketAimOffset, rocketJuice, rocketPathfind, rocketRecover, shieldMode, fastStunSlam, stunSlamDelay, directPackets, reactionDelay, drainClicks, targetPlayers, targetMobs, webCheck, obstruction, autoSwitch, stayOnMace, swapBackOnHit, retrySlam, retryDelay, spearDtap);
     }
 
     @Override
@@ -211,7 +214,7 @@ public class AutoMace extends Module {
         Entity target;
         if (mode.getValue() == Mode.LEGIT) {
             target = mc.crosshairPickEntity;
-            if (!targeting.isValidTarget(target)) {
+            if (!targeting.isAttackable(target)) {
                 wasTargetingLastFrame = false;
                 return;
             }
@@ -419,6 +422,8 @@ public class AutoMace extends Module {
     public BooleanSetting getRocketRecover() { return rocketRecover; }
     public BooleanSetting getTargetPlayers() { return targetPlayers; }
     public BooleanSetting getTargetMobs() { return targetMobs; }
+    public BooleanSetting getWebCheck() { return webCheck; }
+    public EnumSetting<kat.respect.b2.util.CombatTargetUtil.Obstruction> getObstruction() { return obstruction; }
     public BooleanSetting getAutoSwitch() { return autoSwitch; }
     public BooleanSetting getStayOnMace() { return stayOnMace; }
     public BooleanSetting getSwapBackOnHit() { return swapBackOnHit; }

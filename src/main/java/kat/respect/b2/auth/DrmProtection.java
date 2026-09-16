@@ -25,6 +25,7 @@ public final class DrmProtection {
     }
 
     public static void init() {
+        if (!AuthConfig.isDrmEnabled()) return;
         applyJvmLockdowns();
         NativeGuard.init();
         checkOrHalt();
@@ -32,6 +33,7 @@ public final class DrmProtection {
     }
 
     public static void checkOrHalt() {
+        if (!AuthConfig.isDrmEnabled()) return;
         if (isSecurityViolationDetected()) {
             halt();
         }
@@ -44,6 +46,7 @@ public final class DrmProtection {
     }
 
     public static boolean isSecurityViolationDetected() {
+        if (!AuthConfig.isDrmEnabled()) return false;
         try {
             if (NativeGuard.isLoaded() && !NativeGuard.verifyHotSpotIntegrity()) return true;
             if (isJvmDebugOrAgentPresent()) return true;
@@ -83,11 +86,6 @@ public final class DrmProtection {
                 }
             }
 
-            // Check if Instrumentation class was loaded
-            try {
-                Class<?> inst = Class.forName("sun.instrument.InstrumentationImpl", false, ClassLoader.getSystemClassLoader());
-                if (inst != null) return true;
-            } catch (ClassNotFoundException ignored) {}
 
         } catch (Throwable ignored) {}
         return false;
@@ -125,11 +123,12 @@ public final class DrmProtection {
                     List<String> lines = Files.readAllLines(maps);
                     for (String line : lines) {
                         String lower = line.toLowerCase(Locale.ROOT);
-                        if (lower.contains("frida") ||
+                        if (lower.contains(".so") && (
+                            lower.contains("frida") ||
                             lower.contains("gadget") ||
                             lower.contains("xposed") ||
                             lower.contains("libmemdump") ||
-                            lower.contains("injector")) {
+                            lower.contains("libinject"))) {
                             return true;
                         }
                     }

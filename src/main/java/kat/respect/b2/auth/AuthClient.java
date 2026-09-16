@@ -23,7 +23,7 @@ public final class AuthClient {
         try {
             String body = "{\"username\":\"" + jsonEscape(username) + "\",\"password\":\""
                     + jsonEscape(password) + "\",\"hwid\":\"" + jsonEscape(hwid)
-                    + "\",\"clientVersion\":\"b2.0\"}";
+                    + "\",\"clientVersion\":\"b+\"}";
 
             HttpResponse<String> resp = PinnedHttpClient.post("/api/auth/login", body, null);
             String raw = resp.body();

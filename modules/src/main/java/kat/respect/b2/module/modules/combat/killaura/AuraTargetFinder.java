@@ -5,7 +5,9 @@ import kat.respect.b2.module.ModuleManager;
 import kat.respect.b2.module.modules.combat.AntiBot;
 import kat.respect.b2.module.modules.combat.KillAura;
 import kat.respect.b2.module.modules.misc.Teams;
+import kat.respect.b2.util.CombatTargetUtil;
 import kat.respect.b2.util.RotationHandler;
+import kat.respect.b2.util.TargetCache;
 import kat.respect.b2.util.TargetSync;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
@@ -62,6 +64,10 @@ public class AuraTargetFinder {
             return false;
         }
 
+        if (parent.getWebCheck().getValue() && CombatTargetUtil.inWeb(entity)) {
+            return false;
+        }
+
         double dist = player.distanceTo(entity);
         boolean canSee = player.hasLineOfSight(entity);
         double limit = canSee ? maxRangeLimit : parent.getWallRange().getValue();
@@ -69,10 +75,24 @@ public class AuraTargetFinder {
         return dist <= limit;
     }
 
+    public boolean isAttackable(LocalPlayer player, LivingEntity entity, double maxRangeLimit) {
+        if (!isValidTarget(player, entity, maxRangeLimit)) return false;
+        return !CombatTargetUtil.isObstructed(player, entity, parent.getObstruction().getValue(), maxRangeLimit);
+    }
+
     public LivingEntity findOptimalTarget(LocalPlayer player, Level level) {
+        kat.respect.b2.module.modules.combat.CrystalAura crystalAura = kat.respect.b2.module.ModuleManager.INSTANCE.getModule(kat.respect.b2.module.modules.combat.CrystalAura.class);
+        if (crystalAura != null && crystalAura.isEnabled()) {
+            LivingEntity caTarget = crystalAura.getCurrentTarget();
+            if (caTarget != null && isValidTarget(player, caTarget, parent.getLookRange().getValue())) {
+                TargetSync.set(caTarget);
+                return caTarget;
+            }
+        }
+
         if (parent.getSameTarget().getValue()) {
             Entity synced = TargetSync.get();
-            if (synced instanceof LivingEntity living && isValidTarget(player, living)) {
+            if (synced instanceof LivingEntity living && isAttackable(player, living, parent.getRange().getValue())) {
                 TargetSync.set(living);
                 return living;
             }
@@ -82,8 +102,8 @@ public class AuraTargetFinder {
         LivingEntity best = null;
         double bestValue = Double.MAX_VALUE;
 
-        for (Entity entity : level.getEntities(null, player.getBoundingBox().inflate(maxLookRange))) {
-            if (!(entity instanceof LivingEntity living) || !isValidTarget(player, living, maxLookRange)) continue;
+        for (LivingEntity living : TargetCache.living()) {
+            if (!isValidTarget(player, living, maxLookRange)) continue;
 
             double metricValue = 0;
             switch (parent.getTargetPriority().getValue()) {
@@ -100,6 +120,9 @@ public class AuraTargetFinder {
             }
 
             if (metricValue < bestValue) {
+                if (CombatTargetUtil.isObstructed(player, living, parent.getObstruction().getValue(), maxLookRange)) {
+                    continue;
+                }
                 bestValue = metricValue;
                 best = living;
             }

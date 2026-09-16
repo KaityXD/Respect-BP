@@ -139,17 +139,13 @@ public class WalksyOptimizerMode implements ModuleMode {
     }
 
     private Entity removeSaidEntity() {
-        Entity entity = null;
         if (mc.hitResult instanceof EntityHitResult hit) {
-            if (hit.getEntity() instanceof EndCrystal crystalEntity) {
-                entity = crystalEntity;
-            } else if (hit.getEntity() instanceof Slime slimeEntity) {
-                entity = slimeEntity;
-            } else if (hit.getEntity() instanceof MagmaCube magmaCubeEntity) {
-                entity = magmaCubeEntity;
+            Entity target = hit.getEntity();
+            if (target instanceof EndCrystal || target instanceof Slime || target instanceof MagmaCube) {
+                return target;
             }
         }
-        return entity;
+        return null;
     }
 
     private boolean lookingAtSaidEntity() {

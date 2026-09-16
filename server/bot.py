@@ -1123,12 +1123,9 @@ def find_latest_jar() -> Path | None:
     ]
     for d in candidates_dirs:
         if d.exists():
-            obf = d / "respect-b2-b2.0-obf.jar"
-            if obf.exists():
-                return obf
-            normal = d / "respect-b2-b2.0.jar"
-            if normal.exists():
-                return normal
+            obf_jars = sorted(d.glob("*-obf.jar"), key=lambda p: p.stat().st_mtime, reverse=True)
+            if obf_jars:
+                return obf_jars[0]
             jars = [j for j in d.glob("*.jar") if not j.name.endswith("-sources.jar") and not j.name.endswith("-dev.jar")]
             if jars:
                 jars.sort(key=lambda p: p.stat().st_mtime, reverse=True)

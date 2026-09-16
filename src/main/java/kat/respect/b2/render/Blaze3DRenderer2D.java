@@ -172,7 +172,13 @@ public class Blaze3DRenderer2D implements IRenderer2D {
         } else if ((align & 4) != 0) {
             drawX = x - tw;
         }
-        graphics.text(font, text, (int) drawX, (int) y, applyAlpha(argb), false);
+        float drawY = y;
+        if ((align & 16) != 0) {
+            drawY = y - font.lineHeight / 2f;
+        } else if ((align & 32) != 0) {
+            drawY = y - font.lineHeight;
+        }
+        graphics.text(font, text, (int) drawX, (int) drawY, applyAlpha(argb), false);
     }
 
     @Override

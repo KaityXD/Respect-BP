@@ -2,7 +2,7 @@ package kat.respect.b2.module.modules.combat;
 
 import kat.respect.b2.event.EventHandler;
 import kat.respect.b2.event.events.AttackEvent;
-import kat.respect.b2.event.events.MotionEvent;
+import kat.respect.b2.event.events.Render3DEvent;
 import kat.respect.b2.friend.FriendManager;
 import kat.respect.b2.module.Category;
 import kat.respect.b2.module.Module;
@@ -74,8 +74,8 @@ public class TriggerBot extends Module {
     }
 
     @EventHandler
-    public void onMotion(MotionEvent event) {
-        if (!isEnabled() || event.getState() != MotionEvent.State.PRE) return;
+    public void onRender3D(Render3DEvent event) {
+        if (!isEnabled()) return;
 
         LocalPlayer player = mc.player;
         if (player == null || mc.level == null || mc.screen != null) {

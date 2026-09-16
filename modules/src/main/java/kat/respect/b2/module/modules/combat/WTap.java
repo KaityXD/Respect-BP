@@ -8,6 +8,7 @@ import kat.respect.b2.module.Category;
 import kat.respect.b2.module.Module;
 import kat.respect.b2.module.setting.BooleanSetting;
 import kat.respect.b2.module.setting.EnumSetting;
+import kat.respect.b2.module.setting.NumberSetting;
 import kat.respect.b2.module.setting.RangeSetting;
 import kat.respect.b2.util.PacketUtils;
 import net.minecraft.client.Minecraft;
@@ -24,6 +25,7 @@ public final class WTap extends Module {
     private final EnumSetting<Mode> mode = new EnumSetting<>("Mode", Mode.PACKET);
     private final RangeSetting keyboardDelayRange = new RangeSetting("Keyboard Delay", 1.0, 10.0, 2.0, 4.0, 1.0);
     private final RangeSetting range = new RangeSetting("Range", 0.0, 6.0, 0.0, 3.5, 0.1);
+    private final NumberSetting sTapDistance = new NumberSetting("S-Tap Distance", "Distance threshold below which S-Tap is used in Dynamic mode", 2.2, 0.5, 4.0, 0.1);
     private final BooleanSetting onlySprinting = new BooleanSetting("Only Sprinting", "Only trigger if currently sprinting", true);
     private final BooleanSetting onlyGround = new BooleanSetting("Only Ground", "Only trigger if on ground", false);
 
@@ -31,7 +33,8 @@ public final class WTap extends Module {
 
     public enum TapType {
         W_TAP,
-        S_TAP
+        S_TAP,
+        DYNAMIC
     }
 
     public enum Mode {
@@ -50,7 +53,10 @@ public final class WTap extends Module {
 
     public WTap() {
         super("WTap", "Resets your sprint when hitting to deal more knockback", Category.COMBAT);
-        addSettings(tapType, mode, keyboardDelayRange, range, onlySprinting, onlyGround);
+        tapType.setVisibility(() -> mode.getValue() == Mode.KEYBOARD);
+        keyboardDelayRange.setVisibility(() -> mode.getValue() == Mode.KEYBOARD);
+        sTapDistance.setVisibility(() -> mode.getValue() == Mode.KEYBOARD && tapType.getValue() == TapType.DYNAMIC);
+        addSettings(tapType, mode, keyboardDelayRange, range, sTapDistance, onlySprinting, onlyGround);
     }
 
     @Override
@@ -140,22 +146,22 @@ public final class WTap extends Module {
             packetResetTicksRemaining = 1;
         } else if (mode.getValue() == Mode.KEYBOARD) {
             int delay = keyboardDelayRange.getRandomValueInt();
+            TapType active = tapType.getValue();
+            if (active == TapType.DYNAMIC) {
+                active = (distance <= sTapDistance.getValue()) ? TapType.S_TAP : TapType.W_TAP;
+            }
 
-            if (tapType.getValue() == TapType.W_TAP) {
+            if (active == TapType.W_TAP) {
                 if (isWKeyDown()) {
-
                     mc.options.keyUp.setDown(false);
-
                     keyboardResetActive = true;
                     keyboardResetTicksRemaining = delay;
                 }
-            } else if (tapType.getValue() == TapType.S_TAP) {
-
+            } else if (active == TapType.S_TAP) {
                 if (isWKeyDown()) {
                     mc.options.keyUp.setDown(false);
                 }
                 mc.options.keyDown.setDown(true);
-
                 keyboardResetActive = true;
                 keyboardResetTicksRemaining = delay;
             }
@@ -173,12 +179,7 @@ public final class WTap extends Module {
     }
 
     private void restoreForwardKey() {
-        if (tapType.getValue() == TapType.W_TAP) {
-            mc.options.keyUp.setDown(isWKeyDown());
-        } else {
-
-            mc.options.keyUp.setDown(isWKeyDown());
-            mc.options.keyDown.setDown(isSKeyDown());
-        }
+        mc.options.keyUp.setDown(isWKeyDown());
+        mc.options.keyDown.setDown(isSKeyDown());
     }
 }

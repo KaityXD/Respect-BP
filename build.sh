@@ -4,11 +4,18 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CONFIG="${ROOT}/server/config.json"
-JAR="${ROOT}/build/libs/respect-b2-b2.0.jar"
+DATE="$(LC_ALL=C date +%Y%m%d)"
+JAR="${ROOT}/build/libs/Respect-b+-[${DATE}].jar"
 PRISM_MODS="${HOME}/.local/share/PrismLauncher/instances/26.1.2/minecraft/mods"
 if [[ ! -d "$PRISM_MODS" ]]; then
     PRISM_MODS="${HOME}/.var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher/instances/Respect B+/minecraft/mods"
 fi
+
+# ==============================================================================
+# Build Toggles (change true/false here or use CLI flags --drm / --no-drm / --obf / --no-obf)
+# ==============================================================================
+ENABLE_DRM="false"
+ENABLE_OBF="false"
 
 MODE="prod"
 DEPLOY="false"
@@ -20,6 +27,10 @@ while [[ $# -gt 0 ]]; do
         --deploy) DEPLOY="true"; shift ;;
         --dev) MODE="dev"; shift ;;
         --self-contained) MODE="self-contained"; shift ;;
+        --drm) ENABLE_DRM="true"; shift ;;
+        --no-drm) ENABLE_DRM="false"; shift ;;
+        --obf) ENABLE_OBF="true"; shift ;;
+        --no-obf) ENABLE_OBF="false"; shift ;;
         --no-send|--no-webhook) SEND_DISCORD="false"; shift ;;
         --send|--webhook) SEND_DISCORD="true"; shift ;;
         --notes|--changelog) RELEASE_NOTES="$2"; shift 2 ;;
@@ -28,9 +39,9 @@ while [[ $# -gt 0 ]]; do
 done
 
 if [[ "$MODE" == "dev" ]]; then
-    echo "==> dev build (no auth secrets)"
+    echo "==> dev build (no auth secrets) [DRM=${ENABLE_DRM}, OBF=${ENABLE_OBF}]"
     cd "$ROOT"
-    ./gradlew build --console=plain
+    ./gradlew build -PrespectDrm="${ENABLE_DRM}" -PrespectObf="${ENABLE_OBF}" --console=plain
     echo "==> done: ${JAR}"
     if [[ "$SEND_DISCORD" == "true" && -f "${ROOT}/server/scripts/send_build.py" ]]; then
         echo "==> sending dev build to Discord"
@@ -40,17 +51,22 @@ if [[ "$MODE" == "dev" ]]; then
 fi
 
 if [[ "$MODE" == "self-contained" ]]; then
-    echo "==> self-contained build (modules bundled, no auth/server)"
+    echo "==> self-contained build (modules bundled, no auth/server) [DRM=${ENABLE_DRM}, OBF=${ENABLE_OBF}]"
     cd "$ROOT"
-    ./gradlew build -PrespectSelfContained=true --console=plain
-    echo "==> obfuscating client jar"
-    ./gradlew obfuscate -PrespectSelfContained=true --console=plain
-    JAR="${ROOT}/build/libs/respect-b2-b2.0-obf.jar"
+    ./gradlew build -PrespectSelfContained=true -PrespectDrm="${ENABLE_DRM}" -PrespectObf="${ENABLE_OBF}" --console=plain
+    if [[ "$ENABLE_OBF" == "true" ]]; then
+        echo "==> obfuscating client jar"
+        ./gradlew obfuscate -PrespectSelfContained=true -PrespectDrm="${ENABLE_DRM}" -PrespectObf="${ENABLE_OBF}" --console=plain
+        JAR="${ROOT}/build/libs/Respect-b+-[${DATE}]-obf.jar"
+    else
+        echo "==> skipping obfuscation (ENABLE_OBF=false)"
+        JAR="${ROOT}/build/libs/Respect-b+-[${DATE}].jar"
+    fi
     if [[ "$DEPLOY" == "true" ]]; then
         if [[ -d "$PRISM_MODS" ]]; then
-            cp "$JAR" "${PRISM_MODS}/respect-b2-b2.0.jar"
-            [[ -f "${PRISM_MODS}/respect-b2-b2.0-obf.jar" ]] && cp "$JAR" "${PRISM_MODS}/respect-b2-b2.0-obf.jar"
-            echo "==> deployed to ${PRISM_MODS}"
+            rm -f "${PRISM_MODS}"/respect-b2*.jar "${PRISM_MODS}"/Respect-b+*.jar
+            cp "$JAR" "${PRISM_MODS}/$(basename "$JAR")"
+            echo "==> deployed $(basename "$JAR") to ${PRISM_MODS}"
         else
             echo "warning: Prism instance not found at ${PRISM_MODS} — jar not deployed" >&2
         fi
@@ -87,9 +103,12 @@ if [[ -z "$TLS_PIN" ]]; then
     exit 1
 fi
 
-echo "==> building + deploying modules"
+echo "==> building + deploying modules [DRM=${ENABLE_DRM}, OBF=${ENABLE_OBF}]"
 cd "$ROOT"
-./gradlew :modules:deployModules --console=plain
+./gradlew :modules:deployModules \
+    -PrespectDrm="${ENABLE_DRM}" \
+    -PrespectObf="${ENABLE_OBF}" \
+    --console=plain
 
 ADMIN_TOKEN="$(read_js "['adminToken']")"
 if curl -s -m 5 -o /dev/null -X POST \
@@ -100,28 +119,37 @@ else
     echo "warning: server not reachable — restart it or reload modules from the admin panel" >&2
 fi
 
-echo "==> building client jar (server: ${SERVER_URL}, tls pin: ${TLS_PIN:0:12}…)"
+echo "==> building client jar (server: ${SERVER_URL}, tls pin: ${TLS_PIN:0:12}…, DRM=${ENABLE_DRM}, OBF=${ENABLE_OBF})"
 ./gradlew build \
     -PrespectServerUrl="${SERVER_URL}" \
     -PrespectServerPubkey="${SERVER_PUBKEY}" \
     -PrespectModuleMasterKey="${MODULE_MASTER_KEY}" \
     -PrespectSpkiPin="${TLS_PIN}" \
+    -PrespectDrm="${ENABLE_DRM}" \
+    -PrespectObf="${ENABLE_OBF}" \
     --console=plain
 
-echo "==> obfuscating client jar"
-./gradlew obfuscate \
-    -PrespectServerUrl="${SERVER_URL}" \
-    -PrespectServerPubkey="${SERVER_PUBKEY}" \
-    -PrespectModuleMasterKey="${MODULE_MASTER_KEY}" \
-    -PrespectSpkiPin="${TLS_PIN}" \
-    --console=plain
-JAR="${ROOT}/build/libs/respect-b2-b2.0-obf.jar"
+if [[ "$ENABLE_OBF" == "true" ]]; then
+    echo "==> obfuscating client jar"
+    ./gradlew obfuscate \
+        -PrespectServerUrl="${SERVER_URL}" \
+        -PrespectServerPubkey="${SERVER_PUBKEY}" \
+        -PrespectModuleMasterKey="${MODULE_MASTER_KEY}" \
+        -PrespectSpkiPin="${TLS_PIN}" \
+        -PrespectDrm="${ENABLE_DRM}" \
+        -PrespectObf="${ENABLE_OBF}" \
+        --console=plain
+    JAR="${ROOT}/build/libs/Respect-b+-[${DATE}]-obf.jar"
+else
+    echo "==> skipping obfuscation (ENABLE_OBF=false)"
+    JAR="${ROOT}/build/libs/Respect-b+-[${DATE}].jar"
+fi
 
 if [[ "$DEPLOY" == "true" ]]; then
     if [[ -d "$PRISM_MODS" ]]; then
-        cp "$JAR" "${PRISM_MODS}/respect-b2-b2.0.jar"
-        [[ -f "${PRISM_MODS}/respect-b2-b2.0-obf.jar" ]] && cp "$JAR" "${PRISM_MODS}/respect-b2-b2.0-obf.jar"
-        echo "==> deployed to ${PRISM_MODS}"
+        rm -f "${PRISM_MODS}"/respect-b2*.jar "${PRISM_MODS}"/Respect-b+*.jar
+        cp "$JAR" "${PRISM_MODS}/$(basename "$JAR")"
+        echo "==> deployed $(basename "$JAR") to ${PRISM_MODS}"
     else
         echo "warning: Prism instance not found at ${PRISM_MODS} — jar not deployed" >&2
     fi

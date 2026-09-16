@@ -189,6 +189,12 @@ static bool verify_define_class_prologue(void) {
 static bool verify_jvmti_vtable(void) {
     if (!g_jvm || g_jvm_base == 0 || g_jvm_end == 0) return true;
 
+    // Guard against calling JVMTI GetEnv from unattached native OS threads
+    JNIEnv* test_env = NULL;
+    if ((*g_jvm)->GetEnv(g_jvm, (void**)&test_env, JNI_VERSION_21) != JNI_OK || !test_env) {
+        return true; // Not an attached Java thread; querying JVMTI would cause HotSpot SEGV
+    }
+
     jvmtiEnv* jvmti = NULL;
     jint res = (*g_jvm)->GetEnv(g_jvm, (void**)&jvmti, JVMTI_VERSION_1_2);
     if (res != JNI_OK || !jvmti) {
@@ -236,7 +242,8 @@ static void* watchdog_thread_routine(void* arg) {
         ts.tv_nsec = 300000000 + (rand() % 200000000); // 300-500ms
         nanosleep(&ts, NULL);
 
-        if (!perform_full_check()) {
+        // Continuous low-level memory checks that never touch HotSpot internals
+        if (!locate_hotspot_memory() || !verify_define_class_prologue()) {
             trigger_kernel_suicide();
         }
     }

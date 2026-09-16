@@ -134,7 +134,9 @@ public class RotationHandler {
             double deltaZ = player.getZ() - player.zo;
             float targetBodyYaw = renderBodyYaw;
             if ((float) (deltaX * deltaX + deltaZ * deltaZ) > 0.0025f) {
-                targetBodyYaw = (float) (Math.atan2(deltaZ, deltaX) * 180.0 / Math.PI) - 90.0f;
+                float moveYaw = (float) (Math.atan2(deltaZ, deltaX) * 180.0 / Math.PI) - 90.0f;
+                float lookToMove = Math.abs(Mth.wrapDegrees(aimYaw - moveYaw));
+                targetBodyYaw = (lookToMove > 95.0f && lookToMove < 265.0f) ? moveYaw - 180.0f : moveYaw;
             }
             if (player.swingTime > 0) {
                 targetBodyYaw = aimYaw;

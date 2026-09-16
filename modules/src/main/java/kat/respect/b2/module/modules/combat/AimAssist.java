@@ -10,6 +10,7 @@ import kat.respect.b2.module.modules.misc.Teams;
 import kat.respect.b2.module.setting.BooleanSetting;
 import kat.respect.b2.module.setting.EnumSetting;
 import kat.respect.b2.module.setting.NumberSetting;
+import kat.respect.b2.util.TargetCache;
 import kat.respect.b2.util.TargetSync;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
@@ -388,12 +389,11 @@ public final class AimAssist extends Module {
             }
         }
 
-        double maxRange = range.getValue();
         LivingEntity best = null;
         double bestVal = Double.MAX_VALUE;
 
-        for (Entity entity : level.getEntities(null, player.getBoundingBox().inflate(maxRange))) {
-            if (!(entity instanceof LivingEntity living) || !isValidTarget(player, living)) continue;
+        for (LivingEntity living : TargetCache.living()) {
+            if (!isValidTarget(player, living)) continue;
             if (AntiBot.isBot(living)) continue;
 
             if (priority.getValue() == PriorityMode.DISTANCE) {

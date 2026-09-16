@@ -25,9 +25,21 @@ public final class StringEncryptor {
         for (MethodNode mn : cn.methods) {
             if ((mn.access & Opcodes.ACC_ABSTRACT) != 0 || mn.instructions == null) continue;
 
+            boolean isConstructor = mn.name.equals("<init>");
+            boolean superCalled = !isConstructor;
+
             int methodSeed = mn.name.hashCode() ^ mn.desc.hashCode();
 
             for (AbstractInsnNode insn : mn.instructions.toArray()) {
+                if (isConstructor && !superCalled) {
+                    if (insn instanceof MethodInsnNode min
+                            && min.getOpcode() == Opcodes.INVOKESPECIAL
+                            && min.name.equals("<init>")) {
+                        superCalled = true;
+                    }
+                    continue;
+                }
+
                 if (insn instanceof LdcInsnNode ldc && ldc.cst instanceof String s) {
                     if (s.isEmpty() || s.length() > 32767) continue;
 
@@ -75,26 +87,6 @@ public final class StringEncryptor {
         MethodVisitor m = mn;
         m.visitCode();
 
-        // Caller stack validation: ensure caller class is cn.name
-        Label valid = new Label();
-        m.visitMethodInsn(Opcodes.INVOKESTATIC, "java/lang/Thread", "currentThread",
-                "()Ljava/lang/Thread;", false);
-        m.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/Thread", "getStackTrace",
-                "()[Ljava/lang/StackTraceElement;", false);
-        m.visitInsn(Opcodes.ICONST_2);
-        m.visitInsn(Opcodes.AALOAD);
-        m.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/StackTraceElement", "getClassName",
-                "()Ljava/lang/String;", false);
-        m.visitLdcInsn(cn.name.replace('/', '.'));
-        m.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/String", "equals",
-                "(Ljava/lang/Object;)Z", false);
-        m.visitJumpInsn(Opcodes.IFNE, valid);
-
-        // Tamper response if called from external reflection/scraper
-        m.visitLdcInsn("");
-        m.visitInsn(Opcodes.ARETURN);
-
-        m.visitLabel(valid);
         m.visitMethodInsn(Opcodes.INVOKESTATIC, "java/util/Base64", "getDecoder",
                 "()Ljava/util/Base64$Decoder;", false);
         m.visitVarInsn(Opcodes.ALOAD, 0);

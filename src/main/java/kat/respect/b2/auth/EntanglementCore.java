@@ -42,7 +42,7 @@ public final class EntanglementCore {
     }
 
     public static synchronized void activateDev() {
-        if (AuthConfig.isDevMode()) {
+        if (AuthConfig.isDevMode() || !AuthConfig.isDrmEnabled()) {
             aimScalar = 1.0f;
             renderScalar = 1.0f;
             active = true;
@@ -50,6 +50,7 @@ public final class EntanglementCore {
     }
 
     public static void poison() {
+        if (!AuthConfig.isDrmEnabled()) return;
         active = false;
         aimScalar = Float.NaN;
         renderScalar = 0.0f;
@@ -58,7 +59,7 @@ public final class EntanglementCore {
 
     public static float getAimFactor() {
         if (!active) {
-            if (AuthConfig.isDevMode()) return 1.0f;
+            if (AuthConfig.isDevMode() || !AuthConfig.isDrmEnabled()) return 1.0f;
             return 0.0f;
         }
         return aimScalar;
@@ -66,7 +67,7 @@ public final class EntanglementCore {
 
     public static float getRenderFactor() {
         if (!active) {
-            if (AuthConfig.isDevMode()) return 1.0f;
+            if (AuthConfig.isDevMode() || !AuthConfig.isDrmEnabled()) return 1.0f;
             return 0.0f;
         }
         return renderScalar;

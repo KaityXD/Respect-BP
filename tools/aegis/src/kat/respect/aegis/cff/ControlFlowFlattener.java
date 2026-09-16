@@ -18,7 +18,7 @@ public final class ControlFlowFlattener {
         int flattened = 0;
         for (MethodNode mn : cn.methods) {
             if ((mn.access & Opcodes.ACC_ABSTRACT) != 0 || mn.instructions == null || mn.instructions.size() < 12) continue;
-            if (mn.name.equals("<init>") || mn.name.equals("<clinit>")) continue;
+            if (mn.name.equals("<init>") || mn.name.equals("<clinit>") || mn.name.equals("$d")) continue;
             if (mn.tryCatchBlocks != null && !mn.tryCatchBlocks.isEmpty()) continue; // Preserve exception handler tables
 
             if (flattenMethod(cn.name, mn, seed + mn.name.hashCode())) {

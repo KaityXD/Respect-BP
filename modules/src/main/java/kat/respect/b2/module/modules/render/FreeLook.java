@@ -1,25 +1,36 @@
 package kat.respect.b2.module.modules.render;
 
+import kat.respect.b2.bridge.FreeLookBridge;
 import kat.respect.b2.event.EventHandler;
 import kat.respect.b2.event.events.ClickAttackEvent;
 import kat.respect.b2.event.events.ItemUseEvent;
+import kat.respect.b2.event.events.OverlayRenderEvent;
+import kat.respect.b2.event.events.TickEvent;
+import kat.respect.b2.gui.NvgUtil;
 import kat.respect.b2.module.Category;
 import kat.respect.b2.module.Module;
 import kat.respect.b2.module.ModuleManager;
 import kat.respect.b2.module.setting.BooleanSetting;
+import kat.respect.b2.module.setting.ColorSetting;
 import kat.respect.b2.module.setting.ModeSetting;
 import kat.respect.b2.module.setting.NumberSetting;
+import kat.respect.b2.util.PlayerMouseRotationApplier;
+import kat.respect.b2.util.ProjectionUtil;
 import kat.respect.b2.util.RotationHandler;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.Mth;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
 
 import java.util.List;
 
-public class FreeLook extends Module implements kat.respect.b2.bridge.FreeLookBridge.Hook {
+public class FreeLook extends Module implements FreeLookBridge.Hook {
 
     private static FreeLook instance;
 
+    // Core Controls
     private final ModeSetting activation = new ModeSetting("Activation",
             "Hold the key to look, release to return. Toggle keeps the camera until toggled off.",
             "Hold", List.of("Hold", "Toggle"));
@@ -29,41 +40,135 @@ public class FreeLook extends Module implements kat.respect.b2.bridge.FreeLookBr
     private final BooleanSetting pitch = new BooleanSetting("Pitch", "Allow looking up and down.", true);
     private final ModeSetting perspective = new ModeSetting("Perspective",
             "Camera perspective forced while freelooking.",
-            "None", List.of("None", "First Person", "Third Person"));
-    private final BooleanSetting smoothReturn = new BooleanSetting("Smooth Return",
-            "Ease the camera back to the body instead of snapping.", true);
-    private final NumberSetting returnSpeed = new NumberSetting("Return Speed",
-            "Seconds the camera takes to ease back.", 0.4, 0.1, 3.0, 0.05);
+            "Third Person", List.of("None", "First Person", "Third Person"));
+
+    // Smooth Transfer (Entry Fly-Out)
+    private final BooleanSetting smoothTransfer = new BooleanSetting("Smooth Transfer",
+            "Smoothly fly out of the player's head into third-person perspective on enable", true);
+    private final ModeSetting transferMode = new ModeSetting("Transfer Mode",
+            "Direction the camera flies out from the player body",
+            "Backward", List.of("Backward", "Forward", "Over Shoulder"));
+    private final NumberSetting transferDistance = new NumberSetting("Transfer Distance",
+            "Distance the camera glides from the player in blocks", 4.0, 1.0, 12.0, 0.5);
+    private final NumberSetting transferDuration = new NumberSetting("Transfer Duration",
+            "Duration of fly-out animation in seconds", 0.5, 0.1, 2.0, 0.05);
+
+    // Enhancement 1: Cinematic Inertia (Smoothing & Coasting)
+    private final BooleanSetting inertia = new BooleanSetting("Inertia",
+            "Rotational momentum and smooth friction coasting when moving the camera", true);
+    private final NumberSetting friction = new NumberSetting("Friction",
+            "How quickly camera rotation eases to a stop", 12.0, 2.0, 30.0, 1.0);
+
+    // Enhancement 2: Body Aim Reticle & Angle HUD
+    private final BooleanSetting bodyReticle = new BooleanSetting("Body Reticle",
+            "Render a 3D projected tactical crosshair showing where your body is aiming", true);
+    private final BooleanSetting showAngle = new BooleanSetting("Show Angle",
+            "Display the angle offset badge next to the body reticle", true);
+    private final ColorSetting reticleColor = new ColorSetting("Reticle Color",
+            "Color of the body reticle and angle badge", 0xFF00E5FF);
+
+    // In-Flight Body Follow Controls
     private final ModeSetting playerControl = new ModeSetting("Player Control",
-            "How the player rotation follows the camera. None: mouse only turns the camera. Sync: the body snaps to the view, attacks hit where you look. Smooth: same but the body eases after the camera. Attack: the body snaps to the view on attack or interact.",
+            "How the player rotation follows the camera while active. None: mouse turns camera only. Sync: body matches view. Smooth: body eases after view. Attack: body snaps on attack.",
             "None", List.of("None", "Sync", "Smooth", "Attack"));
     private final NumberSetting followSpeed = new NumberSetting("Follow Speed",
-            "How fast the body rotates toward the camera in Smooth mode, in degrees per second.",
+            "How fast the body rotates toward the camera in Smooth mode (deg/sec).",
             120.0, 10.0, 360.0, 10.0);
 
+    // Exit Aim Sync & Return Steer
+    private final ModeSetting exitSync = new ModeSetting("Exit Sync",
+            "How player body rotation matches camera when released: None keeps body aim, Snap jumps immediately, Smooth steers safely to avoid anti-cheat bans.",
+            "Smooth", List.of("None", "Snap", "Smooth"));
+    private final NumberSetting steerSpeed = new NumberSetting("Steer Speed",
+            "Rate to steer the player's real aim in degrees per second.", 180.0, 30.0, 720.0, 10.0);
+    private final BooleanSetting smoothReturn = new BooleanSetting("Smooth Return",
+            "Smoothly glides the camera back into the player's head on exit.", true);
+    private final NumberSetting returnSpeed = new NumberSetting("Return Speed",
+            "Seconds the camera takes to glide back into player.", 0.4, 0.1, 2.0, 0.05);
+
+    // State
     private boolean freeLooking;
     private boolean returning;
     private boolean cameraInitialized;
-    private long returnStartMs;
-    private float returnFromYaw;
-    private float returnFromPitch;
 
     private float cameraYaw;
     private float cameraPitch;
+    private float targetYaw;
+    private float targetPitch;
+
+    private double cameraX;
+    private double cameraY;
+    private double cameraZ;
+    private double currentDistance;
+
+    // Smooth Transfer state
+    private boolean transferring;
+    private long transferStartMs;
+
+    // Return & Steer state
+    private long returnStartMs;
+    private long lastReturnMs;
+    private float returnFromYaw;
+    private float returnFromPitch;
+    private double returnFromDistance;
+    private float steerTargetYaw;
+    private float steerTargetPitch;
 
     private CameraType savedCameraType;
     private boolean cameraTypeForced;
 
+    private long lastFrameMs = -1L;
     private long lastFollowMs = -1L;
+
+    private static final Minecraft mc = Minecraft.getInstance();
+
+    /**
+     * Interpolated eye position of the real body for the frame currently being rendered.
+     *
+     * <p>Using the raw tick position here is what caused the camera to jitter while the body
+     * was moving: the body (and the world) are drawn at {@code lerp(prev, current, partialTick)}
+     * while a tick-quantized anchor snaps once per tick.</p>
+     */
+    private Vec3 eyeAnchor() {
+        if (FreeLookBridge.hasEyeAnchor()) {
+            return new Vec3(FreeLookBridge.getEyeAnchorX(), FreeLookBridge.getEyeAnchorY(), FreeLookBridge.getEyeAnchorZ());
+        }
+        if (mc.player == null) return Vec3.ZERO;
+        return mc.player.getEyePosition(FreeLookBridge.getPartialTick());
+    }
+
+    /** Body aim for the rendered frame (partial-tick interpolated), used for camera targets. */
+    private float anchorYaw() {
+        return mc.player == null ? 0.0f : mc.player.getYRot(FreeLookBridge.getPartialTick());
+    }
+
+    private float anchorPitch() {
+        return mc.player == null ? 0.0f : mc.player.getXRot(FreeLookBridge.getPartialTick());
+    }
 
     public FreeLook() {
         super("FreeLook", "Lets you look around in third person without moving your head", Category.RENDER);
+
         activation.onChange(mode -> setHoldMode(mode.equals("Hold")));
+        transferMode.setVisibility(smoothTransfer::getValue);
+        transferDistance.setVisibility(() -> smoothTransfer.getValue() || perspective.isMode("Third Person"));
+        transferDuration.setVisibility(smoothTransfer::getValue);
+
+        friction.setVisibility(inertia::getValue);
+        showAngle.setVisibility(bodyReticle::getValue);
+        reticleColor.setVisibility(bodyReticle::getValue);
+
         followSpeed.setVisibility(() -> playerControl.isMode("Smooth"));
-        addSettings(activation, sensitivity, yaw, pitch, perspective, smoothReturn, returnSpeed,
-                playerControl, followSpeed);
+        steerSpeed.setVisibility(() -> exitSync.isMode("Smooth"));
+        returnSpeed.setVisibility(smoothReturn::getValue);
+
+        addSettings(activation, sensitivity, yaw, pitch, perspective,
+                smoothTransfer, transferMode, transferDistance, transferDuration,
+                inertia, friction, bodyReticle, showAngle, reticleColor,
+                playerControl, followSpeed, exitSync, steerSpeed, smoothReturn, returnSpeed);
+
         instance = this;
-        kat.respect.b2.bridge.FreeLookBridge.register(this);
+        FreeLookBridge.register(this);
         setHoldMode(true);
     }
 
@@ -74,47 +179,93 @@ public class FreeLook extends Module implements kat.respect.b2.bridge.FreeLookBr
         return instance;
     }
 
+    /** Aborts a running return animation so two free cameras never fight over the same frame. */
+    public void abortCameraReturn() {
+        if (!returning) return;
+        returning = false;
+        currentDistance = 0.0;
+        restorePerspective();
+    }
+
     @Override
     protected void onEnable() {
+        if (mc.player == null || mc.level == null) {
+            setEnabled(false);
+            return;
+        }
+
         if (returning) {
-            returning = false;
-            restorePerspective();
+            finishReturn();
+        }
+
+        FreeCam freeCam = FreeCam.get();
+        if (freeCam != null) {
+            if (freeCam.isEnabled()) freeCam.setEnabled(false);
+            freeCam.abortCameraReturn();
         }
 
         freeLooking = true;
         lastFollowMs = -1L;
+        lastFrameMs = System.currentTimeMillis();
         cameraInitialized = false;
         ensureCamera();
 
+        if (smoothTransfer.getValue()) {
+            transferring = true;
+            transferStartMs = System.currentTimeMillis();
+            currentDistance = 0.0;
+        } else {
+            transferring = false;
+            currentDistance = transferDistance.getValue();
+        }
+
+        computeCameraPosition();
         applyPerspective();
     }
 
     @Override
     protected void onDisable() {
-        float bodyYaw = mc.player != null ? mc.player.getYRot() : cameraYaw;
-        float bodyPitch = mc.player != null ? mc.player.getXRot() : cameraPitch;
-
+        transferring = false;
         boolean wasFreeLooking = freeLooking;
         freeLooking = false;
 
-        boolean shouldReturn = wasFreeLooking && mc.player != null && smoothReturn.getValue()
-                && (Math.abs(RotationHandler.getAngleDifference(cameraYaw, bodyYaw)) > 0.5f
-                || Math.abs(cameraPitch - bodyPitch) > 0.5f);
+        if (mc.player == null) {
+            finishReturn();
+            return;
+        }
 
-        if (shouldReturn) {
+        if (exitSync.isMode("Snap")) {
+            PlayerMouseRotationApplier.setLocalPlayerRotation(mc.player, cameraYaw, cameraPitch);
+        }
+
+        boolean shouldSmoothReturn = smoothReturn.getValue() && currentDistance > 0.05;
+        boolean shouldSmoothSteer = exitSync.isMode("Smooth")
+                && (Math.abs(RotationHandler.getAngleDifference(cameraYaw, mc.player.getYRot())) > 0.5f
+                || Math.abs(cameraPitch - mc.player.getXRot()) > 0.5f);
+
+        if (wasFreeLooking && (shouldSmoothReturn || shouldSmoothSteer)) {
             returning = true;
             returnStartMs = System.currentTimeMillis();
+            lastReturnMs = returnStartMs;
             returnFromYaw = cameraYaw;
             returnFromPitch = cameraPitch;
+            returnFromDistance = currentDistance;
+            steerTargetYaw = cameraYaw;
+            steerTargetPitch = cameraPitch;
         } else {
-            returning = false;
-            restorePerspective();
+            finishReturn();
         }
     }
 
     @Override
     public boolean isCameraActive() {
         return isEnabled() || returning;
+    }
+
+    @Override
+    public boolean overridesPosition() {
+        return (isEnabled() || returning)
+                && (smoothTransfer.getValue() || smoothReturn.getValue() || perspective.isMode("Third Person"));
     }
 
     @Override
@@ -129,19 +280,26 @@ public class FreeLook extends Module implements kat.respect.b2.bridge.FreeLookBr
 
         float factor = 0.15f * sensitivity.getValueFloat();
         if (yaw.getValue()) {
-            cameraYaw = Mth.wrapDegrees(cameraYaw + (float) xDelta * factor);
+            targetYaw = Mth.wrapDegrees(targetYaw + (float) xDelta * factor);
         }
         if (pitch.getValue()) {
-            cameraPitch = Mth.clamp(cameraPitch + (float) yDelta * factor, -90.0f, 90.0f);
+            targetPitch = Mth.clamp(targetPitch + (float) yDelta * factor, -90.0f, 90.0f);
+        }
+
+        if (!inertia.getValue()) {
+            cameraYaw = targetYaw;
+            cameraPitch = targetPitch;
         }
     }
 
     @Override
-    public void steerCamera(float yaw, float pitch) {
+    public void steerCamera(float y, float p) {
         if (!freeLooking || returning) return;
         ensureCamera();
-        cameraYaw = Mth.wrapDegrees(yaw);
-        cameraPitch = Mth.clamp(pitch, -90.0f, 90.0f);
+        targetYaw = Mth.wrapDegrees(y);
+        targetPitch = Mth.clamp(p, -90.0f, 90.0f);
+        cameraYaw = targetYaw;
+        cameraPitch = targetPitch;
     }
 
     @Override
@@ -163,6 +321,21 @@ public class FreeLook extends Module implements kat.respect.b2.bridge.FreeLookBr
     }
 
     @Override
+    public double getCameraX() {
+        return cameraX;
+    }
+
+    @Override
+    public double getCameraY() {
+        return cameraY;
+    }
+
+    @Override
+    public double getCameraZ() {
+        return cameraZ;
+    }
+
+    @Override
     public void onFrame() {
         if (returning) {
             updateReturn();
@@ -171,6 +344,42 @@ public class FreeLook extends Module implements kat.respect.b2.bridge.FreeLookBr
         if (!freeLooking || mc.player == null) return;
         ensureCamera();
 
+        long now = System.currentTimeMillis();
+        float dt = lastFrameMs == -1L ? 0.016f : (now - lastFrameMs) / 1000.0f;
+        lastFrameMs = now;
+        if (dt > 0.1f) dt = 0.1f;
+        if (dt <= 0.0f) dt = 0.016f;
+
+        // 1. Inertia rotational smoothing
+        if (inertia.getValue()) {
+            float blend = Math.min(1.0f, dt * friction.getValueFloat());
+            float dYaw = RotationHandler.getAngleDifference(targetYaw, cameraYaw);
+            cameraYaw = Mth.wrapDegrees(cameraYaw + dYaw * blend);
+            float dPitch = targetPitch - cameraPitch;
+            cameraPitch = Mth.clamp(cameraPitch + dPitch * blend, -90.0f, 90.0f);
+        } else {
+            cameraYaw = targetYaw;
+            cameraPitch = targetPitch;
+        }
+
+        // 2. Smooth Transfer fly-out distance
+        if (transferring) {
+            float dur = Math.max(0.05f, transferDuration.getValueFloat());
+            float progress = (float) ((now - transferStartMs) / (dur * 1000.0));
+            if (progress >= 1.0f) {
+                progress = 1.0f;
+                transferring = false;
+            }
+            // Smooth cubic ease out
+            float ease = 1.0f - (float) Math.pow(1.0f - progress, 3.0);
+            currentDistance = transferDistance.getValue() * ease;
+        } else {
+            currentDistance = transferDistance.getValue();
+        }
+
+        computeCameraPosition();
+
+        // 3. Player body follow controls
         if (playerControl.isMode("Sync")) {
             mc.player.setYRot(cameraYaw);
             mc.player.setXRot(cameraPitch);
@@ -181,9 +390,64 @@ public class FreeLook extends Module implements kat.respect.b2.bridge.FreeLookBr
 
     private void ensureCamera() {
         if (cameraInitialized || mc.player == null) return;
-        cameraYaw = mc.player.getYRot();
-        cameraPitch = mc.player.getXRot();
+        // Start from what is currently on screen so enabling the module never snaps the view.
+        cameraYaw = anchorYaw();
+        cameraPitch = anchorPitch();
+        targetYaw = cameraYaw;
+        targetPitch = cameraPitch;
         cameraInitialized = true;
+    }
+
+    private void computeCameraPosition() {
+        if (mc.player == null) return;
+
+        Vec3 eye = eyeAnchor();
+        if (currentDistance <= 0.001) {
+            cameraX = eye.x;
+            cameraY = eye.y;
+            cameraZ = eye.z;
+            return;
+        }
+
+        Vec3 dir = Vec3.directionFromRotation(cameraPitch, cameraYaw);
+        Vec3 targetPos;
+
+        if (transferMode.isMode("Forward")) {
+            targetPos = eye.add(dir.scale(currentDistance));
+        } else if (transferMode.isMode("Over Shoulder")) {
+            Vec3 right = Vec3.directionFromRotation(0.0f, cameraYaw + 90.0f);
+            double maxDist = Math.max(1.0, transferDistance.getValue());
+            double shoulderOffset = 0.55 * Math.min(1.0, currentDistance / maxDist);
+            targetPos = eye.subtract(dir.scale(currentDistance)).add(right.scale(shoulderOffset));
+        } else {
+            // Backward
+            targetPos = eye.subtract(dir.scale(currentDistance));
+        }
+
+        // Block collision raycast so the camera never clips through walls or ground
+        if (mc.level != null) {
+            HitResult hit = mc.level.clip(new ClipContext(
+                    eye,
+                    targetPos,
+                    ClipContext.Block.VISUAL,
+                    ClipContext.Fluid.NONE,
+                    mc.player
+            ));
+            if (hit.getType() != HitResult.Type.MISS) {
+                Vec3 hitPos = hit.getLocation();
+                Vec3 toEye = eye.subtract(hitPos);
+                double distToEye = toEye.length();
+                if (distToEye > 0.15) {
+                    targetPos = hitPos.add(toEye.normalize().scale(0.12));
+                } else {
+                    targetPos = eye;
+                }
+            }
+        }
+
+        cameraX = targetPos.x;
+        cameraY = targetPos.y;
+        cameraZ = targetPos.z;
     }
 
     private void updateReturn() {
@@ -192,24 +456,82 @@ public class FreeLook extends Module implements kat.respect.b2.bridge.FreeLookBr
             return;
         }
 
-        double duration = Math.max(0.05f, returnSpeed.getValueFloat()) * 1000.0;
-        float progress = (float) ((System.currentTimeMillis() - returnStartMs) / duration);
+        long now = System.currentTimeMillis();
+        float dt = lastReturnMs == -1L ? 0.016f : (now - lastReturnMs) / 1000.0f;
+        lastReturnMs = now;
+        if (dt > 0.1f) dt = 0.1f;
+        if (dt <= 0.0f) dt = 0.016f;
 
-        if (progress >= 1.0f) {
-            cameraYaw = mc.player.getYRot();
-            cameraPitch = mc.player.getXRot();
-            finishReturn();
-            return;
+        // 1. Position & Camera rotation interpolation
+        boolean posDone;
+        if (smoothReturn.getValue() && returnFromDistance > 0.05) {
+            double duration = Math.max(0.05f, returnSpeed.getValueFloat()) * 1000.0;
+            float progress = (float) ((now - returnStartMs) / duration);
+            if (progress >= 1.0f) {
+                progress = 1.0f;
+                posDone = true;
+            } else {
+                posDone = false;
+            }
+
+            float ease = 1.0f - (1.0f - progress) * (1.0f - progress);
+            currentDistance = returnFromDistance * (1.0f - ease);
+            cameraYaw = returnFromYaw + RotationHandler.getAngleDifference(anchorYaw(), returnFromYaw) * ease;
+            cameraPitch = returnFromPitch + (anchorPitch() - returnFromPitch) * ease;
+        } else {
+            currentDistance = 0.0;
+            cameraYaw = anchorYaw();
+            cameraPitch = anchorPitch();
+            posDone = true;
         }
 
-        float eased = 1.0f - (1.0f - progress) * (1.0f - progress);
-        cameraYaw = returnFromYaw
-                + RotationHandler.getAngleDifference(mc.player.getYRot(), returnFromYaw) * eased;
-        cameraPitch = returnFromPitch + (mc.player.getXRot() - returnFromPitch) * eased;
+        computeCameraPosition();
+
+        // 2. Player aim steering (if Smooth exit sync)
+        boolean steerDone;
+        if (exitSync.isMode("Smooth")) {
+            float dYaw = RotationHandler.getAngleDifference(steerTargetYaw, mc.player.getYRot());
+            float dPitch = steerTargetPitch - mc.player.getXRot();
+
+            float maxStep = steerSpeed.getValueFloat() * dt;
+            float stepYaw = Mth.clamp(dYaw, -maxStep, maxStep);
+            float stepPitch = Mth.clamp(dPitch, -maxStep, maxStep);
+
+            // Anti-cheat GCD quantization
+            if (mc.options != null && mc.options.sensitivity() != null) {
+                float sens = mc.options.sensitivity().get().floatValue() * 0.6f + 0.2f;
+                float gcd = sens * sens * sens * 1.2f;
+                if (gcd > 0.0001f) {
+                    if (Math.abs(stepYaw) >= gcd) {
+                        stepYaw = Math.round(stepYaw / gcd) * gcd;
+                    }
+                    if (Math.abs(stepPitch) >= gcd) {
+                        stepPitch = Math.round(stepPitch / gcd) * gcd;
+                    }
+                }
+            }
+
+            float newYaw = mc.player.getYRot() + stepYaw;
+            float newPitch = Mth.clamp(mc.player.getXRot() + stepPitch, -90.0f, 90.0f);
+            PlayerMouseRotationApplier.setLocalPlayerRotation(mc.player, newYaw, newPitch);
+
+            steerDone = Math.abs(RotationHandler.getAngleDifference(steerTargetYaw, mc.player.getYRot())) < 1.0f
+                    && Math.abs(steerTargetPitch - mc.player.getXRot()) < 1.0f;
+        } else {
+            steerDone = true;
+        }
+
+        if (posDone && steerDone) {
+            finishReturn();
+        }
     }
 
     private void finishReturn() {
         returning = false;
+        if (exitSync.isMode("Smooth") && mc.player != null) {
+            PlayerMouseRotationApplier.setLocalPlayerRotation(mc.player, steerTargetYaw, steerTargetPitch);
+        }
+        currentDistance = 0.0;
         restorePerspective();
     }
 
@@ -244,15 +566,83 @@ public class FreeLook extends Module implements kat.respect.b2.bridge.FreeLookBr
         if (playerControl.isMode("Attack")) snapBodyToCamera();
     }
 
+    @EventHandler
+    public void onTick(TickEvent event) {
+        if (!event.isPre()) return;
+        if (!isEnabled()) {
+            if (returning && (mc.level == null || mc.player == null)) {
+                finishReturn();
+            }
+            return;
+        }
+
+        if (mc.level == null || mc.player == null) {
+            setEnabled(false);
+            return;
+        }
+
+        if ((smoothTransfer.getValue() || perspective.isMode("Third Person"))
+                && mc.options != null && mc.options.getCameraType() != CameraType.THIRD_PERSON_BACK) {
+            mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+        }
+    }
+
+    @EventHandler
+    public void onOverlay(OverlayRenderEvent event) {
+        if (!isCameraActive() || !bodyReticle.getValue() || mc.player == null) return;
+
+        // Rendered-frame body state so the reticle stays locked to the drawn body while moving.
+        Vec3 eye = eyeAnchor();
+        float bodyYaw = anchorYaw();
+        float bodyPitch = anchorPitch();
+        Vec3 bodyLook = Vec3.directionFromRotation(bodyPitch, bodyYaw);
+        Vec3 aimTarget = eye.add(bodyLook.scale(4.5));
+
+        float[] pt = ProjectionUtil.worldToScreen(aimTarget.x, aimTarget.y, aimTarget.z);
+        if (pt == null) return;
+
+        long vg = event.getVg();
+        int col = reticleColor.getValue();
+
+        // Subtle outer tactical ring
+        float r = 7.0f;
+        NvgUtil.strokeRounded(vg, pt[0] - r, pt[1] - r, r * 2f, r * 2f, r, 1.0f, NvgUtil.withAlpha(col, 160));
+        // Center point
+        NvgUtil.fillCircle(vg, pt[0], pt[1], 1.8f, col);
+        // 4 crosshair ticks
+        NvgUtil.drawLine(vg, pt[0] - 11f, pt[1], pt[0] - 5f, pt[1], 1.2f, col);
+        NvgUtil.drawLine(vg, pt[0] + 5f, pt[1], pt[0] + 11f, pt[1], 1.2f, col);
+        NvgUtil.drawLine(vg, pt[0], pt[1] - 11f, pt[0], pt[1] - 5f, 1.2f, col);
+        NvgUtil.drawLine(vg, pt[0], pt[1] + 5f, pt[0], pt[1] + 11f, 1.2f, col);
+
+        if (showAngle.getValue()) {
+            float dYaw = Math.abs(RotationHandler.getAngleDifference(cameraYaw, bodyYaw));
+            float dPitch = Math.abs(cameraPitch - bodyPitch);
+            float totalAngle = (float) Math.sqrt(dYaw * dYaw + dPitch * dPitch);
+
+            String tag = String.format("Aim: %.0f°", totalAngle);
+            float fontSize = 9.0f;
+            float textW = NvgUtil.textWidth(vg, tag, fontSize);
+            float badgeW = textW + 8f;
+            float badgeH = 13f;
+            float badgeX = pt[0] - badgeW / 2f;
+            float badgeY = pt[1] + 10f;
+
+            NvgUtil.fillRounded(vg, badgeX, badgeY, badgeW, badgeH, 3.0f, NvgUtil.withAlpha(0x000000, 160));
+            NvgUtil.strokeRounded(vg, badgeX, badgeY, badgeW, badgeH, 3.0f, 1.0f, NvgUtil.withAlpha(col, 180));
+            NvgUtil.drawText(vg, tag, badgeX + 4f, badgeY + 1.5f, fontSize, NvgUtil.withAlpha(0xFFFFFF, 240), NvgUtil.ALIGN_LEFT_TOP);
+        }
+    }
+
     private void applyPerspective() {
         if (mc.options == null) return;
 
         CameraType current = mc.options.getCameraType();
         CameraType forced = null;
-        if (perspective.isMode("First Person")) {
-            forced = CameraType.FIRST_PERSON;
-        } else if (perspective.isMode("Third Person")) {
+        if (smoothTransfer.getValue() || perspective.isMode("Third Person")) {
             forced = CameraType.THIRD_PERSON_BACK;
+        } else if (perspective.isMode("First Person")) {
+            forced = CameraType.FIRST_PERSON;
         }
 
         if (forced != null && forced != current) {
@@ -267,7 +657,7 @@ public class FreeLook extends Module implements kat.respect.b2.bridge.FreeLookBr
     }
 
     private void restorePerspective() {
-        if (cameraTypeForced && mc.options != null) {
+        if (cameraTypeForced && mc.options != null && savedCameraType != null) {
             mc.options.setCameraType(savedCameraType);
         }
         cameraTypeForced = false;

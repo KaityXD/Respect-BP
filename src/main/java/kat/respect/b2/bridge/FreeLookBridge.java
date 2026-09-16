@@ -42,6 +42,56 @@ public final class FreeLookBridge {
 
     private static volatile boolean programmatic = false;
 
+    // ------------------------------------------------------------------
+    // Per-frame camera context
+    //
+    // Free cameras have to place themselves on the exact same interpolated
+    // position the vanilla camera uses for the current frame, otherwise the
+    // camera steps in whole ticks while the rest of the world (and the body)
+    // is rendered smoothly - which shows up as jitter while walking.
+    // ------------------------------------------------------------------
+
+    private static volatile float partialTick = 1.0f;
+    private static volatile boolean eyeAnchorValid = false;
+    private static volatile double eyeAnchorX;
+    private static volatile double eyeAnchorY;
+    private static volatile double eyeAnchorZ;
+
+    /** Called at the start of every {@code Camera.alignWithEntity} pass. */
+    public static void beginCameraFrame(float tickDelta) {
+        partialTick = tickDelta;
+        eyeAnchorValid = false;
+    }
+
+    /** Publishes the interpolated camera eye position vanilla computed for this frame. */
+    public static void setEyeAnchor(double x, double y, double z) {
+        eyeAnchorX = x;
+        eyeAnchorY = y;
+        eyeAnchorZ = z;
+        eyeAnchorValid = true;
+    }
+
+    public static boolean hasEyeAnchor() {
+        return eyeAnchorValid;
+    }
+
+    public static double getEyeAnchorX() {
+        return eyeAnchorX;
+    }
+
+    public static double getEyeAnchorY() {
+        return eyeAnchorY;
+    }
+
+    public static double getEyeAnchorZ() {
+        return eyeAnchorZ;
+    }
+
+    /** Frame partial tick (1.0 = "use current values") so modules can interpolate like vanilla. */
+    public static float getPartialTick() {
+        return partialTick;
+    }
+
     public static void setProgrammatic(boolean v) {
         programmatic = v;
     }

@@ -16,6 +16,7 @@ import kat.respect.b2.module.setting.KeySetting;
 import kat.respect.b2.module.setting.NumberSetting;
 import kat.respect.b2.util.PacketDispatchGuard;
 import kat.respect.b2.util.RotationHandler;
+import kat.respect.b2.util.TargetCache;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.Holder;
@@ -290,8 +291,7 @@ public class HitFlick extends Module {
         LivingEntity best = null;
         double bestDistance = Double.MAX_VALUE;
 
-        for (Entity entity : level.getEntities(null, player.getBoundingBox().inflate(maxRange))) {
-            if (!(entity instanceof LivingEntity living)) continue;
+        for (LivingEntity living : TargetCache.living()) {
             if (!isTargetValid(player, living, maxRange)) continue;
 
             double distance = player.distanceTo(living);

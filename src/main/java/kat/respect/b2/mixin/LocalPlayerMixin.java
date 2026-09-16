@@ -103,6 +103,14 @@ public class LocalPlayerMixin {
         return original;
     }
 
+    @Inject(
+            method = {"aiStep", "method_6007"},
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/ClientInput;tick()V", shift = At.Shift.AFTER)
+    )
+    private void onInputTick(CallbackInfo ci) {
+        RotationManager.INSTANCE.onInputTick((LocalPlayer) (Object) this);
+    }
+
     @Inject(method = {"aiStep", "method_6007"}, at = @At("HEAD"))
     private void onAiStepPre(CallbackInfo ci) {
         LocalPlayer player = (LocalPlayer) (Object) this;

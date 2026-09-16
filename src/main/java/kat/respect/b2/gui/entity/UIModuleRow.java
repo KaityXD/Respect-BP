@@ -16,7 +16,7 @@ import java.util.function.Consumer;
 
 public class UIModuleRow extends UIEntity {
 
-    public static final float BASE_HEIGHT = 34f;
+    public static final float BASE_HEIGHT = 36f;
 
     private static final float SETTINGS_TOP = 4f;
     private static final float SETTINGS_BOTTOM = 8f;
@@ -179,15 +179,17 @@ public class UIModuleRow extends UIEntity {
         float textX = x + 13f;
         float maxTextW = Math.max(24f, rightEdge - textX);
 
+        String desc = module.getDescription();
+        boolean hasDesc = desc != null && !desc.isEmpty();
+        float nameY = hasDesc ? (y + 7.5f) : (centerY - 5f);
         int nameIdle = NvgUtil.lerpColor(0xFFF1F5F9, 0xFFFFFFFF, hoverP);
         int nameColor = NvgUtil.lerpColor(nameIdle, NvgUtil.brighten(accent, 0.2f), activeP);
         NvgUtil.setColor(col, nameColor);
-        NvgUtil.drawText(vg, col, module.getName(), textX, y + 7f, 10.5f, NvgUtil.ALIGN_LEFT_TOP);
+        NvgUtil.drawText(vg, col, module.getName(), textX, nameY, 10.5f, NvgUtil.ALIGN_LEFT_TOP);
 
-        String desc = module.getDescription();
-        if (desc != null && !desc.isEmpty()) {
+        if (hasDesc) {
             NvgUtil.setColor(col, 0xFF7C7A92);
-            NvgUtil.drawText(vg, col, truncate(vg, desc, 8.2f, maxTextW), textX, y + 20f, 8.2f, NvgUtil.ALIGN_LEFT_TOP);
+            NvgUtil.drawText(vg, col, truncate(vg, desc, 8.2f, maxTextW), textX, y + 21f, 8.2f, NvgUtil.ALIGN_LEFT_TOP);
         }
 
         int chevronCol = NvgUtil.lerpColor(0x45FFFFFF, 0xAAFFFFFF, hoverP);
