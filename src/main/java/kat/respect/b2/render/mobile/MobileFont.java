@@ -46,6 +46,7 @@ public class MobileFont extends MobileInstancedShader {
     private float distanceRange = 8.0f;
 
     private int fontTexture = 0;
+    private boolean metadataLoaded = false;
 
     public MobileFont() {
         super("gl/2d/font/font.frag", "gl/2d/font/font.vert", 116);
@@ -58,13 +59,46 @@ public class MobileFont extends MobileInstancedShader {
                 .intAttrib(4, 96)
                 .floatAttrib(1, 112);
 
-        loadMetadata();
-        loadTexture();
+        ensureLoaded();
+    }
+
+    public static InputStream getResource(String path) {
+        String cleanPath = path.startsWith("/") ? path.substring(1) : path;
+        String slashPath = "/" + cleanPath;
+
+        InputStream is = MobileFont.class.getClassLoader().getResourceAsStream(cleanPath);
+        if (is != null) return is;
+
+        ClassLoader cl = Thread.currentThread().getContextClassLoader();
+        if (cl != null) {
+            is = cl.getResourceAsStream(cleanPath);
+            if (is != null) return is;
+        }
+
+        is = MobileFont.class.getResourceAsStream(slashPath);
+        if (is != null) return is;
+
+        try {
+            is = RespectB2Mod.class.getClassLoader().getResourceAsStream(cleanPath);
+            if (is != null) return is;
+            return RespectB2Mod.class.getResourceAsStream(slashPath);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    public synchronized void ensureLoaded() {
+        if (!metadataLoaded) {
+            loadMetadata();
+        }
+        if (fontTexture == 0) {
+            loadTexture();
+        }
     }
 
     private void loadMetadata() {
-        String jsonPath = "/assets/respect/mobile/fonts/inter.json";
-        try (InputStream is = RespectB2Mod.class.getResourceAsStream(jsonPath)) {
+        String jsonPath = "assets/respect/mobile/fonts/inter.json";
+        try (InputStream is = getResource(jsonPath)) {
             if (is == null) {
                 System.err.println("[respect-mobile] Font json not found: " + jsonPath);
                 return;
@@ -88,6 +122,7 @@ public class MobileFont extends MobileInstancedShader {
                 if (metrics.has("descender")) descender = metrics.get("descender").getAsFloat();
             }
 
+            int loadedCount = 0;
             if (root.has("glyphs")) {
                 JsonArray glyphs = root.getAsJsonArray("glyphs");
                 for (JsonElement el : glyphs) {
@@ -118,21 +153,28 @@ public class MobileFont extends MobileInstancedShader {
                     } else {
                         extendedGlyphs.put(g.unicode, g);
                     }
+                    loadedCount++;
                 }
             }
+            metadataLoaded = true;
+            System.out.println("[respect-mobile] Font metadata loaded: " + loadedCount + " glyphs");
         } catch (Exception e) {
             System.err.println("[respect-mobile] Failed to load font metadata: " + e.getMessage());
         }
     }
 
     private void loadTexture() {
-        String pngPath = "/assets/respect/mobile/fonts/inter.png";
-        try (InputStream is = RespectB2Mod.class.getResourceAsStream(pngPath)) {
+        String pngPath = "assets/respect/mobile/fonts/inter.png";
+        try (InputStream is = getResource(pngPath)) {
             if (is == null) {
                 System.err.println("[respect-mobile] Font png not found: " + pngPath);
                 return;
             }
             BufferedImage img = ImageIO.read(is);
+            if (img == null) {
+                System.err.println("[respect-mobile] Failed to decode font png: " + pngPath);
+                return;
+            }
             int w = img.getWidth();
             int h = img.getHeight();
             int[] pixels = new int[w * h];
@@ -148,13 +190,19 @@ public class MobileFont extends MobileInstancedShader {
             buf.flip();
 
             fontTexture = glGenTextures();
+            if (fontTexture == 0) {
+                System.err.println("[respect-mobile] glGenTextures returned 0 (OpenGL context not current?)");
+                return;
+            }
             glBindTexture(GL_TEXTURE_2D, fontTexture);
-            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, buf);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, buf);
             glBindTexture(GL_TEXTURE_2D, 0);
+            System.out.println("[respect-mobile] Font texture loaded: id=" + fontTexture + ", " + w + "x" + h);
         } catch (Exception e) {
             System.err.println("[respect-mobile] Failed to load font texture: " + e.getMessage());
         }
@@ -162,13 +210,27 @@ public class MobileFont extends MobileInstancedShader {
 
     public Glyph getGlyph(int unicode) {
         if (unicode >= 0 && unicode < 256) {
-            return asciiGlyphs[unicode];
+            Glyph g = asciiGlyphs[unicode];
+            if (g != null) return g;
         }
-        return extendedGlyphs.get(unicode);
+        Glyph g = extendedGlyphs.get(unicode);
+        if (g != null) return g;
+
+        return switch (unicode) {
+            case 8211, 8212, 8213 -> getGlyph('-');
+            case 8216, 8217, 8218, 8242 -> getGlyph('\'');
+            case 8220, 8221, 8222, 8243 -> getGlyph('"');
+            case 8226, 8227, 8729 -> getGlyph('.');
+            case 8230 -> getGlyph('.');
+            case 8594 -> getGlyph('>');
+            case 8592 -> getGlyph('<');
+            default -> null;
+        };
     }
 
     public float getStringWidth(String text, float size) {
         if (text == null || text.isEmpty()) return 0f;
+        ensureLoaded();
         float w = 0f;
         for (int i = 0; i < text.length(); i++) {
             char c = text.charAt(i);
@@ -188,14 +250,15 @@ public class MobileFont extends MobileInstancedShader {
 
     public void drawString(Matrix4f model, String text, float x, float y, float size, int color, int align, float z) {
         if (text == null || text.isEmpty()) return;
+        ensureLoaded();
 
         float totalW = getStringWidth(text, size);
         float penX = x;
 
         // Alignment bits: ALIGN_LEFT=1, ALIGN_CENTER=2, ALIGN_RIGHT=4
-        if ((align & 2) != 0 || align == 1) {
+        if ((align & 2) != 0) {
             penX -= totalW * 0.5f;
-        } else if ((align & 4) != 0 || align == 2) {
+        } else if ((align & 4) != 0) {
             penX -= totalW;
         }
 
@@ -262,15 +325,18 @@ public class MobileFont extends MobileInstancedShader {
     @Override
     public void flush() {
         if (count == 0) return;
-        if (fontTexture == 0) return;
+        ensureLoaded();
+        if (fontTexture == 0 || program <= 0) return;
         glUseProgram(program);
         glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D, fontTexture);
+        glBindSampler(0, 0);
         MobileGLUniforms.uniform1i(program, "tex", 0);
         MobileGLUniforms.uniform1f(program, "pxRange", distanceRange);
         glBindVertexArray(vao);
         glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, flushBuffer());
         glBindTexture(GL_TEXTURE_2D, 0);
+        glBindSampler(0, 0);
         glBindVertexArray(0);
         glUseProgram(0);
     }

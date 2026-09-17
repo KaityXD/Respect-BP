@@ -13,9 +13,15 @@ float median(float r, float g, float b) {
 }
 
 float screenPxRange() {
-    vec2 unitRange = vec2(pxRange) / vec2(textureSize(tex, 0));
-    vec2 screenTexSize = vec2(1.0) / fwidth(vUV);
-    return max(0.5 * dot(unitRange, screenTexSize), 1.0);
+    float range = pxRange > 0.1 ? pxRange : 8.0;
+    vec2 texSize = vec2(textureSize(tex, 0));
+    if (texSize.x <= 0.0 || texSize.y <= 0.0) {
+        texSize = vec2(828.0, 828.0);
+    }
+    vec2 unitRange = vec2(range) / texSize;
+    vec2 fw = max(fwidth(vUV), vec2(0.000001));
+    vec2 screenTexSize = vec2(1.0) / fw;
+    return clamp(0.5 * dot(unitRange, screenTexSize), 1.0, 40.0);
 }
 
 void main() {

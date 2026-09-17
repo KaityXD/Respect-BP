@@ -19,13 +19,14 @@ public abstract class MobileInstancedShader extends MobileShader {
     protected MobileInstancedShader(String fragResource, String vertResource, int bytes) {
         super(fragResource, vertResource);
         this.stride = bytes;
-        this.max = (1 << 12) / bytes;
-        this.buffer = BufferUtils.createByteBuffer(1 << 12);
+        int initialSize = Math.max(1 << 16, bytes * 256);
+        this.max = initialSize / bytes;
+        this.buffer = BufferUtils.createByteBuffer(initialSize);
 
         this.vbo = glGenBuffers();
         glBindVertexArray(vao);
         glBindBuffer(GL_ARRAY_BUFFER, vbo);
-        glBufferData(GL_ARRAY_BUFFER, 1 << 12, GL_DYNAMIC_DRAW);
+        glBufferData(GL_ARRAY_BUFFER, initialSize, GL_DYNAMIC_DRAW);
     }
 
     public abstract void flush();

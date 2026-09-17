@@ -360,7 +360,7 @@ public class PanelModeGui {
 
         float trans = Math.max(0.1f, Math.min(1.0f, ClickGuiSettings.transparency.getValueFloat()));
         int winBg = (Math.max(0x18, Math.round(0xF8 * trans)) << 24) | 0x0E0D16;
-        if (Renderer2D.isMobileActive() || ClickGuiSettings.background.isMode("Liquid Glass")) {
+        if (ClickGuiSettings.background.isMode("Liquid Glass")) {
             int glassAlpha = Math.max(0x10, Math.min(0xFF, Math.round(0x75 * trans)));
             NvgUtil.liquidGlass(x, y, width, height, winR, (glassAlpha << 24) | 0x0E0D16, 16.0f);
         } else {

@@ -70,19 +70,45 @@ public final class MobileShaderUtil {
         return true;
     }
 
+    public static InputStream getResourceStream(String path) {
+        String clean = path.startsWith("/") ? path.substring(1) : path;
+        String slash = "/" + clean;
+
+        InputStream is = MobileShaderUtil.class.getClassLoader().getResourceAsStream(clean);
+        if (is != null) return is;
+
+        ClassLoader cl = Thread.currentThread().getContextClassLoader();
+        if (cl != null) {
+            is = cl.getResourceAsStream(clean);
+            if (is != null) return is;
+        }
+
+        is = MobileShaderUtil.class.getResourceAsStream(slash);
+        if (is != null) return is;
+
+        try {
+            is = RespectB2Mod.class.getClassLoader().getResourceAsStream(clean);
+            if (is != null) return is;
+            return RespectB2Mod.class.getResourceAsStream(slash);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
     public static String getShaderResource(String resource) {
-        String path = "/assets/respect/mobile/shaders/" + resource;
-        try (InputStream in = RespectB2Mod.class.getResourceAsStream(path)) {
-            if (in == null) {
-                // Fallback to direct path
-                try (InputStream in2 = RespectB2Mod.class.getResourceAsStream(resource.startsWith("/") ? resource : "/" + resource)) {
-                    if (in2 != null) {
-                        return new String(in2.readAllBytes(), StandardCharsets.UTF_8);
-                    }
-                }
-                return null;
+        String cleanResource = resource.startsWith("/") ? resource.substring(1) : resource;
+        String path = "assets/respect/mobile/shaders/" + cleanResource;
+        try (InputStream in = getResourceStream(path)) {
+            if (in != null) {
+                return new String(in.readAllBytes(), StandardCharsets.UTF_8);
             }
-            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+            try (InputStream in2 = getResourceStream(cleanResource)) {
+                if (in2 != null) {
+                    return new String(in2.readAllBytes(), StandardCharsets.UTF_8);
+                }
+            }
+            System.err.println("[respect-mobile] Could not find shader resource: " + resource);
+            return null;
         } catch (Exception e) {
             System.err.println("[respect-mobile] Error reading shader " + path + ": " + e.getMessage());
             return null;

@@ -175,12 +175,13 @@ public class CategoryPanel {
         float radius = GuiTheme.radius();
 
         float trans = Math.max(0.1f, Math.min(1.0f, ClickGuiSettings.transparency.getValueFloat()));
-        if (Renderer2D.isMobileActive() || ClickGuiSettings.mode.isMode("Glass") || ClickGuiSettings.background.isMode("Liquid Glass")) {
+        if (ClickGuiSettings.mode.isMode("Glass") || ClickGuiSettings.background.isMode("Liquid Glass")) {
             int baseTint = (theme.panelBg & 0x00FFFFFF);
             int glassAlpha = Math.max(0x10, Math.min(0xFF, Math.round(0x75 * trans)));
             NvgUtil.liquidGlass(x, y, width, panelH, radius, (glassAlpha << 24) | baseTint, 14.0f);
         } else {
-            NvgUtil.fillRounded(x, y, width, panelH, radius, theme.panelBg);
+            int panelBg = NvgUtil.withAlpha(theme.panelBg, Math.max(0x18, Math.round(0xF8 * trans)));
+            NvgUtil.fillRounded(x, y, width, panelH, radius, panelBg);
         }
         NvgUtil.strokeRounded(x - 0.5f, y - 0.5f, width + 1f, panelH + 1f, radius, 1f, GuiTheme.BORDER);
 

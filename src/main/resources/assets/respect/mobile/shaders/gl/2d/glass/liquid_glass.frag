@@ -29,7 +29,11 @@ void main() {
     vec2 normal = vec2(dFdx(dist), dFdy(dist));
 
     float edgeFactor = smoothstep(-24.0, 0.0, dist);
-    vec2 refractOffset = normal * edgeFactor * vRefractStrength;
+    vec2 texSize = vec2(textureSize(blurTex, 0));
+    if (texSize.x <= 0.0 || texSize.y <= 0.0) {
+        texSize = vec2(1920.0, 1080.0);
+    }
+    vec2 refractOffset = (normal * edgeFactor * vRefractStrength) / texSize;
 
     float r = texture(blurTex, clamp(vUV + refractOffset * 1.00, 0.0, 1.0)).r;
     float g = texture(blurTex, clamp(vUV + refractOffset * 0.85, 0.0, 1.0)).g;

@@ -103,6 +103,10 @@ public class MobileDraw2D {
             glViewport(0, 0, mc.getWindow().getWidth(), mc.getWindow().getHeight());
         }
 
+        for (int i = 0; i < 16; i++) {
+            glBindSampler(i, 0);
+        }
+
         updateProjection(proj);
         z = 0f;
 
