@@ -17,9 +17,11 @@ public class GuiMixin {
     @Inject(method = "extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/DeltaTracker;)V",
             at = @At("RETURN"))
     private void respectB2$postRender2D(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker, CallbackInfo ci) {
-        Renderer2D.setGraphics(graphics);
-        if (EventBus.INSTANCE.hasListeners(Render2DEvent.class)) {
-            EventBus.INSTANCE.post(new Render2DEvent(graphics, deltaTracker));
+        if (Renderer2D.isForceVulkan()) {
+            Renderer2D.setGraphics(graphics);
+            if (EventBus.INSTANCE.hasListeners(Render2DEvent.class)) {
+                EventBus.INSTANCE.post(new Render2DEvent(graphics, deltaTracker));
+            }
         }
     }
 }

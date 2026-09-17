@@ -183,14 +183,30 @@ public class ClickGuiScreen extends Screen {
             if (openProgress > 0.995f) openProgress = 1f;
         }
 
+        if (Renderer2D.isForceVulkan()) {
+            Renderer2D.setGraphics(graphics);
+            renderGuiInternal(this.width, this.height);
+        }
+    }
+
+    public void renderMobile() {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.getWindow() == null) return;
+        float screenW = mc.getWindow().getGuiScaledWidth();
+        float screenH = mc.getWindow().getGuiScaledHeight();
+
+        if (mc.mouseHandler != null && mc.getWindow().getScreenWidth() > 0 && mc.getWindow().getScreenHeight() > 0) {
+            lastMouseX = (int) (mc.mouseHandler.xpos() * (double) screenW / (double) mc.getWindow().getScreenWidth());
+            lastMouseY = (int) (mc.mouseHandler.ypos() * (double) screenH / (double) mc.getWindow().getScreenHeight());
+        }
+
         if (ClickGuiSettings.background.isMode("Blur") || ClickGuiSettings.background.isMode("Liquid Glass") || Renderer2D.isMobileActive()) {
             try {
                 kat.respect.b2.render.mobile.MobileDraw2D.getInstance().computeBlur();
             } catch (Throwable ignored) {}
         }
 
-        Renderer2D.setGraphics(graphics);
-        renderGuiInternal(this.width, this.height);
+        renderGuiInternal(screenW, screenH);
     }
 
     private void renderGuiInternal(float screenW, float screenH) {

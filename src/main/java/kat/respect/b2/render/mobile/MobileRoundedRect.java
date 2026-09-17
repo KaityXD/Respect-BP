@@ -54,5 +54,7 @@ public class MobileRoundedRect extends MobileInstancedShader {
         glUseProgram(program);
         glBindVertexArray(vao);
         glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, flushBuffer());
+        glBindVertexArray(0);
+        glUseProgram(0);
     }
 }

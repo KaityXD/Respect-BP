@@ -53,6 +53,8 @@ public class MobileLiquidGlass extends MobileInstancedShader {
         MobileGLUniforms.uniformTexture(program, "blurTex", blurTextureId);
         glBindVertexArray(vao);
         glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, flushBuffer());
+        glBindVertexArray(0);
+        glUseProgram(0);
     }
 
     @Override

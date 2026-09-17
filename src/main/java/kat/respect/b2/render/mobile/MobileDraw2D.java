@@ -24,6 +24,9 @@ public class MobileDraw2D {
 
     private final int ubo;
     private final MobileRoundedRect roundedRect;
+    private final MobileRoundedOutline roundedOutline;
+    private final MobileShadow roundedShadow;
+    private final MobileFont mobileFont;
     private final MobileLiquidGlass liquidGlass;
     private final MobileSBPicker sbPicker;
     private final MobileHueSlider hueSlider;
@@ -37,6 +40,9 @@ public class MobileDraw2D {
 
     private MobileDraw2D() {
         roundedRect = new MobileRoundedRect();
+        roundedOutline = new MobileRoundedOutline();
+        roundedShadow = new MobileShadow();
+        mobileFont = new MobileFont();
         liquidGlass = new MobileLiquidGlass();
         sbPicker = new MobileSBPicker();
         hueSlider = new MobileHueSlider();
@@ -63,6 +69,9 @@ public class MobileDraw2D {
 
     public void cleanup() {
         roundedRect.cleanup();
+        roundedOutline.cleanup();
+        roundedShadow.cleanup();
+        mobileFont.cleanup();
         liquidGlass.cleanup();
         sbPicker.cleanup();
         hueSlider.cleanup();
@@ -87,14 +96,21 @@ public class MobileDraw2D {
             state = new MobileGlState();
             inFrame = true;
         }
+
+        Minecraft mc = Minecraft.getInstance();
+        if (mc != null && mc.getWindow() != null) {
+            glBindFramebuffer(GL_FRAMEBUFFER, 0);
+            glViewport(0, 0, mc.getWindow().getWidth(), mc.getWindow().getHeight());
+        }
+
         updateProjection(proj);
         z = 0f;
 
         glDisable(GL_CULL_FACE);
         glEnable(GL_BLEND);
-        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-        glEnable(GL_DEPTH_TEST);
-        glDepthFunc(GL_LEQUAL);
+        glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+        glDisable(GL_DEPTH_TEST);
+        glDepthMask(false);
     }
 
     public void updateProjection(Matrix4f proj) {
@@ -111,6 +127,18 @@ public class MobileDraw2D {
     public void endFrame() {
         if (!inFrame) return;
         flush();
+
+        if (!scissorStack.isEmpty()) {
+            scissorStack.clear();
+            glDisable(GL_SCISSOR_TEST);
+        }
+
+        glBindVertexArray(0);
+        glUseProgram(0);
+        glBindBuffer(GL_ARRAY_BUFFER, 0);
+        glBindBuffer(GL_UNIFORM_BUFFER, 0);
+        glBindTexture(GL_TEXTURE_2D, 0);
+
         if (state != null) {
             state.restore();
             state = null;
@@ -119,6 +147,7 @@ public class MobileDraw2D {
     }
 
     public void flush() {
+        roundedShadow.flush();
         roundedRect.flush();
         if (blurResult.glId > 0) {
             liquidGlass.flush(blurResult.glId);
@@ -128,6 +157,8 @@ public class MobileDraw2D {
         sbPicker.flush();
         hueSlider.flush();
         alphaSlider.flush();
+        roundedOutline.flush();
+        mobileFont.flush();
     }
 
     public void rect(Matrix4f model, float x, float y, float w, float h, float radius, int color) {
@@ -157,6 +188,22 @@ public class MobileDraw2D {
 
     public void alphaSlider(Matrix4f model, float x, float y, float w, float h, float r, float g, float b) {
         alphaSlider.slider(model, x, y, w, h, r, g, b, nextZ());
+    }
+
+    public void outline(Matrix4f model, float x, float y, float w, float h, float radius, float thickness, int color) {
+        roundedOutline.addOutline(model, x, y, w, h, radius, thickness, color, nextZ());
+    }
+
+    public void shadow(Matrix4f model, float x, float y, float w, float h, float radius, float shadowRadius, int color) {
+        roundedShadow.addShadow(model, x, y, w, h, radius, shadowRadius, color, nextZ());
+    }
+
+    public void text(Matrix4f model, String text, float x, float y, float size, int color, int align) {
+        mobileFont.drawString(model, text, x, y, size, color, align, nextZ());
+    }
+
+    public MobileFont getFont() {
+        return mobileFont;
     }
 
     public void pushScissor(float x, float y, float width, float height) {

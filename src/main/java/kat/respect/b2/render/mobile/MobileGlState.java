@@ -1,5 +1,12 @@
 package kat.respect.b2.render.mobile;
 
+import static org.lwjgl.opengl.GL11.*;
+import static org.lwjgl.opengl.GL13.*;
+import static org.lwjgl.opengl.GL14.*;
+import static org.lwjgl.opengl.GL15.*;
+import static org.lwjgl.opengl.GL20.*;
+import static org.lwjgl.opengl.GL30.*;
+import static org.lwjgl.opengl.GL31.*;
 import static org.lwjgl.opengl.GL33.*;
 
 public class MobileGlState implements AutoCloseable {
@@ -25,8 +32,12 @@ public class MobileGlState implements AutoCloseable {
     private final int framebuffer;
     private final int program;
     private final int vao;
+    private final int arrayBuffer;
+    private final int elementArrayBuffer;
+    private final int uniformBuffer;
     private final int activeTexture;
-    private final int[] boundTextures = new int[10];
+    private final int[] boundTextures = new int[16];
+    private final int[] boundSamplers = new int[16];
 
     public MobileGlState() {
         blend = glIsEnabled(GL_BLEND);
@@ -49,12 +60,16 @@ public class MobileGlState implements AutoCloseable {
         framebuffer = glGetInteger(GL_FRAMEBUFFER_BINDING);
         program = glGetInteger(GL_CURRENT_PROGRAM);
         vao = glGetInteger(GL_VERTEX_ARRAY_BINDING);
+        arrayBuffer = glGetInteger(GL_ARRAY_BUFFER_BINDING);
+        elementArrayBuffer = glGetInteger(GL_ELEMENT_ARRAY_BUFFER_BINDING);
+        uniformBuffer = glGetInteger(GL_UNIFORM_BUFFER_BINDING);
         activeTexture = glGetInteger(GL_ACTIVE_TEXTURE);
         ubo7 = glGetIntegeri(GL_UNIFORM_BUFFER_BINDING, 7);
 
-        for (int i = 0; i < 10; i++) {
+        for (int i = 0; i < 16; i++) {
             glActiveTexture(GL_TEXTURE0 + i);
             boundTextures[i] = glGetInteger(GL_TEXTURE_BINDING_2D);
+            boundSamplers[i] = glGetIntegeri(GL_SAMPLER_BINDING, i);
         }
         glActiveTexture(activeTexture);
     }
@@ -75,12 +90,18 @@ public class MobileGlState implements AutoCloseable {
         glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
         glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
         glUseProgram(program);
-        glBindVertexArray(vao);
-        glBindBufferBase(GL_UNIFORM_BUFFER, 7, ubo7);
 
-        for (int i = 0; i < 10; i++) {
+        glBindVertexArray(0);
+        glBindBuffer(GL_ARRAY_BUFFER, arrayBuffer);
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, elementArrayBuffer);
+        glBindBuffer(GL_UNIFORM_BUFFER, uniformBuffer);
+        glBindBufferBase(GL_UNIFORM_BUFFER, 7, ubo7);
+        glBindVertexArray(vao);
+
+        for (int i = 0; i < 16; i++) {
             glActiveTexture(GL_TEXTURE0 + i);
             glBindTexture(GL_TEXTURE_2D, boundTextures[i]);
+            glBindSampler(i, boundSamplers[i]);
         }
         glActiveTexture(activeTexture);
     }

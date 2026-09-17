@@ -105,7 +105,7 @@ public class MobileRenderer2D implements IRenderer2D {
 
     @Override
     public void strokeRounded(float x, float y, float w, float h, float radius, float lineW, int argb) {
-        strokeRect(x, y, w, h, lineW, argb);
+        draw2D.outline(currentModel, x, y, w, h, radius, lineW, applyAlpha(argb));
     }
 
     @Override
@@ -142,75 +142,45 @@ public class MobileRenderer2D implements IRenderer2D {
 
     @Override
     public void drawShadow(float x, float y, float w, float h, float radius, int shadowArgb) {
-        int base = applyAlpha(shadowArgb);
-        int layers = 3;
-        for (int i = 1; i <= layers; i++) {
-            float expand = i * 1.5f;
-            int alpha = (base >>> 24) / (layers * 2);
-            int layerCol = (alpha << 24) | (base & 0x00FFFFFF);
-            draw2D.rect(currentModel, x - expand, y - expand, w + expand * 2, h + expand * 2, radius + expand, layerCol);
-        }
+        int color = applyAlpha(shadowArgb);
+        draw2D.shadow(currentModel, x, y, w, h, radius, 8.0f, color);
     }
 
     @Override
     public void drawText(String text, float x, float y, float size, int argb, int align) {
         if (text == null || text.isEmpty()) return;
-        draw2D.flush();
-        if (graphics != null) {
-            Font font = Minecraft.getInstance().font;
-            float tw = font.width(text);
-            float drawX = x;
-            if ((align & 2) != 0 || align == 1) drawX -= tw / 2f;
-            else if ((align & 4) != 0 || align == 2) drawX -= tw;
-            float drawY = y;
-            if ((align & 16) != 0) drawY -= font.lineHeight / 2f;
-            else if ((align & 32) != 0) drawY -= font.lineHeight;
-            graphics.text(font, text, (int) drawX, (int) drawY, applyAlpha(argb), false);
-        }
+        draw2D.text(currentModel, text, x, y, size, applyAlpha(argb), align);
     }
 
     @Override
     public void drawTextShadow(String text, float x, float y, float size, int argb, int shadowArgb, int align) {
         if (text == null || text.isEmpty()) return;
-        draw2D.flush();
-        if (graphics != null) {
-            Font font = Minecraft.getInstance().font;
-            float tw = font.width(text);
-            float drawX = x;
-            if ((align & 2) != 0 || align == 1) drawX -= tw / 2f;
-            else if ((align & 4) != 0 || align == 2) drawX -= tw;
-            float drawY = y;
-            if ((align & 16) != 0) drawY -= font.lineHeight / 2f;
-            else if ((align & 32) != 0) drawY -= font.lineHeight;
-            graphics.text(font, text, (int) (drawX + 1f), (int) (drawY + 1f), applyAlpha(shadowArgb), false);
-            graphics.text(font, text, (int) drawX, (int) drawY, applyAlpha(argb), false);
-        }
+        draw2D.text(currentModel, text, x + 0.75f, y + 0.75f, size, applyAlpha(shadowArgb), align);
+        draw2D.text(currentModel, text, x, y, size, applyAlpha(argb), align);
     }
 
     @Override
     public float textWidth(String text, float size) {
         if (text == null || text.isEmpty()) return 0f;
-        Minecraft mc = Minecraft.getInstance();
-        if (mc == null || mc.font == null) return text.length() * 6f;
-        return mc.font.width(text);
+        return draw2D.getFont().getStringWidth(text, size);
     }
 
     @Override
     public void drawChevronDown(float cx, float cy, float size, int argb) {
         int c = applyAlpha(argb);
-        int s = (int) size;
-        for (int i = 0; i < s; i++) {
-            draw2D.rect(currentModel, cx - s + i, cy - s / 2f + i, (s - i) * 2f, 1f, 0f, c);
-        }
+        float half = size * 0.5f;
+        float height = size * 0.35f;
+        drawLine(cx - half, cy - height, cx, cy + height, 1.5f, c);
+        drawLine(cx, cy + height, cx + half, cy - height, 1.5f, c);
     }
 
     @Override
     public void drawChevronRight(float cx, float cy, float size, int argb) {
         int c = applyAlpha(argb);
-        int s = (int) size;
-        for (int i = 0; i < s; i++) {
-            draw2D.rect(currentModel, cx - s / 2f + i, cy - s + i, 1f, (s - i) * 2f, 0f, c);
-        }
+        float half = size * 0.5f;
+        float width = size * 0.35f;
+        drawLine(cx - width, cy - half, cx + width, cy, 1.5f, c);
+        drawLine(cx + width, cy, cx - width, cy + half, 1.5f, c);
     }
 
     @Override

@@ -30,7 +30,8 @@
 		"IInventoryAccessor",
 		"HitboxMixin",
 		"ModelBlockRendererMixin",
-		"GuiMixin"
+		"GuiMixin",
+		"WindowMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1
