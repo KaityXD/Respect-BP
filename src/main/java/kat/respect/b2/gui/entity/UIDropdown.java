@@ -3,8 +3,7 @@ package kat.respect.b2.gui.entity;
 import kat.respect.b2.gui.GuiTheme;
 import kat.respect.b2.gui.NvgUtil;
 import net.minecraft.client.input.MouseButtonEvent;
-import org.lwjgl.nanovg.NVGColor;
-import org.lwjgl.nanovg.NVGPaint;
+
 
 import java.util.List;
 import java.util.function.Consumer;
@@ -44,18 +43,17 @@ public class UIDropdown extends UIEntity {
     }
 
     @Override
-    protected void renderSelf(long vg, NVGColor col, NVGPaint paint, float mouseX, float mouseY) {
+    protected void renderSelf(float mouseX, float mouseY) {
         GuiTheme theme = GuiTheme.current();
         int fontColor = theme.fontColor | 0xFF000000;
         int accentColor = theme.accentColor | 0xFF000000;
 
         if (!label.isEmpty()) {
-            NvgUtil.setColor(col, fontColor);
-            NvgUtil.drawText(vg, col, label, x, y + 4f, 9.5f, NvgUtil.ALIGN_LEFT_TOP);
+            NvgUtil.drawText(label, x, y + 4f, 9.5f, fontColor, NvgUtil.ALIGN_LEFT_TOP);
         }
 
         String current = getSelected();
-        float textW = NvgUtil.textWidth(vg, current, 9.0f);
+        float textW = NvgUtil.textWidth(current, 9.0f);
         float pillW = Math.max(50f, textW + 20f);
         float pillH = 16f;
         float pillX = x + width - pillW;
@@ -66,18 +64,14 @@ public class UIDropdown extends UIEntity {
         float hoverP = anim("hover", pillHovered ? 1.0f : 0.0f, 14.0f);
 
         int pillBg = NvgUtil.lerpColor(0xFF222033, 0xFF2A2840, hoverP);
-        NvgUtil.setColor(col, pillBg);
-        NvgUtil.fillRounded(vg, col, pillX, pillY, pillW, pillH, pillR);
+        NvgUtil.fillRounded(pillX, pillY, pillW, pillH, pillR, pillBg);
 
         int pillBorder = NvgUtil.lerpColor(0x20FFFFFF, NvgUtil.withAlpha(accentColor, 0x88), hoverP);
-        NvgUtil.setColor(col, pillBorder);
-        NvgUtil.strokeRounded(vg, col, pillX - 0.5f, pillY - 0.5f, pillW + 1f, pillH + 1f, pillR, 1.0f);
+        NvgUtil.strokeRounded(pillX - 0.5f, pillY - 0.5f, pillW + 1f, pillH + 1f, pillR, 1.0f, pillBorder);
 
-        NvgUtil.setColor(col, accentColor);
-        NvgUtil.drawText(vg, col, current, pillX + 6f, pillY + 3.5f, 9.0f, NvgUtil.ALIGN_LEFT_TOP);
+        NvgUtil.drawText(current, pillX + 6f, pillY + 3.5f, 9.0f, accentColor, NvgUtil.ALIGN_LEFT_TOP);
 
-        NvgUtil.setColor(col, 0x80FFFFFF);
-        NvgUtil.drawChevronDown(vg, col, pillX + pillW - 6f, pillY + pillH * 0.5f, 2.5f);
+        NvgUtil.drawChevronDown(pillX + pillW - 6f, pillY + pillH * 0.5f, 2.5f, 0x80FFFFFF);
     }
 
     @Override

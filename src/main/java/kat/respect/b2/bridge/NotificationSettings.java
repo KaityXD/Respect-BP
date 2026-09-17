@@ -14,7 +14,7 @@ public final class NotificationSettings {
     public static final ModeSetting engine = new ModeSetting("Engine",
             "Rendering engine used to draw notifications",
             "Sync with ClickGUI",
-            List.of("Sync with ClickGUI", "Mobile (Shaders)", "NanoVG (GL)", "Blaze3D (Vulkan)"));
+            List.of("Sync with ClickGUI", "Mobile (Shaders)", "Blaze3D (Vulkan)"));
 
     public static final ModeSetting style = new ModeSetting("Style",
             "Visual appearance style of notification cards",

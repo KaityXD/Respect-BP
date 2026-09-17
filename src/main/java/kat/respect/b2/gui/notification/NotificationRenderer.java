@@ -1,10 +1,8 @@
 package kat.respect.b2.gui.notification;
 
-import kat.respect.b2.bridge.ClickGuiSettings;
 import kat.respect.b2.bridge.NotificationSettings;
 import kat.respect.b2.event.EventBus;
 import kat.respect.b2.event.EventHandler;
-import kat.respect.b2.event.events.OverlayRenderEvent;
 import kat.respect.b2.event.events.Render2DEvent;
 import kat.respect.b2.gui.NvgUtil;
 import kat.respect.b2.gui.RenderUtil;
@@ -17,18 +15,12 @@ import kat.respect.b2.util.NotificationManager.Notification;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import org.lwjgl.nanovg.NVGColor;
-import org.lwjgl.nanovg.NVGPaint;
-import org.lwjgl.nanovg.NanoVG;
 
 import java.util.*;
 
 public final class NotificationRenderer {
 
     public static final NotificationRenderer INSTANCE = new NotificationRenderer();
-
-    private static final NVGColor SHARED_COL = NVGColor.create();
-    private static final NVGPaint SHARED_PAINT = NVGPaint.create();
 
     private static final float MARGIN = 14f;
     private static final float GAP = 8f;
@@ -55,44 +47,21 @@ public final class NotificationRenderer {
     private boolean isMobileActive() {
         String eng = NotificationSettings.engine.getValue();
         if ("Mobile (Shaders)".equalsIgnoreCase(eng)) return true;
-        if ("NanoVG (GL)".equalsIgnoreCase(eng) || "Blaze3D (Vulkan)".equalsIgnoreCase(eng)) return false;
+        if ("Blaze3D (Vulkan)".equalsIgnoreCase(eng)) return false;
         return Renderer2D.isMobileActive();
-    }
-
-    private boolean shouldRenderNanoVG() {
-        if (!isModuleEnabled()) return false;
-        if (!Renderer2D.isNanoVGActive()) return false;
-        String eng = NotificationSettings.engine.getValue();
-        return !"Blaze3D (Vulkan)".equalsIgnoreCase(eng);
-    }
-
-    private boolean shouldRenderBlaze3D() {
-        if (!isModuleEnabled()) return false;
-        String eng = NotificationSettings.engine.getValue();
-        if ("Blaze3D (Vulkan)".equalsIgnoreCase(eng)) return true;
-        if ("NanoVG (GL)".equalsIgnoreCase(eng) || "Mobile (Shaders)".equalsIgnoreCase(eng)) {
-            return !Renderer2D.isNanoVGActive();
-        }
-        return !Renderer2D.isNanoVGActive();
-    }
-
-    @EventHandler
-    public void onOverlayRender(OverlayRenderEvent event) {
-        if (!shouldRenderNanoVG()) return;
-        render(event.getVg(), event.getScreenW(), event.getScreenH(), null);
     }
 
     @EventHandler
     public void onRender2D(Render2DEvent event) {
-        if (!shouldRenderBlaze3D()) return;
+        if (!isModuleEnabled()) return;
         Minecraft mc = Minecraft.getInstance();
         if (mc.getWindow() == null) return;
         int screenW = mc.getWindow().getGuiScaledWidth();
         int screenH = mc.getWindow().getGuiScaledHeight();
-        render(0L, screenW, screenH, event.getGraphics());
+        render(screenW, screenH, event.getGraphics());
     }
 
-    public void render(long vg, float screenW, float screenH, GuiGraphicsExtractor graphics) {
+    public void render(float screenW, float screenH, GuiGraphicsExtractor graphics) {
         List<Notification> list = NotificationManager.snapshot();
         if (list.isEmpty() && anims.isEmpty()) return;
 
@@ -113,13 +82,15 @@ public final class NotificationRenderer {
 
         float currentY = fromTop ? MARGIN : screenH - MARGIN;
 
+        boolean useShaders = isMobileActive() && !Renderer2D.isForceVulkan();
+
         for (int i = 0; i < count; i++) {
             Notification n = list.get(i);
             ToastAnim anim = anims.computeIfAbsent(n, k -> new ToastAnim());
 
             long age = n.getAge(now);
             long remaining = n.durationMs() - age;
-            float toastH = measureHeight(vg, n, toastW);
+            float toastH = measureHeight(n, toastW);
 
             updateAnimation(anim, age, remaining, dt, animMode);
             if (anim.alpha < 0.01f) continue;
@@ -133,8 +104,8 @@ public final class NotificationRenderer {
                 currentY -= toastH + GAP;
             }
 
-            if (vg > 0) {
-                renderSingleToastNanoVG(vg, n, drawX, drawY, toastW, toastH, anim.alpha, anim.scale, age);
+            if (useShaders) {
+                renderSingleToastShaders(n, drawX, drawY, toastW, toastH, anim.alpha, anim.scale, age);
             } else if (graphics != null) {
                 renderSingleToastBlaze3D(graphics, n, drawX, drawY, toastW, toastH, anim.alpha, age);
             }
@@ -164,7 +135,7 @@ public final class NotificationRenderer {
             } else {
                 anim.scale = 1.0f;
             }
-        } else { // "Smooth Slide"
+        } else {
             anim.scale = 1.0f;
             float targetSlide = (remaining > 300) ? 1.0f : Math.max(0.0f, remaining / 300f);
             anim.slide += (targetSlide - anim.slide) * (1.0f - (float) Math.exp(-18.0 * dt));
@@ -182,7 +153,7 @@ public final class NotificationRenderer {
             return (screenW - toastW) / 2f;
         } else if (pos.endsWith("Left")) {
             return MARGIN - travel;
-        } else { // Right
+        } else {
             return screenW - MARGIN - toastW + travel;
         }
     }
@@ -196,30 +167,24 @@ public final class NotificationRenderer {
         return baseY;
     }
 
-    private float measureHeight(long vg, Notification n, float toastW) {
+    private float measureHeight(Notification n, float toastW) {
         String mode = NotificationSettings.heightMode.getValue();
         if ("Standard (46px)".equalsIgnoreCase(mode)) return 46f;
         if ("Compact (34px)".equalsIgnoreCase(mode)) return 34f;
 
-        // "Auto (Dynamic)"
         boolean hasIcon = NotificationSettings.showIcons.getValue();
         float textW = toastW - (hasIcon ? 42f : 16f);
-        int lines = 1;
-        if (vg > 0) {
-            lines = Math.max(1, wrapLinesNanoVG(vg, n.message(), textW).size());
-        } else {
-            lines = Math.max(1, wrapLinesFont(n.message(), textW).size());
-        }
+        int lines = Math.max(1, wrapLines(n.message(), textW).size());
         return Math.max(38f, 20f + lines * 13f);
     }
 
-    private List<String> wrapLinesNanoVG(long vg, String text, float maxW) {
+    private List<String> wrapLines(String text, float maxW) {
         List<String> lines = new ArrayList<>();
         if (text == null || text.isEmpty()) return lines;
         StringBuilder current = new StringBuilder();
         for (String word : text.split(" ")) {
             String candidate = current.isEmpty() ? word : current + " " + word;
-            if (NvgUtil.textWidth(vg, candidate, 8.5f) > maxW && !current.isEmpty()) {
+            if (NvgUtil.textWidth(candidate, 8.5f) > maxW && !current.isEmpty()) {
                 lines.add(current.toString());
                 current.setLength(0);
             }
@@ -257,9 +222,8 @@ public final class NotificationRenderer {
         };
     }
 
-    private void renderSingleToastNanoVG(long vg, Notification n, float x, float y, float w, float h,
-                                         float alpha, float scale, long age) {
-        NVGColor col = SHARED_COL;
+    private void renderSingleToastShaders(Notification n, float x, float y, float w, float h,
+                                          float alpha, float scale, long age) {
         int accent = accentFor(n.type());
         String style = NotificationSettings.style.getValue();
         boolean isMobile = isMobileActive();
@@ -270,83 +234,52 @@ public final class NotificationRenderer {
             radius = h / 2f;
         }
 
-        if (scale != 1.0f) {
-            NanoVG.nvgSave(vg);
-            float cx = x + w / 2f;
-            float cy = y + h / 2f;
-            NanoVG.nvgTranslate(vg, cx, cy);
-            NanoVG.nvgScale(vg, scale, scale);
-            NanoVG.nvgTranslate(vg, -cx, -cy);
-        }
-
-        // Soft Shadow
         if (NotificationSettings.shadow.getValue()) {
             int shadowCol = NvgUtil.withAlpha(0xFF000000, Math.round(75 * alpha));
-            NvgUtil.drawShadow(vg, col, x, y, w, h, radius, shadowCol);
+            NvgUtil.drawShadow(x, y, w, h, radius, shadowCol);
         }
 
         int bgCol = NotificationSettings.background.getValue();
 
         if ("Mobile Glass".equalsIgnoreCase(style)) {
             if (isMobile || NotificationSettings.blurGlass.getValue()) {
-                NvgUtil.liquidGlass(vg, x, y, w, h, radius, NvgUtil.withAlpha(bgCol, Math.round(70 * alpha)), 14.0f);
+                NvgUtil.liquidGlass(x, y, w, h, radius, NvgUtil.withAlpha(bgCol, Math.round(70 * alpha)), 14.0f);
             } else {
-                NvgUtil.setColor(col, NvgUtil.withAlpha(bgCol, Math.round(200 * alpha)));
-                NvgUtil.fillRounded(vg, col, x, y, w, h, radius);
+                NvgUtil.fillRounded(x, y, w, h, radius, NvgUtil.withAlpha(bgCol, Math.round(200 * alpha)));
             }
-            // Crisp glass specular border
-            NvgUtil.setColor(col, NvgUtil.withAlpha(0x45FFFFFF, Math.round(65 * alpha)));
-            NvgUtil.strokeRounded(vg, col, x - 0.5f, y - 0.5f, w + 1f, h + 1f, radius, 1.0f);
+            NvgUtil.strokeRounded(x - 0.5f, y - 0.5f, w + 1f, h + 1f, radius, 1.0f, NvgUtil.withAlpha(0x45FFFFFF, Math.round(65 * alpha)));
 
-            // Sleek left accent indicator
             float barX = x + (radius > 0 ? Math.min(radius, 6f) : 3f);
-            NvgUtil.setColor(col, NvgUtil.withAlpha(accent, Math.round(255 * alpha)));
-            NvgUtil.fillRounded(vg, col, barX, y + 6f, 3f, h - 12f, 1.5f);
+            NvgUtil.fillRounded(barX, y + 6f, 3f, h - 12f, 1.5f, NvgUtil.withAlpha(accent, Math.round(255 * alpha)));
 
         } else if ("Modern Toast".equalsIgnoreCase(style)) {
-            NvgUtil.setColor(col, NvgUtil.withAlpha(bgCol, Math.round(245 * alpha)));
-            NvgUtil.fillRounded(vg, col, x, y, w, h, radius);
+            NvgUtil.fillRounded(x, y, w, h, radius, NvgUtil.withAlpha(bgCol, Math.round(245 * alpha)));
+            NvgUtil.strokeRounded(x - 0.5f, y - 0.5f, w + 1f, h + 1f, radius, 1.0f, NvgUtil.withAlpha(0x28FFFFFF, Math.round(50 * alpha)));
 
-            // Subtle border
-            NvgUtil.setColor(col, NvgUtil.withAlpha(0x28FFFFFF, Math.round(50 * alpha)));
-            NvgUtil.strokeRounded(vg, col, x - 0.5f, y - 0.5f, w + 1f, h + 1f, radius, 1.0f);
-
-            // Left solid accent bar
-            NvgUtil.setColor(col, NvgUtil.withAlpha(accent, Math.round(255 * alpha)));
             if (radius > 0) {
-                NvgUtil.fillRoundedVarying(vg, col, x, y, 4.0f, h, radius, 0f, 0f, radius);
+                NvgUtil.fillRoundedVarying(x, y, 4.0f, h, radius, 0f, 0f, radius, NvgUtil.withAlpha(accent, Math.round(255 * alpha)));
             } else {
-                NvgUtil.fillRect(vg, col, x, y, 4.0f, h);
+                NvgUtil.fillRect(x, y, 4.0f, h, NvgUtil.withAlpha(accent, Math.round(255 * alpha)));
             }
 
         } else if ("Compact Pill".equalsIgnoreCase(style)) {
             if (isMobile || NotificationSettings.blurGlass.getValue()) {
-                NvgUtil.liquidGlass(vg, x, y, w, h, radius, NvgUtil.withAlpha(bgCol, Math.round(110 * alpha)), 12.0f);
+                NvgUtil.liquidGlass(x, y, w, h, radius, NvgUtil.withAlpha(bgCol, Math.round(110 * alpha)), 12.0f);
             } else {
-                NvgUtil.setColor(col, NvgUtil.withAlpha(bgCol, Math.round(230 * alpha)));
-                NvgUtil.fillRounded(vg, col, x, y, w, h, radius);
+                NvgUtil.fillRounded(x, y, w, h, radius, NvgUtil.withAlpha(bgCol, Math.round(230 * alpha)));
             }
-            NvgUtil.setColor(col, NvgUtil.withAlpha(0x35FFFFFF, Math.round(60 * alpha)));
-            NvgUtil.strokeRounded(vg, col, x - 0.5f, y - 0.5f, w + 1f, h + 1f, radius, 1.0f);
+            NvgUtil.strokeRounded(x - 0.5f, y - 0.5f, w + 1f, h + 1f, radius, 1.0f, NvgUtil.withAlpha(0x35FFFFFF, Math.round(60 * alpha)));
 
-            // Left circular icon accent badge
             float badgeR = (h - 10f) / 2f;
             float badgeCx = x + 5f + badgeR;
             float badgeCy = y + h / 2f;
-            NvgUtil.setColor(col, NvgUtil.withAlpha(accent, Math.round(45 * alpha)));
-            NvgUtil.fillCircle(vg, col, badgeCx, badgeCy, badgeR);
-            NvgUtil.setColor(col, NvgUtil.withAlpha(accent, Math.round(180 * alpha)));
-            NvgUtil.strokeCircle(vg, badgeCx, badgeCy, badgeR, 1.0f, NvgUtil.toArgb(col));
+            NvgUtil.fillCircle(badgeCx, badgeCy, badgeR, NvgUtil.withAlpha(accent, Math.round(45 * alpha)));
+            NvgUtil.strokeCircle(badgeCx, badgeCy, badgeR, 1.0f, NvgUtil.withAlpha(accent, Math.round(180 * alpha)));
 
-        } else { // "Minimalist"
-            NvgUtil.setColor(col, NvgUtil.withAlpha(0x55110F18, Math.round(160 * alpha)));
-            NvgUtil.fillRounded(vg, col, x, y, w, h, radius);
-            NvgUtil.setColor(col, NvgUtil.withAlpha(0x20FFFFFF, Math.round(40 * alpha)));
-            NvgUtil.strokeRounded(vg, col, x - 0.5f, y - 0.5f, w + 1f, h + 1f, radius, 1.0f);
-
-            // Minimalist slim accent line
-            NvgUtil.setColor(col, NvgUtil.withAlpha(accent, Math.round(240 * alpha)));
-            NvgUtil.fillRounded(vg, col, x + 2.5f, y + 4f, 2.0f, h - 8f, 1.0f);
+        } else {
+            NvgUtil.fillRounded(x, y, w, h, radius, NvgUtil.withAlpha(0x55110F18, Math.round(160 * alpha)));
+            NvgUtil.strokeRounded(x - 0.5f, y - 0.5f, w + 1f, h + 1f, radius, 1.0f, NvgUtil.withAlpha(0x20FFFFFF, Math.round(40 * alpha)));
+            NvgUtil.fillRounded(x + 2.5f, y + 4f, 2.0f, h - 8f, 1.0f, NvgUtil.withAlpha(accent, Math.round(240 * alpha)));
         }
 
         boolean showIcons = NotificationSettings.showIcons.getValue();
@@ -357,38 +290,32 @@ public final class NotificationRenderer {
             float iconCy = y + (h >= 44f ? 20f : h / 2f);
             int iconCol = NvgUtil.withAlpha(accent, Math.round(255 * alpha));
             switch (n.type()) {
-                case SUCCESS -> UIIcon.drawCheck(vg, col, iconCx, iconCy, 12f, iconCol);
-                case ERROR -> UIIcon.drawClose(vg, col, iconCx, iconCy, 11f, iconCol);
-                case WARNING -> UIIcon.drawWarning(vg, col, iconCx, iconCy, 12f, iconCol);
-                case INFO -> UIIcon.drawInfo(vg, col, iconCx, iconCy, 12f, iconCol);
+                case SUCCESS -> UIIcon.drawCheck(iconCx, iconCy, 12f, iconCol);
+                case ERROR -> UIIcon.drawClose(iconCx, iconCy, 11f, iconCol);
+                case WARNING -> UIIcon.drawWarning(iconCx, iconCy, 12f, iconCol);
+                case INFO -> UIIcon.drawInfo(iconCx, iconCy, 12f, iconCol);
             }
         }
 
-        // Title and body text
         int titleCol = NvgUtil.withAlpha(NotificationSettings.textColor.getValue(), Math.round(255 * alpha));
-        NvgUtil.setColor(col, titleCol);
 
         if (h <= 34f) {
-            // Compact inline layout
             float titleY = y + (h - 10f) / 2f - 0.5f;
-            NvgUtil.drawText(vg, col, n.title() + " • " + n.message(), textX, titleY, 9.5f, NvgUtil.ALIGN_LEFT_TOP);
+            NvgUtil.drawText(n.title() + " • " + n.message(), textX, titleY, 9.5f, titleCol, NvgUtil.ALIGN_LEFT_TOP);
         } else {
-            // Two-row layout
             float titleY = y + 8f;
-            NvgUtil.drawText(vg, col, n.title(), textX, titleY, 10.5f, NvgUtil.ALIGN_LEFT_TOP);
+            NvgUtil.drawText(n.title(), textX, titleY, 10.5f, titleCol, NvgUtil.ALIGN_LEFT_TOP);
 
             int subCol = NvgUtil.withAlpha(NotificationSettings.subtextColor.getValue(), Math.round(225 * alpha));
-            NvgUtil.setColor(col, subCol);
 
             float msgY = y + 23f;
             float maxTextW = w - (showIcons ? 40f : 20f);
-            for (String line : wrapLinesNanoVG(vg, n.message(), maxTextW)) {
-                NvgUtil.drawText(vg, col, line, textX, msgY, 8.5f, NvgUtil.ALIGN_LEFT_TOP);
+            for (String line : wrapLines(n.message(), maxTextW)) {
+                NvgUtil.drawText(line, textX, msgY, 8.5f, subCol, NvgUtil.ALIGN_LEFT_TOP);
                 msgY += 12f;
             }
         }
 
-        // Progress Bar
         if (NotificationSettings.progressBar.getValue()) {
             float progress = Math.max(0.0f, Math.min(1.0f, 1.0f - (float) age / n.durationMs()));
             float barPad = "Compact Pill".equalsIgnoreCase(style) ? 14f : 4f;
@@ -396,13 +323,8 @@ public final class NotificationRenderer {
             if (barW > 0) {
                 float barY = y + h - 2.5f;
                 int barCol = NvgUtil.withAlpha(accent, Math.round(200 * alpha));
-                NvgUtil.setColor(col, barCol);
-                NvgUtil.fillRounded(vg, col, x + barPad, barY, barW, 1.5f, 1.0f);
+                NvgUtil.fillRounded(x + barPad, barY, barW, 1.5f, 1.0f, barCol);
             }
-        }
-
-        if (scale != 1.0f) {
-            NanoVG.nvgRestore(vg);
         }
     }
 
@@ -423,17 +345,14 @@ public final class NotificationRenderer {
         int iw = (int) w;
         int ih = (int) h;
 
-        // Shadow
         if (NotificationSettings.shadow.getValue()) {
             int shadowCol = NvgUtil.withAlpha(0xFF000000, Math.round(75 * alpha));
             RenderUtil.drawShadow(graphics, ix, iy, iw, ih, Math.max(1, radius), shadowCol);
         }
 
-        // Card surface
         int cardBg = NvgUtil.withAlpha(bgCol, Math.round(240 * alpha));
         RenderUtil.fillRounded(graphics, ix, iy, iw, ih, radius, cardBg);
 
-        // Left accent bar
         int stripCol = NvgUtil.withAlpha(accent, Math.round(255 * alpha));
         RenderUtil.fillRounded(graphics, ix, iy, 4, ih, Math.min(2, radius), stripCol);
 
@@ -463,7 +382,6 @@ public final class NotificationRenderer {
             }
         }
 
-        // Progress bar
         if (NotificationSettings.progressBar.getValue()) {
             float progress = Math.max(0.0f, Math.min(1.0f, 1.0f - (float) age / n.durationMs()));
             int barW = (int) ((iw - 8) * progress);

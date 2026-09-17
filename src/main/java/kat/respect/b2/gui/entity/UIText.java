@@ -1,8 +1,7 @@
 package kat.respect.b2.gui.entity;
 
 import kat.respect.b2.gui.NvgUtil;
-import org.lwjgl.nanovg.NVGColor;
-import org.lwjgl.nanovg.NVGPaint;
+
 
 public class UIText extends UIEntity {
 
@@ -62,7 +61,7 @@ public class UIText extends UIEntity {
     }
 
     @Override
-    protected void renderSelf(long vg, NVGColor col, NVGPaint paint, float mouseX, float mouseY) {
+    protected void renderSelf(float mouseX, float mouseY) {
         if (text == null || text.isEmpty()) return;
 
         float drawY = y;
@@ -75,15 +74,15 @@ public class UIText extends UIEntity {
             if (!text.equals(lastInput) || Math.abs(width - lastCheckW) > 1.0f) {
                 lastInput = text;
                 lastCheckW = width;
-                float currentW = NvgUtil.textWidth(vg, text, fontSize);
+                float currentW = NvgUtil.textWidth(text, fontSize);
                 if (currentW > width) {
 
                     String el = "...";
-                    float elW = NvgUtil.textWidth(vg, el, fontSize);
+                    float elW = NvgUtil.textWidth(el, fontSize);
                     StringBuilder sb = new StringBuilder();
                     for (int i = 0; i < text.length(); i++) {
                         sb.append(text.charAt(i));
-                        if (NvgUtil.textWidth(vg, sb.toString(), fontSize) + elW > width) {
+                        if (NvgUtil.textWidth(sb.toString(), fontSize) + elW > width) {
                             if (sb.length() > 1) sb.setLength(sb.length() - 1);
                             sb.append(el);
                             break;
@@ -97,11 +96,10 @@ public class UIText extends UIEntity {
             toDraw = cachedDisplay;
         }
 
-        NvgUtil.setColor(col, color);
         if (shadow) {
-            NvgUtil.drawTextShadow(vg, col, col, toDraw, x, drawY, fontSize, align);
+            NvgUtil.drawTextShadow(toDraw, x, drawY, fontSize, color, 0x80000000, align);
         } else {
-            NvgUtil.drawText(vg, col, toDraw, x, drawY, fontSize, align);
+            NvgUtil.drawText(toDraw, x, drawY, fontSize, color, align);
         }
     }
 }

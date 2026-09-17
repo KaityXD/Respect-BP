@@ -1,16 +1,13 @@
 package kat.respect.b2.gui;
 
-import kat.respect.b2.config.ConfigManager;
 import kat.respect.b2.bridge.ClickGuiSettings;
+import kat.respect.b2.config.ConfigManager;
 import kat.respect.b2.render.Renderer2D;
 import kat.respect.b2.util.NotificationManager;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import org.lwjgl.glfw.GLFW;
-import org.lwjgl.nanovg.NVGColor;
-import org.lwjgl.nanovg.NVGPaint;
-import org.lwjgl.nanovg.NanoVG;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -207,9 +204,9 @@ public class ConfigPanel {
         NotificationManager.push("Config", "Deleted config: " + name, NotificationManager.Type.INFO);
     }
 
-    public void renderNanoVG(long vg, NVGColor col, NVGPaint paint, float mouseX, float mouseY,
-                             int headerColor, int fontColor, int accentColor, String[] hoveredDescriptionOut,
-                             float screenW, float screenH) {
+    public void render(float mouseX, float mouseY,
+                       int headerColor, int fontColor, int accentColor, String[] hoveredDescriptionOut,
+                       float screenW, float screenH) {
         if (!embedded) {
             if (dragging) {
                 x = (int) (mouseX - dragOffsetX);
@@ -223,14 +220,13 @@ public class ConfigPanel {
         boolean headerHovered = !embedded && isHeaderHovered((int) mouseX, (int) mouseY);
 
         if (embedded) {
-
             if (!collapsed || embedded) {
-                NvgUtil.save(vg);
+                NvgUtil.save();
                 if (embeddedVisibleH > 0) {
-                    NvgUtil.intersectScissor(vg, x, contentTop(), width, embeddedVisibleH);
+                    NvgUtil.intersectScissor(x, contentTop(), width, embeddedVisibleH);
                 }
-                renderRows(vg, col, paint, mouseX, mouseY, fontColor, accentColor, hoveredDescriptionOut);
-                NvgUtil.restore(vg);
+                renderRows(mouseX, mouseY, fontColor, accentColor, hoveredDescriptionOut);
+                NvgUtil.restore();
             }
             return;
         }
@@ -239,85 +235,79 @@ public class ConfigPanel {
         float visibleContentH = Math.max(0f, screenH - y - headerH - 4f);
         float panelH = headerH + Math.min(contentH, visibleContentH);
 
-        NvgUtil.save(vg);
+        NvgUtil.save();
 
         GuiTheme theme = GuiTheme.current();
         float radius = GuiTheme.radius();
 
-        NvgUtil.drawShadow(vg, col, x, y, width, panelH, radius, 0x80000000);
+        NvgUtil.drawShadow(x, y, width, panelH, radius, 0x80000000);
         float trans = Math.max(0.1f, Math.min(1.0f, ClickGuiSettings.transparency.getValueFloat()));
         if (Renderer2D.isMobileActive() || ClickGuiSettings.mode.isMode("Glass") || ClickGuiSettings.background.isMode("Liquid Glass")) {
             int baseTint = (theme.panelBg & 0x00FFFFFF);
             int glassAlpha = Math.max(0x10, Math.min(0xFF, Math.round(0x75 * trans)));
-            NvgUtil.liquidGlass(vg, x, y, width, panelH, radius, (glassAlpha << 24) | baseTint, 14.0f);
+            NvgUtil.liquidGlass(x, y, width, panelH, radius, (glassAlpha << 24) | baseTint, 14.0f);
         } else {
-            NvgUtil.setColor(col, theme.panelBg);
-            NvgUtil.fillRounded(vg, col, x, y, width, panelH, radius);
+            NvgUtil.fillRounded(x, y, width, panelH, radius, theme.panelBg);
         }
-        NvgUtil.setColor(col, GuiTheme.BORDER);
-        NvgUtil.strokeRounded(vg, col, x - 0.5f, y - 0.5f, width + 1f, panelH + 1f, radius, 1f);
+        NvgUtil.strokeRounded(x - 0.5f, y - 0.5f, width + 1f, panelH + 1f, radius, 1f, GuiTheme.BORDER);
 
-        NvgUtil.setColor(col, NvgUtil.withAlpha(headerColor, headerHovered ? 0x74 : 0x50));
-        NvgUtil.fillRoundedTop(vg, col, x, y, width, headerH, radius);
-        NvgUtil.setColor(col, accentColor | 0xFF000000);
-        NvgUtil.fillRect(vg, col, x + 1f, y + headerH - 1.5f, width - 2f, 1.5f);
+        int headerTint = NvgUtil.withAlpha(headerColor, headerHovered ? 0x74 : 0x50);
+        NvgUtil.fillRoundedTop(x, y, width, headerH, radius, headerTint);
+        NvgUtil.fillRect(x + 1f, y + headerH - 1.5f, width - 2f, 1.5f, accentColor | 0xFF000000);
 
         float fontSize = headerH >= 22 ? 11.0f : (headerH >= 18 ? 10.2f : 9.5f);
         float textOffsetY = (headerH - fontSize) / 2f - 0.5f;
 
-        NvgUtil.setColor(col, fontColor | 0xFF000000);
-        NvgUtil.drawText(vg, col, titleText, x + 7f, y + textOffsetY, fontSize, NvgUtil.ALIGN_LEFT_TOP);
+        NvgUtil.drawText(titleText, x + 7f, y + textOffsetY, fontSize, fontColor | 0xFF000000, NvgUtil.ALIGN_LEFT_TOP);
 
         if (!collapsed && panelH > headerH) {
             float maxVisibleH = Math.min(contentH, visibleContentH);
             if (maxVisibleH > 0) {
-                NvgUtil.intersectScissor(vg, x, contentTop(), width, maxVisibleH);
+                NvgUtil.intersectScissor(x, contentTop(), width, maxVisibleH);
             }
-            renderRows(vg, col, paint, mouseX, mouseY, fontColor, accentColor, hoveredDescriptionOut);
+            renderRows(mouseX, mouseY, fontColor, accentColor, hoveredDescriptionOut);
         }
 
-        NvgUtil.restore(vg);
+        NvgUtil.restore();
     }
 
-    private void renderRows(long vg, NVGColor col, NVGPaint paint, float mouseX, float mouseY,
+    private void renderRows(float mouseX, float mouseY,
                             int fontColor, int accentColor, String[] hoveredDescriptionOut) {
-        renderNewConfigRow(vg, col, paint, mouseX, mouseY, fontColor, accentColor, hoveredDescriptionOut);
+        renderNewConfigRow(mouseX, mouseY, fontColor, accentColor, hoveredDescriptionOut);
 
         int rowCount = configs.size();
         if (rowCount == 0) {
-            NvgUtil.setColor(col, NvgUtil.darken(GuiTheme.current().dimText, 0.3f));
-            NvgUtil.drawText(vg, col, "No configs yet", x + 5f, rowY(0) + 4f, 9.5f, NvgUtil.ALIGN_LEFT_TOP);
+            int noConfCol = NvgUtil.darken(GuiTheme.current().dimText, 0.3f);
+            NvgUtil.drawText("No configs yet", x + 5f, rowY(0) + 4f, 9.5f, noConfCol, NvgUtil.ALIGN_LEFT_TOP);
         }
         for (int i = 0; i < rowCount; i++) {
-            renderConfigRow(vg, col, paint, mouseX, mouseY, configs.get(i), i, fontColor, accentColor, hoveredDescriptionOut);
+            renderConfigRow(mouseX, mouseY, configs.get(i), i, fontColor, accentColor, hoveredDescriptionOut);
         }
     }
 
-    private void renderNewConfigRow(long vg, NVGColor col, NVGPaint paint, float mouseX, float mouseY,
+    private void renderNewConfigRow(float mouseX, float mouseY,
                                     int fontColor, int accentColor, String[] hoveredDescriptionOut) {
         float ry = newRowY();
         float radius = GuiTheme.radius();
         boolean hovered = mouseX >= textboxX() && mouseX <= newSaveBtnX() + ICON_BTN && mouseY >= ry && mouseY <= ry + ROW_HEIGHT;
 
         GuiTheme theme = GuiTheme.current();
-        NvgUtil.setColor(col, textboxFocused ? theme.textboxFocusBg : theme.textboxBg);
-        NvgUtil.fillRounded(vg, col, textboxX(), ry, textboxW(), ROW_HEIGHT, radius);
-        NvgUtil.setColor(col, textboxFocused ? (accentColor | 0xFF000000) : theme.textboxBorder);
-        NvgUtil.strokeRounded(vg, col, textboxX() - 0.5f, ry - 0.5f, textboxW() + 1f, ROW_HEIGHT + 1f, radius, 1f);
+        int boxBg = textboxFocused ? theme.textboxFocusBg : theme.textboxBg;
+        NvgUtil.fillRounded(textboxX(), ry, textboxW(), ROW_HEIGHT, radius, boxBg);
+        int borderCol = textboxFocused ? (accentColor | 0xFF000000) : theme.textboxBorder;
+        NvgUtil.strokeRounded(textboxX() - 0.5f, ry - 0.5f, textboxW() + 1f, ROW_HEIGHT + 1f, radius, 1f, borderCol);
 
         float textY = ry + (ROW_HEIGHT - 10f) / 2f - 0.5f;
         String shown = textboxFocused ? newConfigName + "_" : newConfigName;
         if (shown.isEmpty()) shown = "name...";
         int textColor = textboxFocused ? 0xFFFFDD55 : (newConfigName.isEmpty() ? NvgUtil.darken(theme.dimText, 0.45f) : (fontColor | 0xFF000000));
-        NvgUtil.setColor(col, textColor);
-        NvgUtil.drawText(vg, col, shown, textboxX() + 4f, textY, 9.5f, NvgUtil.ALIGN_LEFT_TOP);
+        NvgUtil.drawText(shown, textboxX() + 4f, textY, 9.5f, textColor, NvgUtil.ALIGN_LEFT_TOP);
 
         boolean saveHovered = isIconHovered(mouseX, mouseY, newSaveBtnX(), ry);
         if (saveHovered) {
-            NvgUtil.setColor(col, theme.rowHover);
-            NvgUtil.fillRounded(vg, col, newSaveBtnX(), ry, ICON_BTN, ROW_HEIGHT, radius);
+            NvgUtil.fillRounded(newSaveBtnX(), ry, ICON_BTN, ROW_HEIGHT, radius, theme.rowHover);
         }
-        drawIconSave(vg, col, newSaveBtnX() + ICON_BTN / 2f, ry + ROW_HEIGHT / 2f,
+        drawIconSave(newSaveBtnX() + ICON_BTN / 2f, ry + ROW_HEIGHT / 2f,
                 saveHovered ? (accentColor | 0xFF000000) : theme.dimText);
 
         if (hovered) {
@@ -325,21 +315,20 @@ public class ConfigPanel {
         }
     }
 
-    private void renderConfigRow(long vg, NVGColor col, NVGPaint paint, float mouseX, float mouseY,
+    private void renderConfigRow(float mouseX, float mouseY,
                                  String name, int index, int fontColor, int accentColor, String[] hoveredDescriptionOut) {
         float ry = rowY(index);
         float radius = GuiTheme.radius();
         boolean rowHovered = mouseX >= x && mouseX <= x + width && mouseY >= ry && mouseY <= ry + ROW_HEIGHT;
 
         GuiTheme theme = GuiTheme.current();
-        NvgUtil.setColor(col, rowHovered ? theme.rowHover : theme.rowBg);
-        NvgUtil.fillRounded(vg, col, x, ry, width, ROW_HEIGHT, radius);
+        NvgUtil.fillRounded(x, ry, width, ROW_HEIGHT, radius, rowHovered ? theme.rowHover : theme.rowBg);
 
         float textY = ry + (ROW_HEIGHT - 10f) / 2f - 0.5f;
 
         boolean nameHovered = mouseX >= x + 4 && mouseX <= iconsStartX() && rowHovered;
-        NvgUtil.setColor(col, nameHovered ? (accentColor | 0xFF000000) : (fontColor | 0xFF000000));
-        NvgUtil.drawText(vg, col, clipText(vg, name, iconsStartX() - x - 9f), x + 5f, textY, 10f, NvgUtil.ALIGN_LEFT_TOP);
+        int nameColor = nameHovered ? (accentColor | 0xFF000000) : (fontColor | 0xFF000000);
+        NvgUtil.drawText(clipText(name, iconsStartX() - x - 9f), x + 5f, textY, 10f, nameColor, NvgUtil.ALIGN_LEFT_TOP);
 
         if (nameHovered) {
             hoveredDescriptionOut[0] = "Load '" + name + "'";
@@ -351,14 +340,13 @@ public class ConfigPanel {
         boolean deleteHovered = isIconHovered(mouseX, mouseY, iconsStartX() + 2 * ICON_BTN, iconY);
 
         if (saveHovered || loadHovered || deleteHovered) {
-            NvgUtil.setColor(col, theme.rowHover);
-            NvgUtil.fillRounded(vg, col, iconsStartX(), ry, ICON_BTN * 3, ROW_HEIGHT, radius);
+            NvgUtil.fillRounded(iconsStartX(), ry, ICON_BTN * 3, ROW_HEIGHT, radius, theme.rowHover);
         }
 
         int dim = theme.dimText;
-        drawIconSave(vg, col, iconCenterX(0), ry + ROW_HEIGHT / 2f, saveHovered ? (accentColor | 0xFF000000) : dim);
-        drawIconLoad(vg, col, iconCenterX(1), ry + ROW_HEIGHT / 2f, loadHovered ? (accentColor | 0xFF000000) : dim);
-        drawIconDelete(vg, col, iconCenterX(2), ry + ROW_HEIGHT / 2f, deleteHovered ? (accentColor | 0xFF000000) : dim);
+        drawIconSave(iconCenterX(0), ry + ROW_HEIGHT / 2f, saveHovered ? (accentColor | 0xFF000000) : dim);
+        drawIconLoad(iconCenterX(1), ry + ROW_HEIGHT / 2f, loadHovered ? (accentColor | 0xFF000000) : dim);
+        drawIconDelete(iconCenterX(2), ry + ROW_HEIGHT / 2f, deleteHovered ? (accentColor | 0xFF000000) : dim);
 
         if (saveHovered) {
             hoveredDescriptionOut[0] = "Save current settings as '" + name + "'";
@@ -373,78 +361,33 @@ public class ConfigPanel {
         return mouseX >= ix && mouseX <= ix + ICON_BTN && mouseY >= iy && mouseY <= iy + ROW_HEIGHT;
     }
 
-    private String clipText(long vg, String text, float maxWidth) {
-        if (NvgUtil.textWidth(vg, text, 10f) <= maxWidth) return text;
+    private String clipText(String text, float maxWidth) {
+        if (NvgUtil.textWidth(text, 10f) <= maxWidth) return text;
         String clipped = text;
-        while (!clipped.isEmpty() && NvgUtil.textWidth(vg, clipped + "...", 10f) > maxWidth) {
+        while (!clipped.isEmpty() && NvgUtil.textWidth(clipped + "...", 10f) > maxWidth) {
             clipped = clipped.substring(0, clipped.length() - 1);
         }
         return clipped + "...";
     }
 
-    private void drawIconSave(long vg, NVGColor col, float cx, float cy, int color) {
-        if (vg <= 0) {
-            NvgUtil.setColor(col, color);
-            NvgUtil.fillRounded(vg, col, cx - 4.5f, cy - 4f, 9f, 8f, 1.2f);
-            NvgUtil.setColor(col, GuiTheme.current().textboxBg);
-            NvgUtil.fillRect(vg, col, cx - 2.2f, cy - 2.6f, 4.4f, 4.4f);
-            return;
-        }
-        NvgUtil.setColor(col, color);
-        NanoVG.nvgBeginPath(vg);
-        NanoVG.nvgRoundedRect(vg, cx - 4.5f, cy - 4f, 9f, 8f, 1.2f);
-        NanoVG.nvgFill(vg);
-
-        NvgUtil.setColor(col, GuiTheme.current().textboxBg);
-        NanoVG.nvgBeginPath(vg);
-        NanoVG.nvgRect(vg, cx - 2.2f, cy - 2.6f, 4.4f, 4.4f);
-        NanoVG.nvgFill(vg);
+    private void drawIconSave(float cx, float cy, int color) {
+        NvgUtil.fillRounded(cx - 4.5f, cy - 4f, 9f, 8f, 1.2f, color);
+        NvgUtil.fillRect(cx - 2.2f, cy - 2.6f, 4.4f, 4.4f, GuiTheme.current().textboxBg);
     }
 
-    private void drawIconLoad(long vg, NVGColor col, float cx, float cy, int color) {
-        if (vg <= 0) {
-            NvgUtil.setColor(col, color);
-            NvgUtil.drawChevronDown(vg, col, cx, cy, 3.5f);
-            return;
-        }
-        NvgUtil.setColor(col, color);
-        NanoVG.nvgBeginPath(vg);
-        NanoVG.nvgMoveTo(vg, cx, cy - 3.6f);
-        NanoVG.nvgLineTo(vg, cx, cy + 1.2f);
-        NanoVG.nvgMoveTo(vg, cx - 3f, cy - 0.8f);
-        NanoVG.nvgLineTo(vg, cx, cy + 2.2f);
-        NanoVG.nvgLineTo(vg, cx + 3f, cy - 0.8f);
-        NanoVG.nvgMoveTo(vg, cx - 4.2f, cy + 3.6f);
-        NanoVG.nvgLineTo(vg, cx + 4.2f, cy + 3.6f);
-        NanoVG.nvgStrokeColor(vg, col);
-        NanoVG.nvgStrokeWidth(vg, 1.3f);
-        NanoVG.nvgLineCap(vg, NanoVG.NVG_ROUND);
-        NanoVG.nvgStroke(vg);
+    private void drawIconLoad(float cx, float cy, int color) {
+        NvgUtil.drawLine(cx, cy - 3.6f, cx, cy + 1.2f, 1.3f, color);
+        NvgUtil.drawLine(cx - 3f, cy - 0.8f, cx, cy + 2.2f, 1.3f, color);
+        NvgUtil.drawLine(cx, cy + 2.2f, cx + 3f, cy - 0.8f, 1.3f, color);
+        NvgUtil.drawLine(cx - 4.2f, cy + 3.6f, cx + 4.2f, cy + 3.6f, 1.3f, color);
     }
 
-    private void drawIconDelete(long vg, NVGColor col, float cx, float cy, int color) {
-        if (vg <= 0) {
-            NvgUtil.setColor(col, color);
-            NvgUtil.fillRect(vg, col, cx - 3f, cy - 3f, 6f, 6f);
-            return;
-        }
-        NvgUtil.setColor(col, color);
-        NanoVG.nvgBeginPath(vg);
-
-        NanoVG.nvgMoveTo(vg, cx - 4.5f, cy - 3.4f);
-        NanoVG.nvgLineTo(vg, cx + 4.5f, cy - 3.4f);
-
-        NanoVG.nvgMoveTo(vg, cx - 1.6f, cy - 4.4f);
-        NanoVG.nvgLineTo(vg, cx + 1.6f, cy - 4.4f);
-
-        NanoVG.nvgMoveTo(vg, cx - 3.1f, cy - 1.9f);
-        NanoVG.nvgLineTo(vg, cx - 2.5f, cy + 4.2f);
-        NanoVG.nvgLineTo(vg, cx + 2.5f, cy + 4.2f);
-        NanoVG.nvgLineTo(vg, cx + 3.1f, cy - 1.9f);
-        NanoVG.nvgStrokeColor(vg, col);
-        NanoVG.nvgStrokeWidth(vg, 1.3f);
-        NanoVG.nvgLineCap(vg, NanoVG.NVG_ROUND);
-        NanoVG.nvgStroke(vg);
+    private void drawIconDelete(float cx, float cy, int color) {
+        NvgUtil.drawLine(cx - 4.5f, cy - 3.4f, cx + 4.5f, cy - 3.4f, 1.3f, color);
+        NvgUtil.drawLine(cx - 1.6f, cy - 4.4f, cx + 1.6f, cy - 4.4f, 1.3f, color);
+        NvgUtil.drawLine(cx - 3.1f, cy - 1.9f, cx - 2.5f, cy + 4.2f, 1.3f, color);
+        NvgUtil.drawLine(cx - 2.5f, cy + 4.2f, cx + 2.5f, cy + 4.2f, 1.3f, color);
+        NvgUtil.drawLine(cx + 2.5f, cy + 4.2f, cx + 3.1f, cy - 1.9f, 1.3f, color);
     }
 
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
@@ -479,7 +422,6 @@ public class ConfigPanel {
 
         float ry = newRowY();
         if (btn == 0) {
-
             if (isIconHovered(mouseX, mouseY, newSaveBtnX(), ry)) {
                 saveNewConfig();
                 return true;

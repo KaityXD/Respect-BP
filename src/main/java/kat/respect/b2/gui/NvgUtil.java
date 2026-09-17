@@ -1,67 +1,38 @@
 package kat.respect.b2.gui;
 
-import kat.respect.b2.nanovg.NanoVGService;
 import kat.respect.b2.render.Renderer2D;
-import org.lwjgl.nanovg.NVGColor;
-import org.lwjgl.nanovg.NVGPaint;
-import org.lwjgl.nanovg.NanoVG;
-import org.lwjgl.system.MemoryUtil;
-
-import java.io.InputStream;
-import java.nio.ByteBuffer;
 
 public final class NvgUtil {
 
-    public static final int ALIGN_LEFT_TOP = NanoVG.NVG_ALIGN_LEFT | NanoVG.NVG_ALIGN_TOP;
-    public static final int ALIGN_CENTER_TOP = NanoVG.NVG_ALIGN_CENTER | NanoVG.NVG_ALIGN_TOP;
-    public static final int ALIGN_RIGHT_TOP = NanoVG.NVG_ALIGN_RIGHT | NanoVG.NVG_ALIGN_TOP;
+    public static final int ALIGN_LEFT = 1 << 0;
+    public static final int ALIGN_CENTER = 1 << 1;
+    public static final int ALIGN_RIGHT = 1 << 2;
+    public static final int ALIGN_TOP = 1 << 3;
+    public static final int ALIGN_MIDDLE = 1 << 4;
+    public static final int ALIGN_BOTTOM = 1 << 5;
 
-    public static final int ALIGN_LEFT_MIDDLE = NanoVG.NVG_ALIGN_LEFT | NanoVG.NVG_ALIGN_MIDDLE;
-    public static final int ALIGN_CENTER_MIDDLE = NanoVG.NVG_ALIGN_CENTER | NanoVG.NVG_ALIGN_MIDDLE;
-    public static final int ALIGN_RIGHT_MIDDLE = NanoVG.NVG_ALIGN_RIGHT | NanoVG.NVG_ALIGN_MIDDLE;
+    public static final int ALIGN_LEFT_TOP = ALIGN_LEFT | ALIGN_TOP;
+    public static final int ALIGN_CENTER_TOP = ALIGN_CENTER | ALIGN_TOP;
+    public static final int ALIGN_RIGHT_TOP = ALIGN_RIGHT | ALIGN_TOP;
 
-    private static final float[] textBounds = new float[4];
-
-    private static final NVGColor SHARED = NVGColor.create();
+    public static final int ALIGN_LEFT_MIDDLE = ALIGN_LEFT | ALIGN_MIDDLE;
+    public static final int ALIGN_CENTER_MIDDLE = ALIGN_CENTER | ALIGN_MIDDLE;
+    public static final int ALIGN_RIGHT_MIDDLE = ALIGN_RIGHT | ALIGN_MIDDLE;
 
     private NvgUtil() {}
 
-    public static void setColor(NVGColor c, int argb) {
-        if (c == null) return;
-        c.r(((argb >> 16) & 0xFF) / 255f);
-        c.g(((argb >> 8) & 0xFF) / 255f);
-        c.b((argb & 0xFF) / 255f);
-        c.a(((argb >> 24) & 0xFF) / 255f);
-    }
-
-    public static void setColor(NVGColor c, int argb, float alphaMul) {
-        if (c == null) return;
-        float a = Math.max(0f, Math.min(1f, alphaMul));
-        c.r(((argb >> 16) & 0xFF) / 255f * a);
-        c.g(((argb >> 8) & 0xFF) / 255f * a);
-        c.b((argb & 0xFF) / 255f * a);
-        c.a(((argb >> 24) & 0xFF) / 255f * a);
-    }
-
-    public static void setColor(NVGColor c, float r, float g, float b, float a) {
-        if (c == null) return;
-        c.r(r);
-        c.g(g);
-        c.b(b);
-        c.a(a);
-    }
-
-    public static int toArgb(NVGColor c) {
-        if (c == null) return 0xFFFFFFFF;
-        int a = Math.round(c.a() * 255f) & 0xFF;
-        int r = Math.round(c.r() * 255f) & 0xFF;
-        int g = Math.round(c.g() * 255f) & 0xFF;
-        int b = Math.round(c.b() * 255f) & 0xFF;
-        return (a << 24) | (r << 16) | (g << 8) | b;
+    public static int toArgb(int argb) {
+        return argb;
     }
 
     public static int withAlpha(int argb, int alpha) {
-        return (alpha << 24) | (argb & 0x00FFFFFF);
+        return (Math.max(0, Math.min(255, alpha)) << 24) | (argb & 0x00FFFFFF);
+    }
+
+    public static int withAlpha(int argb, float alphaMul) {
+        int a = (argb >> 24) & 0xFF;
+        int newA = Math.round(a * Math.max(0f, Math.min(1f, alphaMul)));
+        return (newA << 24) | (argb & 0x00FFFFFF);
     }
 
     public static int brighten(int argb, float amount) {
@@ -84,249 +55,6 @@ public final class NvgUtil {
         return ((argb >> 24) & 0xFF) << 24 | (r << 16) | (g << 8) | b;
     }
 
-    public static void save(long vg) {
-        if (Renderer2D.isNanoVGActive() && vg > 0) {
-            NanoVG.nvgSave(vg);
-        } else {
-            Renderer2D.get().save();
-        }
-    }
-
-    public static void restore(long vg) {
-        if (Renderer2D.isNanoVGActive() && vg > 0) {
-            NanoVG.nvgRestore(vg);
-        } else {
-            Renderer2D.get().restore();
-        }
-    }
-
-    public static void intersectScissor(long vg, float x, float y, float w, float h) {
-        if (Renderer2D.isNanoVGActive() && vg > 0) {
-            NanoVG.nvgIntersectScissor(vg, x, y, w, h);
-        } else {
-            Renderer2D.get().pushScissor(x, y, w, h);
-        }
-    }
-
-    public static void scissor(long vg, float x, float y, float w, float h) {
-        intersectScissor(vg, x, y, w, h);
-    }
-
-    public static void resetScissor(long vg) {
-        if (Renderer2D.isNanoVGActive() && vg > 0) {
-            NanoVG.nvgResetScissor(vg);
-        } else {
-            Renderer2D.get().popScissor();
-        }
-    }
-
-    public static void fillRect(long vg, float x, float y, float w, float h, int argb) {
-        setColor(SHARED, argb);
-        fillRect(vg, SHARED, x, y, w, h);
-    }
-
-    
-    public static void liquidGlass(long vg, float x, float y, float w, float h, float radius, int tint, float refractionStrength) {
-        if (Renderer2D.isMobileActive()) {
-            Renderer2D.getMobile().liquidGlass(x, y, w, h, radius, tint, refractionStrength);
-        } else {
-            fillRounded(vg, SHARED, x, y, w, h, radius);
-        }
-    }
-    public static void fillRounded(long vg, float x, float y, float w, float h, float r, int argb) {
-        setColor(SHARED, argb);
-        fillRounded(vg, SHARED, x, y, w, h, r);
-    }
-
-    public static void strokeRect(long vg, float x, float y, float w, float h, float lineW, int argb) {
-        setColor(SHARED, argb);
-        strokeRect(vg, SHARED, x, y, w, h, lineW);
-    }
-
-    public static void strokeRounded(long vg, float x, float y, float w, float h, float r, float lineW, int argb) {
-        setColor(SHARED, argb);
-        strokeRounded(vg, SHARED, x, y, w, h, r, lineW);
-    }
-
-    public static void fillCircle(long vg, float cx, float cy, float r, int argb) {
-        setColor(SHARED, argb);
-        fillCircle(vg, SHARED, cx, cy, r);
-    }
-
-    public static void drawText(long vg, String text, float x, float y, float size, int argb, int align) {
-        setColor(SHARED, argb);
-        drawText(vg, SHARED, text, x, y, size, align);
-    }
-
-    public static void fillRect(long vg, NVGColor c, float x, float y, float w, float h) {
-        if (w <= 0 || h <= 0) return;
-        if (Renderer2D.isNanoVGActive() && vg > 0) {
-            NanoVG.nvgBeginPath(vg);
-            NanoVG.nvgRect(vg, x, y, w, h);
-            NanoVG.nvgFillColor(vg, c);
-            NanoVG.nvgFill(vg);
-        } else {
-            Renderer2D.get().fillRect(x, y, w, h, toArgb(c));
-        }
-    }
-
-    public static void fillRounded(long vg, NVGColor c, float x, float y, float w, float h, float r) {
-        if (w <= 0 || h <= 0) return;
-        if (Renderer2D.isNanoVGActive() && vg > 0) {
-            NanoVG.nvgBeginPath(vg);
-            if (r > 0f) {
-                NanoVG.nvgRoundedRect(vg, x, y, w, h, r);
-            } else {
-                NanoVG.nvgRect(vg, x, y, w, h);
-            }
-            NanoVG.nvgFillColor(vg, c);
-            NanoVG.nvgFill(vg);
-        } else {
-            Renderer2D.get().fillRounded(x, y, w, h, r, toArgb(c));
-        }
-    }
-
-    public static void strokeRect(long vg, NVGColor c, float x, float y, float w, float h, float lineW) {
-        if (w <= 0 || h <= 0) return;
-        if (Renderer2D.isNanoVGActive() && vg > 0) {
-            NanoVG.nvgBeginPath(vg);
-            NanoVG.nvgRect(vg, x, y, w, h);
-            NanoVG.nvgStrokeColor(vg, c);
-            NanoVG.nvgStrokeWidth(vg, lineW);
-            NanoVG.nvgStroke(vg);
-        } else {
-            Renderer2D.get().strokeRect(x, y, w, h, lineW, toArgb(c));
-        }
-    }
-
-    public static void strokeRounded(long vg, NVGColor c, float x, float y, float w, float h, float r, float lineW) {
-        if (w <= 0 || h <= 0) return;
-        if (Renderer2D.isNanoVGActive() && vg > 0) {
-            NanoVG.nvgBeginPath(vg);
-            if (r > 0f) {
-                NanoVG.nvgRoundedRect(vg, x, y, w, h, r);
-            } else {
-                NanoVG.nvgRect(vg, x, y, w, h);
-            }
-            NanoVG.nvgStrokeColor(vg, c);
-            NanoVG.nvgStrokeWidth(vg, lineW);
-            NanoVG.nvgStroke(vg);
-        } else {
-            Renderer2D.get().strokeRounded(x, y, w, h, r, lineW, toArgb(c));
-        }
-    }
-
-    public static void fillRoundedTop(long vg, NVGColor c, float x, float y, float w, float h, float r) {
-        if (w <= 0 || h <= 0) return;
-        if (Renderer2D.isNanoVGActive() && vg > 0) {
-            NanoVG.nvgBeginPath(vg);
-            if (r > 0f) {
-                NanoVG.nvgRoundedRectVarying(vg, x, y, w, h, r, r, 0f, 0f);
-            } else {
-                NanoVG.nvgRect(vg, x, y, w, h);
-            }
-            NanoVG.nvgFillColor(vg, c);
-            NanoVG.nvgFill(vg);
-        } else {
-            Renderer2D.get().fillRoundedTop(x, y, w, h, r, toArgb(c));
-        }
-    }
-
-    public static void fillRoundedTop(long vg, float x, float y, float w, float h, float r, int argb) {
-        setColor(SHARED, argb);
-        fillRoundedTop(vg, SHARED, x, y, w, h, r);
-    }
-
-    public static void fillRoundedBottom(long vg, NVGColor c, float x, float y, float w, float h, float r) {
-        if (w <= 0 || h <= 0) return;
-        if (Renderer2D.isNanoVGActive() && vg > 0) {
-            NanoVG.nvgBeginPath(vg);
-            if (r > 0f) {
-                NanoVG.nvgRoundedRectVarying(vg, x, y, w, h, 0f, 0f, r, r);
-            } else {
-                NanoVG.nvgRect(vg, x, y, w, h);
-            }
-            NanoVG.nvgFillColor(vg, c);
-            NanoVG.nvgFill(vg);
-        } else {
-            Renderer2D.get().fillRoundedVarying(x, y, w, h, 0f, 0f, r, r, toArgb(c));
-        }
-    }
-
-    public static void fillRoundedBottom(long vg, float x, float y, float w, float h, float r, int argb) {
-        setColor(SHARED, argb);
-        fillRoundedBottom(vg, SHARED, x, y, w, h, r);
-    }
-
-    public static void fillRoundedVarying(long vg, NVGColor c, float x, float y, float w, float h, float tl, float tr, float br, float bl) {
-        if (w <= 0 || h <= 0) return;
-        if (Renderer2D.isNanoVGActive() && vg > 0) {
-            NanoVG.nvgBeginPath(vg);
-            NanoVG.nvgRoundedRectVarying(vg, x, y, w, h, tl, tr, br, bl);
-            NanoVG.nvgFillColor(vg, c);
-            NanoVG.nvgFill(vg);
-        } else {
-            Renderer2D.get().fillRoundedVarying(x, y, w, h, tl, tr, br, bl, toArgb(c));
-        }
-    }
-
-    public static void fillCircle(long vg, NVGColor c, float cx, float cy, float r) {
-        if (r <= 0) return;
-        if (Renderer2D.isNanoVGActive() && vg > 0) {
-            NanoVG.nvgBeginPath(vg);
-            NanoVG.nvgCircle(vg, cx, cy, r);
-            NanoVG.nvgFillColor(vg, c);
-            NanoVG.nvgFill(vg);
-        } else {
-            Renderer2D.get().fillCircle(cx, cy, r, toArgb(c));
-        }
-    }
-
-    public static void strokeCircle(long vg, NVGColor c, float cx, float cy, float r, float lineW) {
-        if (r <= 0) return;
-        if (Renderer2D.isNanoVGActive() && vg > 0) {
-            NanoVG.nvgBeginPath(vg);
-            NanoVG.nvgCircle(vg, cx, cy, r);
-            NanoVG.nvgStrokeColor(vg, c);
-            NanoVG.nvgStrokeWidth(vg, lineW);
-            NanoVG.nvgStroke(vg);
-        } else {
-            Renderer2D.get().strokeRounded(cx - r, cy - r, r * 2, r * 2, r, lineW, toArgb(c));
-        }
-    }
-
-    public static void strokeCircle(long vg, float cx, float cy, float r, float lineW, int argb) {
-        setColor(SHARED, argb);
-        strokeCircle(vg, SHARED, cx, cy, r, lineW);
-    }
-
-    public static void drawLine(long vg, NVGColor c, float x1, float y1, float x2, float y2, float lineW) {
-        if (Renderer2D.isNanoVGActive() && vg > 0) {
-            NanoVG.nvgBeginPath(vg);
-            NanoVG.nvgMoveTo(vg, x1, y1);
-            NanoVG.nvgLineTo(vg, x2, y2);
-            NanoVG.nvgStrokeColor(vg, c);
-            NanoVG.nvgStrokeWidth(vg, lineW);
-            NanoVG.nvgStroke(vg);
-        } else {
-            float dx = x2 - x1;
-            float dy = y2 - y1;
-            float len = (float) Math.hypot(dx, dy);
-            if (len > 0) {
-                float minX = Math.min(x1, x2);
-                float minY = Math.min(y1, y2);
-                float w = Math.max(Math.abs(dx), lineW);
-                float h = Math.max(Math.abs(dy), lineW);
-                Renderer2D.get().fillRect(minX, minY, w, h, toArgb(c));
-            }
-        }
-    }
-
-    public static void drawLine(long vg, float x1, float y1, float x2, float y2, float lineW, int argb) {
-        setColor(SHARED, argb);
-        drawLine(vg, SHARED, x1, y1, x2, y2, lineW);
-    }
-
     public static int lerpColor(int a, int b, float t) {
         t = Math.max(0f, Math.min(1f, t));
         int ar = (a >> 16) & 0xFF, ag = (a >> 8) & 0xFF, ab = a & 0xFF, aa = (a >> 24) & 0xFF;
@@ -337,144 +65,211 @@ public final class NvgUtil {
                 | ((int) (ab + (bb - ab) * t));
     }
 
-    public static void fillGradient(long vg, NVGPaint paint, NVGColor c1, NVGColor c2,
-                                    float x, float y, float w, float h, boolean vertical) {
-        fillGradient(vg, paint, c1, c2, x, y, w, h, 0f, vertical);
+    public static void save() {
+        Renderer2D.get().save();
     }
 
-    public static void fillGradient(long vg, NVGPaint paint, NVGColor c1, NVGColor c2,
-                                    float x, float y, float w, float h, float r, boolean vertical) {
-        if (w <= 0 || h <= 0) return;
-        if (Renderer2D.isNanoVGActive() && vg > 0) {
-            NanoVG.nvgLinearGradient(vg,
-                    x, y,
-                    vertical ? x : x + w, vertical ? y + h : y,
-                    c1, c2, paint);
-            NanoVG.nvgBeginPath(vg);
-            if (r > 0) {
-                NanoVG.nvgRoundedRect(vg, x, y, w, h, r);
-            } else {
-                NanoVG.nvgRect(vg, x, y, w, h);
-            }
-            NanoVG.nvgFillPaint(vg, paint);
-            NanoVG.nvgFill(vg);
-        } else {
-            Renderer2D.get().fillGradient(x, y, w, h, r, toArgb(c1), toArgb(c2), vertical);
-        }
+    public static void save(long dummyVg) {
+        save();
     }
 
-    public static void drawShadow(long vg, NVGColor c, float x, float y, float w, float h, float radius, int shadowArgb) {
-        if (w <= 0 || h <= 0) return;
-        if (Renderer2D.isNanoVGActive() && vg > 0) {
-            float[] layers = { 4f, 3f, 2f, 1f };
-            int[] alphas = { 6, 12, 20, 30 };
-            for (int i = 0; i < layers.length; i++) {
-                float spread = layers[i];
-                setColor(c, shadowArgb, alphas[i] / 255f);
-                if (radius > 0) {
-                    fillRounded(vg, c, x - spread, y - spread, w + spread * 2, h + spread * 2, radius + spread);
-                } else {
-                    fillRect(vg, c, x - spread, y - spread, w + spread * 2, h + spread * 2);
-                }
-            }
-        } else {
-            Renderer2D.get().drawShadow(x, y, w, h, radius, shadowArgb);
-        }
+    public static void restore() {
+        Renderer2D.get().restore();
     }
 
-    public static void drawText(long vg, NVGColor c, String text, float x, float y, float size, int align) {
-        if (text == null || text.isEmpty()) return;
-        if (Renderer2D.isNanoVGActive() && vg > 0) {
-            NanoVG.nvgFontFace(vg, NanoVGService.FONT_NAME);
-            NanoVG.nvgFontSize(vg, size);
-            NanoVG.nvgTextAlign(vg, align);
-            NanoVG.nvgFillColor(vg, c);
-            NanoVG.nvgText(vg, x, y, text);
-        } else {
-            Renderer2D.get().drawText(text, x, y, size, toArgb(c), align);
-        }
+    public static void restore(long dummyVg) {
+        restore();
     }
 
-    public static void drawTextShadow(long vg, NVGColor c, NVGColor shadowC, String text, float x, float y, float size, int align) {
-        if (text == null || text.isEmpty()) return;
-        if (Renderer2D.isNanoVGActive() && vg > 0) {
-            NanoVG.nvgFontFace(vg, NanoVGService.FONT_NAME);
-            NanoVG.nvgFontSize(vg, size);
-            NanoVG.nvgTextAlign(vg, align);
-            NanoVG.nvgFillColor(vg, shadowC);
-            NanoVG.nvgText(vg, x + 1f, y + 1f, text);
-            NanoVG.nvgFillColor(vg, c);
-            NanoVG.nvgText(vg, x, y, text);
-        } else {
-            Renderer2D.get().drawTextShadow(text, x, y, size, toArgb(c), toArgb(shadowC), align);
-        }
+    public static void intersectScissor(float x, float y, float w, float h) {
+        Renderer2D.get().pushScissor(x, y, w, h);
     }
 
-    public static float textWidth(long vg, String text, float size) {
-        if (text == null || text.isEmpty()) return 0f;
-        if (Renderer2D.isNanoVGActive() && vg > 0) {
-            NanoVG.nvgFontFace(vg, NanoVGService.FONT_NAME);
-            NanoVG.nvgFontSize(vg, size);
-            NanoVG.nvgTextBounds(vg, 0, 0, text, textBounds);
-            return textBounds[2] - textBounds[0];
-        } else {
-            return Renderer2D.get().textWidth(text, size);
-        }
+    public static void intersectScissor(long dummyVg, float x, float y, float w, float h) {
+        intersectScissor(x, y, w, h);
     }
 
-    public static void drawChevronDown(long vg, NVGColor c, float cx, float cy, float size) {
-        if (Renderer2D.isNanoVGActive() && vg > 0) {
-            NanoVG.nvgBeginPath(vg);
-            NanoVG.nvgMoveTo(vg, cx - size, cy - size * 0.55f);
-            NanoVG.nvgLineTo(vg, cx + size, cy - size * 0.55f);
-            NanoVG.nvgLineTo(vg, cx, cy + size * 0.55f);
-            NanoVG.nvgClosePath(vg);
-            NanoVG.nvgFillColor(vg, c);
-            NanoVG.nvgFill(vg);
-        } else {
-            Renderer2D.get().drawChevronDown(cx, cy, size, toArgb(c));
-        }
+    public static void scissor(float x, float y, float w, float h) {
+        intersectScissor(x, y, w, h);
     }
 
-    public static void drawChevronRight(long vg, NVGColor c, float cx, float cy, float size) {
-        if (Renderer2D.isNanoVGActive() && vg > 0) {
-            NanoVG.nvgBeginPath(vg);
-            NanoVG.nvgMoveTo(vg, cx - size * 0.55f, cy - size);
-            NanoVG.nvgLineTo(vg, cx - size * 0.55f, cy + size);
-            NanoVG.nvgLineTo(vg, cx + size * 0.55f, cy);
-            NanoVG.nvgClosePath(vg);
-            NanoVG.nvgFillColor(vg, c);
-            NanoVG.nvgFill(vg);
-        } else {
-            Renderer2D.get().drawChevronRight(cx, cy, size, toArgb(c));
-        }
+    public static void scissor(long dummyVg, float x, float y, float w, float h) {
+        intersectScissor(x, y, w, h);
     }
 
-    public static int loadTexture(long vg, String resourcePath) {
-        try (var is = NvgUtil.class.getResourceAsStream(resourcePath)) {
-            if (is == null) return 0;
-            byte[] bytes = is.readAllBytes();
-            ByteBuffer buf = MemoryUtil.memAlloc(bytes.length);
-            buf.put(bytes);
-            buf.flip();
-            int img = (Renderer2D.isNanoVGActive() && vg > 0) ? NanoVG.nvgCreateImageMem(vg, 0, buf) : 0;
-            MemoryUtil.memFree(buf);
-            return img;
-        } catch (Exception e) {
-            return 0;
-        }
+    public static void resetScissor() {
+        Renderer2D.get().popScissor();
     }
 
-    public static void drawImage(long vg, NVGPaint paint, int imgId, float x, float y, float w, float h, float alpha) {
-        if (imgId <= 0 || w <= 0 || h <= 0) return;
-        if (Renderer2D.isNanoVGActive() && vg > 0) {
-            NanoVG.nvgImagePattern(vg, x, y, w, h, 0f, imgId, alpha, paint);
-            NanoVG.nvgBeginPath(vg);
-            NanoVG.nvgRect(vg, x, y, w, h);
-            NanoVG.nvgFillPaint(vg, paint);
-            NanoVG.nvgFill(vg);
-        } else {
-            Renderer2D.get().drawImage(imgId, x, y, w, h, alpha);
-        }
+    public static void resetScissor(long dummyVg) {
+        resetScissor();
+    }
+
+    public static void fillRect(float x, float y, float w, float h, int argb) {
+        Renderer2D.get().fillRect(x, y, w, h, argb);
+    }
+
+    public static void fillRect(long dummyVg, float x, float y, float w, float h, int argb) {
+        fillRect(x, y, w, h, argb);
+    }
+
+    public static void fillRounded(float x, float y, float w, float h, float r, int argb) {
+        Renderer2D.get().fillRounded(x, y, w, h, r, argb);
+    }
+
+    public static void fillRounded(long dummyVg, float x, float y, float w, float h, float r, int argb) {
+        fillRounded(x, y, w, h, r, argb);
+    }
+
+    public static void fillRoundedTop(float x, float y, float w, float h, float r, int argb) {
+        Renderer2D.get().fillRoundedTop(x, y, w, h, r, argb);
+    }
+
+    public static void fillRoundedTop(long dummyVg, float x, float y, float w, float h, float r, int argb) {
+        fillRoundedTop(x, y, w, h, r, argb);
+    }
+
+    public static void fillRoundedBottom(float x, float y, float w, float h, float r, int argb) {
+        Renderer2D.get().fillRoundedVarying(x, y, w, h, 0f, 0f, r, r, argb);
+    }
+
+    public static void fillRoundedBottom(long dummyVg, float x, float y, float w, float h, float r, int argb) {
+        fillRoundedBottom(x, y, w, h, r, argb);
+    }
+
+    public static void fillRoundedVarying(float x, float y, float w, float h, float tl, float tr, float br, float bl, int argb) {
+        Renderer2D.get().fillRoundedVarying(x, y, w, h, tl, tr, br, bl, argb);
+    }
+
+    public static void fillRoundedVarying(long dummyVg, float x, float y, float w, float h, float tl, float tr, float br, float bl, int argb) {
+        fillRoundedVarying(x, y, w, h, tl, tr, br, bl, argb);
+    }
+
+    public static void strokeRect(float x, float y, float w, float h, float lineW, int argb) {
+        Renderer2D.get().strokeRect(x, y, w, h, lineW, argb);
+    }
+
+    public static void strokeRect(long dummyVg, float x, float y, float w, float h, float lineW, int argb) {
+        strokeRect(x, y, w, h, lineW, argb);
+    }
+
+    public static void strokeRounded(float x, float y, float w, float h, float r, float lineW, int argb) {
+        Renderer2D.get().strokeRounded(x, y, w, h, r, lineW, argb);
+    }
+
+    public static void strokeRounded(long dummyVg, float x, float y, float w, float h, float r, float lineW, int argb) {
+        strokeRounded(x, y, w, h, r, lineW, argb);
+    }
+
+    public static void fillCircle(float cx, float cy, float r, int argb) {
+        Renderer2D.get().fillCircle(cx, cy, r, argb);
+    }
+
+    public static void fillCircle(long dummyVg, float cx, float cy, float r, int argb) {
+        fillCircle(cx, cy, r, argb);
+    }
+
+    public static void strokeCircle(float cx, float cy, float r, float lineW, int argb) {
+        Renderer2D.get().strokeRounded(cx - r, cy - r, r * 2f, r * 2f, r, lineW, argb);
+    }
+
+    public static void strokeCircle(long dummyVg, float cx, float cy, float r, float lineW, int argb) {
+        strokeCircle(cx, cy, r, lineW, argb);
+    }
+
+    public static void drawLine(float x1, float y1, float x2, float y2, float lineW, int argb) {
+        Renderer2D.get().drawLine(x1, y1, x2, y2, lineW, argb);
+    }
+
+    public static void drawLine(long dummyVg, float x1, float y1, float x2, float y2, float lineW, int argb) {
+        drawLine(x1, y1, x2, y2, lineW, argb);
+    }
+
+    public static void fillGradient(float x, float y, float w, float h, float r, int c1, int c2, boolean vertical) {
+        Renderer2D.get().fillGradient(x, y, w, h, r, c1, c2, vertical);
+    }
+
+    public static void fillGradient(float x, float y, float w, float h, int c1, int c2, boolean vertical) {
+        fillGradient(x, y, w, h, 0f, c1, c2, vertical);
+    }
+
+    public static void fillGradient(long dummyVg, float x, float y, float w, float h, float r, int c1, int c2, boolean vertical) {
+        fillGradient(x, y, w, h, r, c1, c2, vertical);
+    }
+
+    public static void fillGradient(long dummyVg, float x, float y, float w, float h, boolean vertical, int c1, int c2) {
+        fillGradient(x, y, w, h, 0f, c1, c2, vertical);
+    }
+
+    public static void drawShadow(float x, float y, float w, float h, float radius, int shadowArgb) {
+        Renderer2D.get().drawShadow(x, y, w, h, radius, shadowArgb);
+    }
+
+    public static void drawShadow(long dummyVg, float x, float y, float w, float h, float radius, int shadowArgb) {
+        drawShadow(x, y, w, h, radius, shadowArgb);
+    }
+
+    public static void drawText(String text, float x, float y, float size, int argb, int align) {
+        Renderer2D.get().drawText(text, x, y, size, argb, align);
+    }
+
+    public static void drawText(long dummyVg, String text, float x, float y, float size, int argb, int align) {
+        drawText(text, x, y, size, argb, align);
+    }
+
+    public static void drawTextShadow(String text, float x, float y, float size, int argb, int shadowArgb, int align) {
+        Renderer2D.get().drawTextShadow(text, x, y, size, argb, shadowArgb, align);
+    }
+
+    public static void drawTextShadow(long dummyVg, String text, float x, float y, float size, int argb, int shadowArgb, int align) {
+        drawTextShadow(text, x, y, size, argb, shadowArgb, align);
+    }
+
+    public static float textWidth(String text, float size) {
+        return Renderer2D.get().textWidth(text, size);
+    }
+
+    public static float textWidth(long dummyVg, String text, float size) {
+        return textWidth(text, size);
+    }
+
+    public static void drawChevronDown(float cx, float cy, float size, int argb) {
+        Renderer2D.get().drawChevronDown(cx, cy, size, argb);
+    }
+
+    public static void drawChevronDown(long dummyVg, float cx, float cy, float size, int argb) {
+        drawChevronDown(cx, cy, size, argb);
+    }
+
+    public static void drawChevronRight(float cx, float cy, float size, int argb) {
+        Renderer2D.get().drawChevronRight(cx, cy, size, argb);
+    }
+
+    public static void drawChevronRight(long dummyVg, float cx, float cy, float size, int argb) {
+        drawChevronRight(cx, cy, size, argb);
+    }
+
+    public static void liquidGlass(float x, float y, float w, float h, float radius, int tint, float refractionStrength) {
+        Renderer2D.get().liquidGlass(x, y, w, h, radius, tint, refractionStrength);
+    }
+
+    public static void liquidGlass(long dummyVg, float x, float y, float w, float h, float radius, int tint, float refractionStrength) {
+        liquidGlass(x, y, w, h, radius, tint, refractionStrength);
+    }
+
+    public static int loadTexture(String resourcePath) {
+        return Renderer2D.get().loadTexture(resourcePath);
+    }
+
+    public static int loadTexture(long dummyVg, String resourcePath) {
+        return loadTexture(resourcePath);
+    }
+
+    public static void drawImage(int imgId, float x, float y, float w, float h, float alpha) {
+        Renderer2D.get().drawImage(imgId, x, y, w, h, alpha);
+    }
+
+    public static void drawImage(long dummyVg, int imgId, float x, float y, float w, float h, float alpha) {
+        drawImage(imgId, x, y, w, h, alpha);
     }
 }

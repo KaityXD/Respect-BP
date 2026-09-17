@@ -5,8 +5,7 @@ import kat.respect.b2.gui.NvgUtil;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
-import org.lwjgl.nanovg.NVGColor;
-import org.lwjgl.nanovg.NVGPaint;
+
 
 import java.util.*;
 import java.util.function.Consumer;
@@ -392,7 +391,7 @@ public class UIEntity {
         return maxBottom + padBottom;
     }
 
-    public void render(long vg, NVGColor col, NVGPaint paint, float mouseX, float mouseY) {
+    public void render(float mouseX, float mouseY) {
         if (!visible) return;
 
         boolean prevHover = hovered;
@@ -402,49 +401,47 @@ public class UIEntity {
         }
 
         if (shadowColor != 0 && shadowRadius > 0) {
-            NvgUtil.drawShadow(vg, col, x, y, width, height, radius, shadowColor);
+            NvgUtil.drawShadow(x, y, width, height, radius, shadowColor);
         }
 
         if (bg != 0) {
-            NvgUtil.setColor(col, bg);
             if (radius > 0) {
-                NvgUtil.fillRounded(vg, col, x, y, width, height, radius);
+                NvgUtil.fillRounded(x, y, width, height, radius, bg);
             } else {
-                NvgUtil.fillRect(vg, col, x, y, width, height);
+                NvgUtil.fillRect(x, y, width, height, bg);
             }
         }
 
         if (border != 0 && borderWidth > 0) {
-            NvgUtil.setColor(col, border);
             if (radius > 0) {
-                NvgUtil.strokeRounded(vg, col, x - borderWidth * 0.5f, y - borderWidth * 0.5f,
-                        width + borderWidth, height + borderWidth, radius, borderWidth);
+                NvgUtil.strokeRounded(x - borderWidth * 0.5f, y - borderWidth * 0.5f,
+                        width + borderWidth, height + borderWidth, radius, borderWidth, border);
             } else {
-                NvgUtil.strokeRect(vg, col, x, y, width, height, borderWidth);
+                NvgUtil.strokeRect(x, y, width, height, borderWidth, border);
             }
         }
 
-        renderSelf(vg, col, paint, mouseX, mouseY);
+        renderSelf(mouseX, mouseY);
 
         if (!children.isEmpty()) {
             if (clipToBounds) {
-                NvgUtil.save(vg);
-                NvgUtil.intersectScissor(vg, x, y, width, height);
+                NvgUtil.save();
+                NvgUtil.intersectScissor(x, y, width, height);
             }
 
             for (UIEntity child : children) {
                 if (child.visible) {
-                    child.render(vg, col, paint, mouseX, mouseY);
+                    child.render(mouseX, mouseY);
                 }
             }
 
             if (clipToBounds) {
-                NvgUtil.restore(vg);
+                NvgUtil.restore();
             }
         }
     }
 
-    protected void renderSelf(long vg, NVGColor col, NVGPaint paint, float mouseX, float mouseY) {}
+    protected void renderSelf(float mouseX, float mouseY) {}
 
     public boolean mouseClicked(MouseButtonEvent event) {
         if (!visible || !enabled) return false;

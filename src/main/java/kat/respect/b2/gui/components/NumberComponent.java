@@ -5,8 +5,6 @@ import kat.respect.b2.gui.NvgUtil;
 import kat.respect.b2.gui.SettingComponent;
 import kat.respect.b2.module.setting.NumberSetting;
 import net.minecraft.client.input.MouseButtonEvent;
-import org.lwjgl.nanovg.NVGColor;
-import org.lwjgl.nanovg.NVGPaint;
 
 public class NumberComponent extends SettingComponent {
     private boolean dragging = false;
@@ -26,22 +24,19 @@ public class NumberComponent extends SettingComponent {
     }
 
     @Override
-    public void renderNanoVG(long vg, NVGColor col, NVGPaint paint, float mouseX, float mouseY, int fontColor, int accentColor) {
+    public void render(float mouseX, float mouseY, int fontColor, int accentColor) {
         boolean hovered = isHovered(mouseX, mouseY);
         NumberSetting ns = getSetting();
 
         if (hovered || dragging) {
-            NvgUtil.setColor(col, GuiTheme.current().subHover);
-            NvgUtil.fillRounded(vg, col, x, y, width, height, GuiTheme.radius());
+            NvgUtil.fillRounded(x, y, width, height, GuiTheme.radius(), GuiTheme.current().subHover);
         }
 
         String valStr = (ns.getIncrement() % 1.0 == 0)
                 ? String.valueOf(ns.getValueInt())
                 : String.format("%.1f", ns.getValue());
-        NvgUtil.setColor(col, fontColor | 0xFF000000);
-        NvgUtil.drawText(vg, col, ns.getName(), x + 10f, y + 2.0f, 9.0f, NvgUtil.ALIGN_LEFT_TOP);
-        NvgUtil.setColor(col, accentColor | 0xFF000000);
-        NvgUtil.drawText(vg, col, valStr, x + width - 8f, y + 2.0f, 9.0f, NvgUtil.ALIGN_RIGHT_TOP);
+        NvgUtil.drawText(ns.getName(), x + 10f, y + 2.0f, 9.0f, fontColor | 0xFF000000, NvgUtil.ALIGN_LEFT_TOP);
+        NvgUtil.drawText(valStr, x + width - 8f, y + 2.0f, 9.0f, accentColor | 0xFF000000, NvgUtil.ALIGN_RIGHT_TOP);
 
         float trackX = x + 10f;
         float trackW = width - 20f;
@@ -55,25 +50,19 @@ public class NumberComponent extends SettingComponent {
         double pct = Math.max(0.0, Math.min(1.0, (val - min) / (max - min)));
         float fillW = (float) Math.max(0.0, trackW * pct);
 
-        NvgUtil.setColor(col, 0xFF222033);
-        NvgUtil.fillRounded(vg, col, trackX, trackY, trackW, trackH, trackR);
+        NvgUtil.fillRounded(trackX, trackY, trackW, trackH, trackR, 0xFF222033);
 
         if (fillW > 0) {
-            NvgUtil.setColor(col, accentColor | 0xFF000000);
-            NvgUtil.fillRounded(vg, col, trackX, trackY, fillW, trackH, trackR);
+            NvgUtil.fillRounded(trackX, trackY, fillW, trackH, trackR, accentColor | 0xFF000000);
         }
 
         float knobCx = trackX + fillW;
         float knobCy = trackY + trackH * 0.5f;
         float knobR = (hovered || dragging) ? 5.0f : 4.0f;
 
-        NvgUtil.setColor(col, 0x40000000);
-        NvgUtil.fillCircle(vg, col, knobCx, knobCy + 0.5f, knobR);
-
-        NvgUtil.setColor(col, 0xFFFFFFFF);
-        NvgUtil.fillCircle(vg, col, knobCx, knobCy, knobR);
-        NvgUtil.setColor(col, accentColor | 0xFF000000);
-        NvgUtil.fillCircle(vg, col, knobCx, knobCy, knobR * 0.45f);
+        NvgUtil.fillCircle(knobCx, knobCy + 0.5f, knobR, 0x40000000);
+        NvgUtil.fillCircle(knobCx, knobCy, knobR, 0xFFFFFFFF);
+        NvgUtil.fillCircle(knobCx, knobCy, knobR * 0.45f, accentColor | 0xFF000000);
     }
 
     private void updateValue(float mouseX) {
@@ -104,7 +93,6 @@ public class NumberComponent extends SettingComponent {
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
         if (dragging) {
-
             updateValue((float) event.x());
             return true;
         }

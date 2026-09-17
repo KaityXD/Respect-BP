@@ -1,15 +1,12 @@
 package kat.respect.b2.gui;
 
+import kat.respect.b2.bridge.ClickGuiSettings;
 import kat.respect.b2.gui.components.*;
 import kat.respect.b2.module.Module;
-import kat.respect.b2.bridge.ClickGuiSettings;
 import kat.respect.b2.module.setting.*;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
-import org.lwjgl.nanovg.NVGColor;
-import org.lwjgl.nanovg.NVGPaint;
-import org.lwjgl.nanovg.NanoVG;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -42,27 +39,16 @@ public class ModuleButton {
                 settingComponents.add(new ModeComponent(es, 0, 0, 0, rh));
             } else if (setting instanceof ColorSetting cs) {
                 settingComponents.add(new ColorPickerComponent(cs, 0, 0, 0, rh));
-            } else if (setting instanceof KeySetting ks) {
-                settingComponents.add(new KeyComponent(ks, 0, 0, 0, rh));
+            } else if (setting instanceof RangeSetting rs) {
+                settingComponents.add(new RangeComponent(rs, 0, 0, 0, rh));
             } else if (setting instanceof StringSetting ss) {
                 settingComponents.add(new StringComponent(ss, 0, 0, 0, rh));
-            } else if (setting instanceof RangeSetting rs) {
-                settingComponents.add(new RangeComponent(rs, 0, 0, 0, 24));
             }
         }
 
-        this.moduleKeySetting = new KeySetting("Keybind", module.getKey()) {
-            @Override
-            public Integer getValue() {
-                return module.getKey();
-            }
-
-            @Override
-            public void setValue(Integer value) {
-                module.setKey(value);
-            }
-        };
-        moduleKeybindComponent = new KeyComponent(moduleKeySetting, 0, 0, 0, rh);
+        this.moduleKeySetting = new KeySetting("Keybind", module.getKey());
+        this.moduleKeySetting.onChange(k -> module.setKey(this.moduleKeySetting.getValue()));
+        this.moduleKeybindComponent = new KeyComponent(this.moduleKeySetting, 0, 0, 0, rh);
     }
 
     public Module getModule() {
@@ -77,14 +63,30 @@ public class ModuleButton {
         this.expanded = expanded;
     }
 
-    public int getRowHeight() {
-        String mMode = ClickGuiSettings.moduleHeight.getValue();
-        if ("Slim (14px)".equals(mMode)) return 14;
-        if ("Tall (18px)".equals(mMode)) return 18;
+    private int getRowHeight() {
+        if (ClickGuiSettings.moduleHeight != null) {
+            String mMode = ClickGuiSettings.moduleHeight.getValue();
+            if ("Slim (14px)".equals(mMode)) return 14;
+            if ("Tall (18px)".equals(mMode)) return 18;
+            return 16;
+        }
         return 16;
     }
 
-    private int fullHeight() {
+    public int fullHeight() {
+        int h = getRowHeight();
+        if (expanded) {
+            for (SettingComponent sc : settingComponents) {
+                if (sc.getSetting().isVisible()) {
+                    h += sc.getHeight();
+                }
+            }
+            h += moduleKeybindComponent.getHeight();
+        }
+        return h;
+    }
+
+    public int totalContentHeight() {
         int h = getRowHeight();
         for (SettingComponent sc : settingComponents) {
             if (sc.getSetting().isVisible()) {
@@ -93,6 +95,14 @@ public class ModuleButton {
         }
         h += moduleKeybindComponent.getHeight();
         return h;
+    }
+
+    public int animatedHeight() {
+        int baseH = getRowHeight();
+        if (!expanded && expandAnim <= 0.001f) return baseH;
+        int fullContentH = totalContentHeight();
+        int dropTotal = fullContentH - baseH;
+        return baseH + Math.round(dropTotal * expandAnim);
     }
 
     public int getHeight() {
@@ -105,13 +115,11 @@ public class ModuleButton {
     }
 
     public void updateAnimations() {
-        long now = System.nanoTime();
-        if (lastAnimTime != -1L && (now - lastAnimTime) >= 0 && (now - lastAnimTime) < 1_000_000L) {
-            return;
-        }
+        long now = System.currentTimeMillis();
+        if (lastAnimTime < 0L) lastAnimTime = now;
+        float dt = Math.min(0.1f, (now - lastAnimTime) / 1000f);
         lastAnimTime = now;
 
-        float dt = ClickGuiScreen.lastDt;
         float rate = 1f - (float) Math.exp(-14.0 * dt);
 
         float target = expanded ? 1f : 0f;
@@ -131,7 +139,7 @@ public class ModuleButton {
         return mouseX >= x && mouseX <= x + width && mouseY >= y && mouseY <= y + getRowHeight();
     }
 
-    public void renderNanoVG(long vg, NVGColor col, NVGPaint paint, float mouseX, float mouseY, int x, int y, int width, int fontColor, int accentColor) {
+    public void render(float mouseX, float mouseY, int x, int y, int width, int fontColor, int accentColor) {
         updateAnimations();
 
         int rowH = getRowHeight();
@@ -142,13 +150,11 @@ public class ModuleButton {
         float radius = GuiTheme.radius();
 
         if (hovered) {
-            NvgUtil.setColor(col, theme.rowHover);
-            NvgUtil.fillRounded(vg, col, x + 3f, y + 0.5f, width - 6f, rowH - 1f, radius);
+            NvgUtil.fillRounded(x + 3f, y + 0.5f, width - 6f, rowH - 1f, radius, theme.rowHover);
         }
 
         if (enabled) {
-            NvgUtil.setColor(col, accentColor | 0xFF000000);
-            NvgUtil.fillRect(vg, col, x + 3f, y + 2.5f, 2f, rowH - 5f);
+            NvgUtil.fillRect(x + 3f, y + 2.5f, 2f, rowH - 5f, accentColor | 0xFF000000);
         }
 
         float fontSize = rowH >= 18 ? 10.5f : (rowH >= 16 ? 10.0f : 9.5f);
@@ -157,15 +163,14 @@ public class ModuleButton {
         int idleText = hovered ? 0xFFFFFFFF : theme.dimText;
         int activeText = NvgUtil.brighten(accentColor | 0xFF000000, 0.2f);
         int textCol = NvgUtil.lerpColor(idleText, activeText, enableAnim);
-        NvgUtil.setColor(col, textCol);
-        NvgUtil.drawText(vg, col, module.getName(), x + 9f, y + textOffsetY, fontSize, NvgUtil.ALIGN_LEFT_TOP);
+        NvgUtil.drawText(module.getName(), x + 9f, y + textOffsetY, fontSize, textCol, NvgUtil.ALIGN_LEFT_TOP);
 
         if (!settingComponents.isEmpty()) {
-            NvgUtil.setColor(col, enabled ? (accentColor | 0xFF000000) : 0x70FFFFFF);
+            int chevColor = enabled ? (accentColor | 0xFF000000) : 0x70FFFFFF;
             if (expanded) {
-                NvgUtil.drawChevronDown(vg, col, x + width - 8f, y + rowH * 0.5f, 2.5f);
+                NvgUtil.drawChevronDown(x + width - 8f, y + rowH * 0.5f, 2.5f, chevColor);
             } else {
-                NvgUtil.drawChevronRight(vg, col, x + width - 8f, y + rowH * 0.5f, 2.5f);
+                NvgUtil.drawChevronRight(x + width - 8f, y + rowH * 0.5f, 2.5f, chevColor);
             }
         }
 
@@ -174,26 +179,25 @@ public class ModuleButton {
             int childIndent = 6;
             int childWidth = width - childIndent;
 
-            NvgUtil.save(vg);
-            NvgUtil.intersectScissor(vg, x, y + rowH, width, dropH);
+            NvgUtil.save();
+            NvgUtil.intersectScissor(x, y + rowH, width, dropH);
 
-            NvgUtil.setColor(col, NvgUtil.withAlpha(accentColor | 0xFF000000, 0x55));
-            NvgUtil.fillRect(vg, col, x + 1f, y + rowH + 1f, 1.5f, Math.max(0f, dropH - 2f));
+            NvgUtil.fillRect(x + 1f, y + rowH + 1f, 1.5f, Math.max(0f, dropH - 2f), NvgUtil.withAlpha(accentColor | 0xFF000000, 0x55));
 
             int currentY = y + rowH;
             for (SettingComponent sc : settingComponents) {
                 if (sc.getSetting().isVisible()) {
                     int childH = sc.getHeight();
                     sc.setPosition(x + childIndent, currentY, childWidth);
-                    sc.renderNanoVG(vg, col, paint, mouseX, mouseY, fontColor, accentColor);
+                    sc.render(mouseX, mouseY, fontColor, accentColor);
                     currentY += childH;
                 }
             }
 
             moduleKeybindComponent.setPosition(x + childIndent, currentY, childWidth);
-            moduleKeybindComponent.renderNanoVG(vg, col, paint, mouseX, mouseY, fontColor, accentColor);
+            moduleKeybindComponent.render(mouseX, mouseY, fontColor, accentColor);
 
-            NvgUtil.restore(vg);
+            NvgUtil.restore();
         }
     }
 

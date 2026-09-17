@@ -4,8 +4,6 @@ import kat.respect.b2.module.setting.Setting;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
-import org.lwjgl.nanovg.NVGColor;
-import org.lwjgl.nanovg.NVGPaint;
 
 public abstract class SettingComponent {
     protected final Setting<?> setting;
@@ -40,7 +38,7 @@ public abstract class SettingComponent {
         return mouseX >= x && mouseX <= x + width && mouseY >= y && mouseY <= y + getHeight();
     }
 
-    public abstract void renderNanoVG(long vg, NVGColor col, NVGPaint paint, float mouseX, float mouseY, int fontColor, int accentColor);
+    public abstract void render(float mouseX, float mouseY, int fontColor, int accentColor);
 
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         return false;

@@ -8,8 +8,6 @@ import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import org.lwjgl.glfw.GLFW;
-import org.lwjgl.nanovg.NVGColor;
-import org.lwjgl.nanovg.NVGPaint;
 
 public class StringComponent extends SettingComponent {
     private boolean focused = false;
@@ -29,22 +27,19 @@ public class StringComponent extends SettingComponent {
     }
 
     @Override
-    public void renderNanoVG(long vg, NVGColor col, NVGPaint paint, float mouseX, float mouseY, int fontColor, int accentColor) {
+    public void render(float mouseX, float mouseY, int fontColor, int accentColor) {
         boolean hovered = isHovered(mouseX, mouseY);
         StringSetting ss = getSetting();
 
         if (hovered || focused) {
-            NvgUtil.setColor(col, GuiTheme.current().pickerBg);
-            NvgUtil.fillRounded(vg, col, x, y, width, height, GuiTheme.radius());
+            NvgUtil.fillRounded(x, y, width, height, GuiTheme.radius(), GuiTheme.current().pickerBg);
         }
 
-        NvgUtil.setColor(col, fontColor | 0xFF000000);
-        NvgUtil.drawText(vg, col, ss.getName(), x + 14f, y + 4.5f, 9.5f, NvgUtil.ALIGN_LEFT_TOP);
+        NvgUtil.drawText(ss.getName(), x + 14f, y + 4.5f, 9.5f, fontColor | 0xFF000000, NvgUtil.ALIGN_LEFT_TOP);
 
         String text = ss.getValue() + (focused ? "_" : "");
         int valColor = focused ? 0xFFFFDD55 : (accentColor | 0xFF000000);
-        NvgUtil.setColor(col, valColor);
-        NvgUtil.drawText(vg, col, text, x + width - 10f, y + 4.5f, 9.5f, NvgUtil.ALIGN_RIGHT_TOP);
+        NvgUtil.drawText(text, x + width - 10f, y + 4.5f, 9.5f, valColor, NvgUtil.ALIGN_RIGHT_TOP);
     }
 
     @Override

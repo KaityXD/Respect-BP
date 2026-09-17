@@ -2,7 +2,6 @@ package kat.respect.b2.module.modules.render;
 
 import kat.respect.b2.bridge.NameTagsBridge;
 import kat.respect.b2.event.EventHandler;
-import kat.respect.b2.event.events.OverlayRenderEvent;
 import kat.respect.b2.event.events.Render2DEvent;
 import kat.respect.b2.friend.FriendManager;
 import kat.respect.b2.gui.GuiTheme;
@@ -65,18 +64,12 @@ public class NameTags extends Module implements NameTagsBridge.Hook {
     }
 
     @EventHandler
-    public void onOverlay(OverlayRenderEvent event) {
-        render(event.getVg(), event.getScreenW(), event.getScreenH());
-    }
-
-    @EventHandler
     public void onRender2D(Render2DEvent event) {
-        if (Renderer2D.isNanoVGActive()) return;
         if (mc.getWindow() == null) return;
-        render(0L, mc.getWindow().getGuiScaledWidth(), mc.getWindow().getGuiScaledHeight());
+        render(mc.getWindow().getGuiScaledWidth(), mc.getWindow().getGuiScaledHeight());
     }
 
-    private void render(long vg, float screenW, float screenH) {
+    private void render(float screenW, float screenH) {
         if (!isEnabled() || mc.player == null || mc.level == null) return;
 
         float partialTick = ProjectionUtil.partialTick();
@@ -95,11 +88,11 @@ public class NameTags extends Module implements NameTagsBridge.Hook {
                     position.x, position.y + player.getBbHeight() + 0.3, position.z);
             if (anchor == null) continue;
 
-            drawTag(vg, player, anchor[0], anchor[1], distance, screenW, screenH);
+            drawTag(player, anchor[0], anchor[1], distance, screenW, screenH);
         }
     }
 
-    private void drawTag(long vg, Player player, float anchorX, float anchorY, double distance, float screenW, float screenH) {
+    private void drawTag(Player player, float anchorX, float anchorY, double distance, float screenW, float screenH) {
         String name = kat.respect.b2.util.TextUtil.sanitize(player.getName().getString());
         boolean friend = highlightFriends.getValue() && FriendManager.INSTANCE.isFriend(player.getGameProfile().name());
         int accent = friend ? friendColor.getValue() : GuiTheme.current().accentColor;
@@ -117,8 +110,8 @@ public class NameTags extends Module implements NameTagsBridge.Hook {
         boolean hasBar = showHealthBar.getValue();
         boolean hasInfo = !info.isEmpty();
 
-        float nameW = NvgUtil.textWidth(vg, name, nameSize);
-        float infoW = hasInfo ? NvgUtil.textWidth(vg, info, infoSize) : 0f;
+        float nameW = NvgUtil.textWidth(name, nameSize);
+        float infoW = hasInfo ? NvgUtil.textWidth(info, infoSize) : 0f;
         float barW = Math.max(nameW, Math.max(infoW, 44f * tagScale));
         float barH = hasBar ? 2.5f * tagScale : 0f;
 
@@ -135,40 +128,40 @@ public class NameTags extends Module implements NameTagsBridge.Hook {
         switch (style.getValue()) {
             case GLASS -> {
                 if (Renderer2D.isMobileActive()) {
-                    NvgUtil.liquidGlass(vg, x, y, width, height, radius, panel, 12.0f);
+                    NvgUtil.liquidGlass(x, y, width, height, radius, panel, 12.0f);
                 } else {
-                    NvgUtil.fillRounded(vg, x, y, width, height, radius, panel);
+                    NvgUtil.fillRounded(x, y, width, height, radius, panel);
                 }
             }
-            case SOLID -> NvgUtil.fillRounded(vg, x, y, width, height, radius, panel);
-            case MINIMAL -> NvgUtil.fillRounded(vg, x, y, width, height, radius,
+            case SOLID -> NvgUtil.fillRounded(x, y, width, height, radius, panel);
+            case MINIMAL -> NvgUtil.fillRounded(x, y, width, height, radius,
                     NvgUtil.withAlpha(backgroundColor.getValue(), (int) (background.getValue() * 0.55f)));
         }
 
-        NvgUtil.strokeRounded(vg, x - 0.5f, y - 0.5f, width + 1f, height + 1f, radius, 1.0f,
+        NvgUtil.strokeRounded(x - 0.5f, y - 0.5f, width + 1f, height + 1f, radius, 1.0f,
                 NvgUtil.withAlpha(0xFFFFFFFF, 50));
 
-        NvgUtil.fillRounded(vg, x + pad, y + pad, accentW, height - pad * 2f, accentW * 0.5f, accent);
+        NvgUtil.fillRounded(x + pad, y + pad, accentW, height - pad * 2f, accentW * 0.5f, accent);
 
         float cursorX = x + contentX;
         float cursorY = y + pad;
 
-        NvgUtil.drawText(vg, name, cursorX + 1f, cursorY + 1f, nameSize, 0x90000000, NvgUtil.ALIGN_LEFT_TOP);
-        NvgUtil.drawText(vg, name, cursorX, cursorY, nameSize,
+        NvgUtil.drawText(name, cursorX + 1f, cursorY + 1f, nameSize, 0x90000000, NvgUtil.ALIGN_LEFT_TOP);
+        NvgUtil.drawText(name, cursorX, cursorY, nameSize,
                 friend ? friendColor.getValue() : textColor.getValue(), NvgUtil.ALIGN_LEFT_TOP);
         cursorY += nameSize + gap;
 
         if (hasBar) {
             float ratio = Math.max(0f, Math.min(1f, player.getHealth() / Math.max(1f, player.getMaxHealth())));
-            NvgUtil.fillRounded(vg, cursorX, cursorY, barW, barH, barH * 0.5f, 0x70000000);
+            NvgUtil.fillRounded(cursorX, cursorY, barW, barH, barH * 0.5f, 0x70000000);
             int healthColor = ratio > 0.66f ? 0xFF57E389 : ratio > 0.33f ? 0xFFF9C440 : 0xFFFF5C5C;
-            NvgUtil.fillRounded(vg, cursorX, cursorY, barW * ratio, barH, barH * 0.5f, healthColor);
+            NvgUtil.fillRounded(cursorX, cursorY, barW * ratio, barH, barH * 0.5f, healthColor);
             cursorY += barH + gap;
         }
 
         if (hasInfo) {
-            NvgUtil.drawText(vg, info, cursorX + 1f, cursorY + 1f, infoSize, 0x90000000, NvgUtil.ALIGN_LEFT_TOP);
-            NvgUtil.drawText(vg, info, cursorX, cursorY, infoSize, 0xFFAAAAB8, NvgUtil.ALIGN_LEFT_TOP);
+            NvgUtil.drawText(info, cursorX + 1f, cursorY + 1f, infoSize, 0x90000000, NvgUtil.ALIGN_LEFT_TOP);
+            NvgUtil.drawText(info, cursorX, cursorY, infoSize, 0xFFAAAAB8, NvgUtil.ALIGN_LEFT_TOP);
         }
     }
 

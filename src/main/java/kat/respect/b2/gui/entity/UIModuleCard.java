@@ -4,9 +4,6 @@ import kat.respect.b2.gui.GuiTheme;
 import kat.respect.b2.gui.NvgUtil;
 import kat.respect.b2.module.Module;
 import net.minecraft.client.input.MouseButtonEvent;
-import org.lwjgl.glfw.GLFW;
-import org.lwjgl.nanovg.NVGColor;
-import org.lwjgl.nanovg.NVGPaint;
 
 import java.util.function.Consumer;
 
@@ -35,7 +32,7 @@ public class UIModuleCard extends UIEntity {
     }
 
     @Override
-    protected void renderSelf(long vg, NVGColor col, NVGPaint paint, float mouseX, float mouseY) {
+    protected void renderSelf(float mouseX, float mouseY) {
         boolean enabled = module.isEnabled();
         float activeP = anim("active", enabled ? 1.0f : 0.0f, 14.0f);
         float hoverP = anim("hover", hovered ? 1.0f : 0.0f, 14.0f);
@@ -47,21 +44,19 @@ public class UIModuleCard extends UIEntity {
         int activeBg = NvgUtil.lerpColor(0xFF1E1835, 0xFF281F47, hoverP);
         int curBg = NvgUtil.lerpColor(idleBg, activeBg, activeP);
 
-        NvgUtil.setColor(col, curBg);
-        NvgUtil.fillRounded(vg, col, x, y, width, height, radius);
+        NvgUtil.fillRounded(x, y, width, height, radius, curBg);
 
         int idleBorder = NvgUtil.lerpColor(0x18FFFFFF, 0x35FFFFFF, hoverP);
         int activeBorder = NvgUtil.withAlpha(accentColor, Math.round(180 + 75 * hoverP));
         int curBorder = NvgUtil.lerpColor(idleBorder, activeBorder, activeP);
 
-        NvgUtil.setColor(col, curBorder);
-        NvgUtil.strokeRounded(vg, col, x + 0.5f, y + 0.5f, width - 1f, height - 1f, radius, 1.0f);
+        NvgUtil.strokeRounded(x + 0.5f, y + 0.5f, width - 1f, height - 1f, radius, 1.0f, curBorder);
 
         if (activeP > 0.01f) {
             float barH = 16f * activeP;
             float barY = y + (height - barH) * 0.5f;
-            NvgUtil.setColor(col, accentColor, activeP * 0.95f);
-            NvgUtil.fillRounded(vg, col, x + 3.5f, barY, 2.5f, barH, 1.25f);
+            int barCol = NvgUtil.withAlpha(accentColor, activeP * 0.95f);
+            NvgUtil.fillRounded(x + 3.5f, barY, 2.5f, barH, 1.25f, barCol);
         }
 
         float rightEdge = x + width - 12f;
@@ -70,22 +65,19 @@ public class UIModuleCard extends UIEntity {
         if (hasSettings) {
             int chevronCol = NvgUtil.lerpColor(0x40FFFFFF, 0x90FFFFFF, hoverP);
             chevronCol = NvgUtil.lerpColor(chevronCol, accentColor, activeP * 0.5f);
-            NvgUtil.setColor(col, chevronCol);
-            NvgUtil.drawChevronRight(vg, col, rightEdge - 2f, y + height * 0.5f, 2.5f);
+            NvgUtil.drawChevronRight(rightEdge - 2f, y + height * 0.5f, 2.5f, chevronCol);
             rightEdge -= 14f;
         }
 
         if (module.getKey() > 0) {
             String keyName = UIKeybind.getKeyName(module.getKey());
-            float keyW = NvgUtil.textWidth(vg, keyName, 8f) + 8f;
+            float keyW = NvgUtil.textWidth(keyName, 8f) + 8f;
             float keyH = 14f;
             float keyX = rightEdge - keyW;
             float keyY = y + (height - keyH) * 0.5f;
 
-            NvgUtil.setColor(col, 0x18FFFFFF);
-            NvgUtil.fillRounded(vg, col, keyX, keyY, keyW, keyH, 3f);
-            NvgUtil.setColor(col, 0x75FFFFFF);
-            NvgUtil.drawText(vg, col, keyName, keyX + keyW * 0.5f, keyY + 3f, 8f, NvgUtil.ALIGN_CENTER_TOP);
+            NvgUtil.fillRounded(keyX, keyY, keyW, keyH, 3f, 0x18FFFFFF);
+            NvgUtil.drawText(keyName, keyX + keyW * 0.5f, keyY + 3f, 8f, 0x75FFFFFF, NvgUtil.ALIGN_CENTER_TOP);
             rightEdge -= keyW + 6f;
         }
 
@@ -98,22 +90,21 @@ public class UIModuleCard extends UIEntity {
         int activeNameCol = NvgUtil.brighten(accentColor, 0.25f);
         int nameColor = NvgUtil.lerpColor(idleNameCol, activeNameCol, activeP);
 
-        NvgUtil.setColor(col, nameColor);
-        NvgUtil.drawText(vg, col, module.getName(), textX, nameY, 11f, NvgUtil.ALIGN_LEFT_TOP);
+        NvgUtil.drawText(module.getName(), textX, nameY, 11f, nameColor, NvgUtil.ALIGN_LEFT_TOP);
 
         String desc = module.getDescription();
         if (desc != null && !desc.isEmpty()) {
             if (!desc.equals(lastDescInput) || Math.abs(maxTextW - lastDescW) > 1.0f) {
                 lastDescInput = desc;
                 lastDescW = maxTextW;
-                float currentW = NvgUtil.textWidth(vg, desc, 8.5f);
+                float currentW = NvgUtil.textWidth(desc, 8.5f);
                 if (currentW > maxTextW) {
                     String el = "...";
-                    float elW = NvgUtil.textWidth(vg, el, 8.5f);
+                    float elW = NvgUtil.textWidth(el, 8.5f);
                     StringBuilder sb = new StringBuilder();
                     for (int i = 0; i < desc.length(); i++) {
                         sb.append(desc.charAt(i));
-                        if (NvgUtil.textWidth(vg, sb.toString(), 8.5f) + elW > maxTextW) {
+                        if (NvgUtil.textWidth(sb.toString(), 8.5f) + elW > maxTextW) {
                             if (sb.length() > 1) sb.setLength(sb.length() - 1);
                             sb.append(el);
                             break;
@@ -126,8 +117,7 @@ public class UIModuleCard extends UIEntity {
             }
 
             int descCol = NvgUtil.lerpColor(0xFF8E8D9F, 0xFFA09EB5, hoverP);
-            NvgUtil.setColor(col, descCol);
-            NvgUtil.drawText(vg, col, cachedTruncatedDesc, textX, descY, 8.5f, NvgUtil.ALIGN_LEFT_TOP);
+            NvgUtil.drawText(cachedTruncatedDesc, textX, descY, 8.5f, descCol, NvgUtil.ALIGN_LEFT_TOP);
         }
     }
 

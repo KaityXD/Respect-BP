@@ -23,7 +23,6 @@
 -keep class kat.respect.b2.friend.** { *; }
 -keep class kat.respect.b2.gui.** { *; }
 -keep class kat.respect.b2.module.** { *; }
--keep class kat.respect.b2.nanovg.** { *; }
 -keep class kat.respect.b2.render.** { *; }
 -keep class kat.respect.b2.rotation.** { *; }
 -keep class kat.respect.b2.util.** { *; }

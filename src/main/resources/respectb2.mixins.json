@@ -16,7 +16,6 @@
 		"ConnectionMixin",
 		"MixinServerboundUseItemPacket",
 		"LocalPlayerMixin",
-		"WindowMixin",
 		"ReachMixin",
 		"PlayerEntityRendererMixin",
 		"LivingEntityRendererMixin",

@@ -2,7 +2,6 @@ package kat.respect.b2.module.modules.client;
 
 import kat.respect.b2.RespectB2;
 import kat.respect.b2.event.EventHandler;
-import kat.respect.b2.event.events.OverlayRenderEvent;
 import kat.respect.b2.event.events.Render2DEvent;
 import kat.respect.b2.gui.NvgUtil;
 import kat.respect.b2.module.Category;
@@ -14,9 +13,7 @@ import kat.respect.b2.module.setting.EnumSetting;
 import kat.respect.b2.module.setting.ModeSetting;
 import kat.respect.b2.module.setting.NumberSetting;
 import kat.respect.b2.module.setting.Setting;
-import kat.respect.b2.render.Renderer2D;
 import net.minecraft.client.Minecraft;
-import org.lwjgl.nanovg.NVGColor;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -94,7 +91,6 @@ public class ArrayLists extends Module {
     private final BooleanSetting watermarkFps = new BooleanSetting("FPS in Watermark", "Shows the live FPS", true);
 
     private final Map<Module, Float> anims = new HashMap<>();
-    private final NVGColor col = NVGColor.create();
     private long lastFrame;
 
     private static final class Entry {
@@ -135,17 +131,11 @@ public class ArrayLists extends Module {
 
     @EventHandler
     public void onRender2D(Render2DEvent event) {
-        if (Renderer2D.isNanoVGActive()) return;
         if (mc.getWindow() == null) return;
-        render(0L, mc.getWindow().getGuiScaledWidth(), mc.getWindow().getGuiScaledHeight());
+        render(mc.getWindow().getGuiScaledWidth(), mc.getWindow().getGuiScaledHeight());
     }
 
-    @EventHandler
-    public void onOverlayRender(OverlayRenderEvent event) {
-        render(event.getVg(), event.getScreenW(), event.getScreenH());
-    }
-
-    private void render(long vg, float screenW, float screenH) {
+    private void render(float screenW, float screenH) {
         if (mc.player == null) return;
 
         float dt = frameDelta();
@@ -160,7 +150,7 @@ public class ArrayLists extends Module {
         boolean bottom = position.getValue().startsWith("Bottom");
         float anchorX = right ? screenW - margin : margin;
 
-        List<Entry> entries = collectEntries(vg, s, infoScale, dt);
+        List<Entry> entries = collectEntries(s, infoScale, dt);
         boolean showWatermark = watermark.getValue() && !watermarkStyle.isMode("Off");
         if (entries.isEmpty() && !showWatermark) return;
 
@@ -169,10 +159,10 @@ public class ArrayLists extends Module {
 
         if (showWatermark) {
             if (!bottom) {
-                float wmH = drawWatermark(vg, anchorX, y, right, false, s, now);
+                float wmH = drawWatermark(anchorX, y, right, false, s, now);
                 y += wmH + (spacing.getValue().floatValue() * s * 1.5f);
             } else {
-                float wmH = drawWatermark(vg, anchorX, y, right, true, s, now);
+                float wmH = drawWatermark(anchorX, y, right, true, s, now);
                 y -= wmH + (spacing.getValue().floatValue() * s * 1.5f);
             }
         }
@@ -185,13 +175,13 @@ public class ArrayLists extends Module {
             if (slotH < 0.4f) continue;
 
             float drawY = bottom ? (y - baseH) : y;
-            drawEntry(vg, anchorX, drawY, baseH, entry, anim, right, s, infoScale, index, now);
+            drawEntry(anchorX, drawY, baseH, entry, anim, right, s, infoScale, index, now);
             y += bottom ? -slotH : slotH;
             index++;
         }
     }
 
-    private List<Entry> collectEntries(long vg, float s, float infoScale, float dt) {
+    private List<Entry> collectEntries(float s, float infoScale, float dt) {
         Set<Module> enabled = new HashSet<>(ModuleManager.INSTANCE.getEnabledModules());
         enabled.remove(this);
 
@@ -217,7 +207,7 @@ public class ArrayLists extends Module {
 
             String label = applyCase(module.getName());
             String info = formatInfo(infoOf(module));
-            float width = entryWidth(vg, label, info, s, infoScale);
+            float width = entryWidth(label, info, s, infoScale);
             entries.add(new Entry(module, label, info, width, current));
         }
 
@@ -232,12 +222,12 @@ public class ArrayLists extends Module {
         return entries;
     }
 
-    private float entryWidth(long vg, String label, String info, float s, float infoScale) {
+    private float entryWidth(String label, String info, float s, float infoScale) {
         float labelSize = textSize.getValue().floatValue() * s;
         float infoSizePx = labelSize * infoScale;
-        float labelW = NvgUtil.textWidth(vg, label, labelSize);
+        float labelW = NvgUtil.textWidth(label, labelSize);
         float spaceW = info.isEmpty() ? 0f : (4.0f * s);
-        float infoW = info.isEmpty() ? 0f : NvgUtil.textWidth(vg, info, infoSizePx);
+        float infoW = info.isEmpty() ? 0f : NvgUtil.textWidth(info, infoSizePx);
         float pad = padding.getValue().floatValue() * s;
         float barW = (accentBar.getValue() && !design.isMode("Minimal")) ? (accentBarWidth.getValue().floatValue() * s) : 0f;
         float pillExtra = design.isMode("Pill") ? (6.0f * s) : 0f;
@@ -245,7 +235,7 @@ public class ArrayLists extends Module {
         return pad + labelW + spaceW + infoW + pad + barW + pillExtra;
     }
 
-    private void drawEntry(long vg, float anchorX, float y, float h, Entry entry,
+    private void drawEntry(float anchorX, float y, float h, Entry entry,
                            float anim, boolean right, float s, float infoScale, int index, long now) {
         float w = entry.width;
         float r = radius.getValue().floatValue() * s;
@@ -270,15 +260,15 @@ public class ArrayLists extends Module {
 
         // 1. Background
         if (!style.equals("Minimal") && background.getValue()) {
-            NvgUtil.setColor(col, bgColor.getValue(), entryAlpha);
+            int bg = NvgUtil.withAlpha(bgColor.getValue(), entryAlpha);
             if (style.equals("Pill")) {
                 float pillR = h * 0.5f;
-                NvgUtil.fillRounded(vg, col, x, y, w, h, pillR);
+                NvgUtil.fillRounded(x, y, w, h, pillR, bg);
             } else if (style.equals("Connected")) {
-                NvgUtil.fillRect(vg, col, x, y, w, h);
+                NvgUtil.fillRect(x, y, w, h, bg);
             } else {
                 // "Bar"
-                NvgUtil.fillRounded(vg, col, x, y, w, h, r);
+                NvgUtil.fillRounded(x, y, w, h, r, bg);
             }
         }
 
@@ -289,9 +279,9 @@ public class ArrayLists extends Module {
                 case "Custom" -> customOutlineColor.getValue();
                 default -> 0x22FFFFFF;
             };
-            NvgUtil.setColor(col, outCol, entryAlpha * 0.7f);
+            int strokeCol = NvgUtil.withAlpha(outCol, entryAlpha * 0.7f);
             float outR = style.equals("Pill") ? (h * 0.5f) : (style.equals("Connected") ? 0f : r);
-            NvgUtil.strokeRounded(vg, col, x - 0.5f, y - 0.5f, w + 1f, h + 1f, outR, 1.0f);
+            NvgUtil.strokeRounded(x - 0.5f, y - 0.5f, w + 1f, h + 1f, outR, 1.0f, strokeCol);
         }
 
         // 3. Accent Bar & Glow
@@ -301,23 +291,23 @@ public class ArrayLists extends Module {
             float barH = h;
 
             if (accentGlow.getValue()) {
-                NvgUtil.drawShadow(vg, col, barX - 1.5f, barY - 1.5f, barW + 3f, barH + 3f, 4.0f,
+                NvgUtil.drawShadow(barX - 1.5f, barY - 1.5f, barW + 3f, barH + 3f, 4.0f,
                         NvgUtil.withAlpha(accent, (int) (65 * entryAlpha)));
             }
 
-            NvgUtil.setColor(col, accent, entryAlpha);
+            int barCol = NvgUtil.withAlpha(accent, entryAlpha);
             if (style.equals("Pill")) {
                 // In Pill mode, draw an elegant capsule pill inset nicely inside
                 float inset = 2.5f * s;
                 float pBarX = right ? (x + w - barW - inset) : (x + inset);
                 float pBarH = h - inset * 2f;
-                NvgUtil.fillRounded(vg, col, pBarX, y + inset, barW, pBarH, barW * 0.5f);
+                NvgUtil.fillRounded(pBarX, y + inset, barW, pBarH, barW * 0.5f, barCol);
             } else if (style.equals("Connected")) {
-                NvgUtil.fillRect(vg, col, barX, barY, barW, barH);
+                NvgUtil.fillRect(barX, barY, barW, barH, barCol);
             } else {
                 // "Bar" mode
                 float barR = Math.min(r, 1.5f);
-                NvgUtil.fillRounded(vg, col, barX, barY, barW, barH, barR);
+                NvgUtil.fillRounded(barX, barY, barW, barH, barR, barCol);
             }
         }
 
@@ -325,28 +315,26 @@ public class ArrayLists extends Module {
         float textX = right ? (x + pad + pillExtra) : (x + (hasBar ? barW : 0f) + pad + pillExtra);
         float centerY = y + h * 0.5f;
 
-        float labelW = NvgUtil.textWidth(vg, entry.label, labelSize);
+        float labelW = NvgUtil.textWidth(entry.label, labelSize);
         float spaceW = entry.info.isEmpty() ? 0f : (4.0f * s);
         float infoX = textX + labelW + spaceW;
 
         if (textShadow.getValue()) {
-            NvgUtil.setColor(col, 0x000000, entryAlpha * 0.75f);
-            NvgUtil.drawText(vg, col, entry.label, textX + 1.0f, centerY + 1.0f, labelSize, NvgUtil.ALIGN_LEFT_MIDDLE);
+            int shadowCol = NvgUtil.withAlpha(0x000000, entryAlpha * 0.75f);
+            NvgUtil.drawText(entry.label, textX + 1.0f, centerY + 1.0f, labelSize, shadowCol, NvgUtil.ALIGN_LEFT_MIDDLE);
             if (!entry.info.isEmpty()) {
-                NvgUtil.drawText(vg, col, entry.info, infoX + 1.0f, centerY + 1.0f, infoSizePx, NvgUtil.ALIGN_LEFT_MIDDLE);
+                NvgUtil.drawText(entry.info, infoX + 1.0f, centerY + 1.0f, infoSizePx, shadowCol, NvgUtil.ALIGN_LEFT_MIDDLE);
             }
         }
 
-        NvgUtil.setColor(col, txtColor, entryAlpha);
-        NvgUtil.drawText(vg, col, entry.label, textX, centerY, labelSize, NvgUtil.ALIGN_LEFT_MIDDLE);
+        NvgUtil.drawText(entry.label, textX, centerY, labelSize, NvgUtil.withAlpha(txtColor, entryAlpha), NvgUtil.ALIGN_LEFT_MIDDLE);
 
         if (!entry.info.isEmpty()) {
-            NvgUtil.setColor(col, infColor, entryAlpha);
-            NvgUtil.drawText(vg, col, entry.info, infoX, centerY, infoSizePx, NvgUtil.ALIGN_LEFT_MIDDLE);
+            NvgUtil.drawText(entry.info, infoX, centerY, infoSizePx, NvgUtil.withAlpha(infColor, entryAlpha), NvgUtil.ALIGN_LEFT_MIDDLE);
         }
     }
 
-    private float drawWatermark(long vg, float anchorX, float y, boolean right, boolean bottom, float s, long now) {
+    private float drawWatermark(float anchorX, float y, boolean right, boolean bottom, float s, long now) {
         String style = watermarkStyle.getValue();
         if (style.equals("Off")) return 0f;
 
@@ -363,24 +351,20 @@ public class ArrayLists extends Module {
             float titleSize = 11.0f * s;
             float subSize = 9.0f * s;
             String text = name + " " + ver + (fps.isEmpty() ? "" : ("  •  " + fps));
-            float w = NvgUtil.textWidth(vg, text, titleSize);
+            float w = NvgUtil.textWidth(text, titleSize);
             float x = right ? (anchorX - w) : anchorX;
 
             if (textShadow.getValue()) {
-                NvgUtil.setColor(col, 0x000000, 0.8f);
-                NvgUtil.drawText(vg, col, text, x + 1.0f, centerY + 1.0f, titleSize, NvgUtil.ALIGN_LEFT_MIDDLE);
+                NvgUtil.drawText(text, x + 1.0f, centerY + 1.0f, titleSize, NvgUtil.withAlpha(0x000000, 0.8f), NvgUtil.ALIGN_LEFT_MIDDLE);
             }
-            NvgUtil.setColor(col, wmAccent);
-            NvgUtil.drawText(vg, col, name, x, centerY, titleSize, NvgUtil.ALIGN_LEFT_MIDDLE);
+            NvgUtil.drawText(name, x, centerY, titleSize, wmAccent, NvgUtil.ALIGN_LEFT_MIDDLE);
 
-            float nameW = NvgUtil.textWidth(vg, name + " ", titleSize);
-            NvgUtil.setColor(col, 0xFFFFFFFF);
-            NvgUtil.drawText(vg, col, ver, x + nameW, centerY, titleSize, NvgUtil.ALIGN_LEFT_MIDDLE);
+            float nameW = NvgUtil.textWidth(name + " ", titleSize);
+            NvgUtil.drawText(ver, x + nameW, centerY, titleSize, 0xFFFFFFFF, NvgUtil.ALIGN_LEFT_MIDDLE);
 
             if (!fps.isEmpty()) {
-                float verW = NvgUtil.textWidth(vg, ver + "  •  ", titleSize);
-                NvgUtil.setColor(col, 0xFF94A3B8);
-                NvgUtil.drawText(vg, col, fps, x + nameW + verW, centerY, subSize, NvgUtil.ALIGN_LEFT_MIDDLE);
+                float verW = NvgUtil.textWidth(ver + "  •  ", titleSize);
+                NvgUtil.drawText(fps, x + nameW + verW, centerY, subSize, 0xFF94A3B8, NvgUtil.ALIGN_LEFT_MIDDLE);
             }
             return h;
         }
@@ -388,9 +372,9 @@ public class ArrayLists extends Module {
         if (style.equals("Classic")) {
             float titleSize = 10.5f * s;
             float subSize = 8.5f * s;
-            float titleW = NvgUtil.textWidth(vg, name, titleSize);
-            float verW = NvgUtil.textWidth(vg, " " + ver, subSize);
-            float fpsW = fps.isEmpty() ? 0f : NvgUtil.textWidth(vg, " • " + fps, subSize);
+            float titleW = NvgUtil.textWidth(name, titleSize);
+            float verW = NvgUtil.textWidth(" " + ver, subSize);
+            float fpsW = fps.isEmpty() ? 0f : NvgUtil.textWidth(" • " + fps, subSize);
             float barW = 2.5f * s;
             float pad = 6.0f * s;
             float w = pad + titleW + verW + fpsW + pad + barW;
@@ -398,27 +382,22 @@ public class ArrayLists extends Module {
             float r = radius.getValue().floatValue() * s;
 
             if (watermarkBg.getValue()) {
-                NvgUtil.setColor(col, bgColor.getValue());
-                NvgUtil.fillRounded(vg, col, x, drawY, w, h, r);
+                NvgUtil.fillRounded(x, drawY, w, h, r, bgColor.getValue());
             }
 
             // Accent bar
             float barX = right ? (x + w - barW) : x;
-            NvgUtil.setColor(col, wmAccent);
-            NvgUtil.fillRounded(vg, col, barX, drawY, barW, h, Math.min(r, 1.5f));
+            NvgUtil.fillRounded(barX, drawY, barW, h, Math.min(r, 1.5f), wmAccent);
 
             float curX = right ? (x + pad) : (x + barW + pad);
-            NvgUtil.setColor(col, 0xFFFFFFFF);
-            NvgUtil.drawText(vg, col, name, curX, centerY, titleSize, NvgUtil.ALIGN_LEFT_MIDDLE);
+            NvgUtil.drawText(name, curX, centerY, titleSize, 0xFFFFFFFF, NvgUtil.ALIGN_LEFT_MIDDLE);
             curX += titleW;
 
-            NvgUtil.setColor(col, wmAccent);
-            NvgUtil.drawText(vg, col, " " + ver, curX, centerY, subSize, NvgUtil.ALIGN_LEFT_MIDDLE);
+            NvgUtil.drawText(" " + ver, curX, centerY, subSize, wmAccent, NvgUtil.ALIGN_LEFT_MIDDLE);
             curX += verW;
 
             if (!fps.isEmpty()) {
-                NvgUtil.setColor(col, 0xFF94A3B8);
-                NvgUtil.drawText(vg, col, " • " + fps, curX, centerY, subSize, NvgUtil.ALIGN_LEFT_MIDDLE);
+                NvgUtil.drawText(" • " + fps, curX, centerY, subSize, 0xFF94A3B8, NvgUtil.ALIGN_LEFT_MIDDLE);
             }
             return h;
         }
@@ -429,13 +408,13 @@ public class ArrayLists extends Module {
         float fpsSize = 8.5f * s;
         float r = h * 0.5f;
 
-        float titleW = NvgUtil.textWidth(vg, name, titleSize);
-        float tagTextW = NvgUtil.textWidth(vg, ver, tagSize);
+        float titleW = NvgUtil.textWidth(name, titleSize);
+        float tagTextW = NvgUtil.textWidth(ver, tagSize);
         float tagPadH = 4.0f * s;
         float tagW = tagTextW + tagPadH * 2f;
         float tagH = 11.5f * s;
 
-        float fpsW = fps.isEmpty() ? 0f : NvgUtil.textWidth(vg, fps, fpsSize);
+        float fpsW = fps.isEmpty() ? 0f : NvgUtil.textWidth(fps, fpsSize);
         float dotSpace = fps.isEmpty() ? 0f : (12.0f * s);
 
         float padLeft = 8.0f * s;
@@ -444,44 +423,35 @@ public class ArrayLists extends Module {
         float x = right ? (anchorX - w) : anchorX;
 
         if (watermarkBg.getValue()) {
-            NvgUtil.setColor(col, bgColor.getValue());
-            NvgUtil.fillRounded(vg, col, x, drawY, w, h, r);
-            NvgUtil.setColor(col, 0x20FFFFFF);
-            NvgUtil.strokeRounded(vg, col, x - 0.5f, drawY - 0.5f, w + 1f, h + 1f, r, 1.0f);
+            NvgUtil.fillRounded(x, drawY, w, h, r, bgColor.getValue());
+            NvgUtil.strokeRounded(x - 0.5f, drawY - 0.5f, w + 1f, h + 1f, r, 1.0f, 0x20FFFFFF);
         }
 
         float curX = x + padLeft;
 
         // Glowing accent indicator dot
         float dotR = 2.5f * s;
-        NvgUtil.setColor(col, wmAccent);
-        NvgUtil.fillCircle(vg, col, curX + dotR, centerY, dotR);
+        NvgUtil.fillCircle(curX + dotR, centerY, dotR, wmAccent);
         curX += dotR * 2f + 5.0f * s;
 
         // Client title
-        NvgUtil.setColor(col, 0xFFFFFFFF);
-        NvgUtil.drawText(vg, col, name, curX, centerY, titleSize, NvgUtil.ALIGN_LEFT_MIDDLE);
+        NvgUtil.drawText(name, curX, centerY, titleSize, 0xFFFFFFFF, NvgUtil.ALIGN_LEFT_MIDDLE);
         curX += titleW + 5.0f * s;
 
         // Version badge pill
         float tagY = centerY - tagH * 0.5f;
-        NvgUtil.setColor(col, NvgUtil.withAlpha(wmAccent, 0x30));
-        NvgUtil.fillRounded(vg, col, curX, tagY, tagW, tagH, tagH * 0.5f);
-        NvgUtil.setColor(col, NvgUtil.withAlpha(wmAccent, 0x75));
-        NvgUtil.strokeRounded(vg, col, curX - 0.5f, tagY - 0.5f, tagW + 1f, tagH + 1f, tagH * 0.5f, 1.0f);
-        NvgUtil.setColor(col, NvgUtil.brighten(wmAccent, 0.25f));
-        NvgUtil.drawText(vg, col, ver, curX + tagW * 0.5f, centerY, tagSize, NvgUtil.ALIGN_CENTER_MIDDLE);
+        NvgUtil.fillRounded(curX, tagY, tagW, tagH, tagH * 0.5f, NvgUtil.withAlpha(wmAccent, 0x30));
+        NvgUtil.strokeRounded(curX - 0.5f, tagY - 0.5f, tagW + 1f, tagH + 1f, tagH * 0.5f, 1.0f, NvgUtil.withAlpha(wmAccent, 0x75));
+        NvgUtil.drawText(ver, curX + tagW * 0.5f, centerY, tagSize, NvgUtil.brighten(wmAccent, 0.25f), NvgUtil.ALIGN_CENTER_MIDDLE);
         curX += tagW;
 
         // Live FPS
         if (!fps.isEmpty()) {
             float midDotX = curX + 6.0f * s;
-            NvgUtil.setColor(col, 0x40FFFFFF);
-            NvgUtil.fillCircle(vg, col, midDotX, centerY, 1.5f * s);
+            NvgUtil.fillCircle(midDotX, centerY, 1.5f * s, 0x40FFFFFF);
 
             curX += 12.0f * s;
-            NvgUtil.setColor(col, 0xFF94A3B8);
-            NvgUtil.drawText(vg, col, fps, curX, centerY, fpsSize, NvgUtil.ALIGN_LEFT_MIDDLE);
+            NvgUtil.drawText(fps, curX, centerY, fpsSize, 0xFF94A3B8, NvgUtil.ALIGN_LEFT_MIDDLE);
         }
 
         return h;

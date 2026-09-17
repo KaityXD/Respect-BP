@@ -3,7 +3,7 @@ package kat.respect.b2.module.modules.render;
 import com.mojang.blaze3d.platform.InputConstants;
 import kat.respect.b2.bridge.FreeLookBridge;
 import kat.respect.b2.event.EventHandler;
-import kat.respect.b2.event.events.OverlayRenderEvent;
+import kat.respect.b2.event.events.Render2DEvent;
 import kat.respect.b2.event.events.TickEvent;
 import kat.respect.b2.module.Category;
 import kat.respect.b2.module.Module;
@@ -558,8 +558,8 @@ public class FreeCam extends Module implements FreeLookBridge.Hook {
     }
 
     @EventHandler
-    public void onOverlay(OverlayRenderEvent event) {
-        if (!isCameraActive() || !bodyTracer.getValue() || mc.player == null) return;
+    public void onRender2D(Render2DEvent event) {
+        if (!isCameraActive() || !bodyTracer.getValue() || mc.player == null || mc.getWindow() == null) return;
 
         // Project from the same interpolated body position the frame is drawing, otherwise the
         // tether and distance badge wobble against the smoothly rendered player while moving.
@@ -577,28 +577,27 @@ public class FreeCam extends Module implements FreeLookBridge.Hook {
         float[] pt = ProjectionUtil.worldToScreen(eyeX, eyeY, eyeZ);
         if (pt == null) return;
 
-        long vg = event.getVg();
-        float screenW = event.getScreenW();
-        float screenH = event.getScreenH();
+        float screenW = mc.getWindow().getGuiScaledWidth();
+        float screenH = mc.getWindow().getGuiScaledHeight();
 
         int col = tracerColor.getValue();
         float alpha = (float) Math.min(1.0, Math.max(0.25, 1.0 - (dist / 200.0)));
         int lineCol = NvgUtil.withAlpha(col, Math.round(180 * alpha));
 
-        NvgUtil.drawLine(vg, screenW / 2f, screenH, pt[0], pt[1], 1.5f, lineCol);
+        NvgUtil.drawLine(screenW / 2f, screenH, pt[0], pt[1], 1.5f, lineCol);
 
         if (showDistance.getValue()) {
             String tag = String.format("Player: %.1fm", dist);
             float fontSize = 9.0f;
-            float textW = NvgUtil.textWidth(vg, tag, fontSize);
+            float textW = NvgUtil.textWidth(tag, fontSize);
             float badgeW = textW + 8f;
             float badgeH = 14f;
             float badgeX = pt[0] - badgeW / 2f;
             float badgeY = pt[1] - badgeH - 4f;
 
-            NvgUtil.fillRounded(vg, badgeX, badgeY, badgeW, badgeH, 3.0f, NvgUtil.withAlpha(0x000000, 160));
-            NvgUtil.strokeRounded(vg, badgeX, badgeY, badgeW, badgeH, 3.0f, 1.0f, lineCol);
-            NvgUtil.drawText(vg, tag, badgeX + 4f, badgeY + 2f, fontSize, NvgUtil.withAlpha(0xFFFFFF, 240), NvgUtil.ALIGN_LEFT_TOP);
+            NvgUtil.fillRounded(badgeX, badgeY, badgeW, badgeH, 3.0f, NvgUtil.withAlpha(0x000000, 160));
+            NvgUtil.strokeRounded(badgeX, badgeY, badgeW, badgeH, 3.0f, 1.0f, lineCol);
+            NvgUtil.drawText(tag, badgeX + 4f, badgeY + 2f, fontSize, NvgUtil.withAlpha(0xFFFFFF, 240), NvgUtil.ALIGN_LEFT_TOP);
         }
     }
 }

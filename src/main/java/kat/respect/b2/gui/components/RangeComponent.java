@@ -5,8 +5,6 @@ import kat.respect.b2.gui.NvgUtil;
 import kat.respect.b2.gui.SettingComponent;
 import kat.respect.b2.module.setting.RangeSetting;
 import net.minecraft.client.input.MouseButtonEvent;
-import org.lwjgl.nanovg.NVGColor;
-import org.lwjgl.nanovg.NVGPaint;
 
 public class RangeComponent extends SettingComponent {
     private static final float PAD = 10f;
@@ -32,21 +30,18 @@ public class RangeComponent extends SettingComponent {
     }
 
     @Override
-    public void renderNanoVG(long vg, NVGColor col, NVGPaint paint, float mouseX, float mouseY, int fontColor, int accentColor) {
+    public void render(float mouseX, float mouseY, int fontColor, int accentColor) {
         boolean hovered = isHovered(mouseX, mouseY);
         RangeSetting rs = getSetting();
 
         if (hovered || draggingMin || draggingMax) {
-            NvgUtil.setColor(col, GuiTheme.current().subHover);
-            NvgUtil.fillRounded(vg, col, x, y, width, height, GuiTheme.radius());
+            NvgUtil.fillRounded(x, y, width, height, GuiTheme.radius(), GuiTheme.current().subHover);
         }
 
-        NvgUtil.setColor(col, fontColor | 0xFF000000);
-        NvgUtil.drawText(vg, col, rs.getName(), x + PAD, y + 2f, 9.0f, NvgUtil.ALIGN_LEFT_TOP);
+        NvgUtil.drawText(rs.getName(), x + PAD, y + 2f, 9.0f, fontColor | 0xFF000000, NvgUtil.ALIGN_LEFT_TOP);
 
         String valStr = String.format("%.1f - %.1f", rs.getMinValue(), rs.getMaxValue());
-        NvgUtil.setColor(col, accentColor | 0xFF000000);
-        NvgUtil.drawText(vg, col, valStr, x + width - PAD, y + 2f, 9.0f, NvgUtil.ALIGN_RIGHT_TOP);
+        NvgUtil.drawText(valStr, x + width - PAD, y + 2f, 9.0f, accentColor | 0xFF000000, NvgUtil.ALIGN_RIGHT_TOP);
 
         float trackX = x + PAD;
         float trackW = width - PAD * 2;
@@ -63,21 +58,16 @@ public class RangeComponent extends SettingComponent {
         float fillX = trackX + trackW * minPct;
         float fillW = Math.max(1f, trackW * (maxPct - minPct));
 
-        NvgUtil.setColor(col, GuiTheme.current().sliderTrack);
-        NvgUtil.fillRect(vg, col, trackX, trackY, trackW, TRACK_H);
-
-        NvgUtil.setColor(col, accentColor | 0xFF000000);
-        NvgUtil.fillRect(vg, col, fillX, trackY, fillW, TRACK_H);
+        NvgUtil.fillRect(trackX, trackY, trackW, TRACK_H, GuiTheme.current().sliderTrack);
+        NvgUtil.fillRect(fillX, trackY, fillW, TRACK_H, accentColor | 0xFF000000);
 
         float minHandleX = fillX - HANDLE_W / 2f;
         float minHandleY = trackY + TRACK_H / 2f - HANDLE_H / 2f;
-        NvgUtil.setColor(col, fontColor | 0xFF000000);
-        NvgUtil.fillRect(vg, col, minHandleX, minHandleY, HANDLE_W, HANDLE_H);
+        NvgUtil.fillRect(minHandleX, minHandleY, HANDLE_W, HANDLE_H, fontColor | 0xFF000000);
 
         float maxHandleX = fillX + fillW - HANDLE_W / 2f;
         float maxHandleY = trackY + TRACK_H / 2f - HANDLE_H / 2f;
-        NvgUtil.setColor(col, fontColor | 0xFF000000);
-        NvgUtil.fillRect(vg, col, maxHandleX, maxHandleY, HANDLE_W, HANDLE_H);
+        NvgUtil.fillRect(maxHandleX, maxHandleY, HANDLE_W, HANDLE_H, fontColor | 0xFF000000);
     }
 
     private void updateMinValue(float mouseX) {
@@ -143,7 +133,6 @@ public class RangeComponent extends SettingComponent {
 
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
-
         if (draggingMin) {
             updateMinValue((float) event.x());
             return true;

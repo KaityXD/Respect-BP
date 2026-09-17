@@ -7,8 +7,6 @@ import kat.respect.b2.module.setting.Setting;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
-import org.lwjgl.nanovg.NVGColor;
-import org.lwjgl.nanovg.NVGPaint;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -122,7 +120,7 @@ public class UIModuleRow extends UIEntity {
     }
 
     @Override
-    protected void renderSelf(long vg, NVGColor col, NVGPaint paint, float mouseX, float mouseY) {
+    protected void renderSelf(float mouseX, float mouseY) {
         GuiTheme theme = GuiTheme.current();
         int accent = theme.accentColor | 0xFF000000;
         boolean enabled = module.isEnabled();
@@ -135,44 +133,40 @@ public class UIModuleRow extends UIEntity {
         int activeBg = NvgUtil.lerpColor(0xFF1C1930, 0xFF262040, hoverP);
         int rowBg = NvgUtil.lerpColor(idleBg, activeBg, activeP);
 
-        NvgUtil.setColor(col, rowBg);
-        NvgUtil.fillRounded(vg, col, x, y, width, height, radius);
+        NvgUtil.fillRounded(x, y, width, height, radius, rowBg);
 
         int idleBorder = NvgUtil.lerpColor(0x14FFFFFF, 0x2EFFFFFF, hoverP);
         int activeBorder = NvgUtil.withAlpha(accent, Math.round(130 + 90 * activeP));
         int border = NvgUtil.lerpColor(idleBorder, activeBorder, activeP);
-        NvgUtil.setColor(col, border);
-        NvgUtil.strokeRounded(vg, col, x + 0.5f, y + 0.5f, width - 1f, height - 1f, radius, 1f);
+        NvgUtil.strokeRounded(x + 0.5f, y + 0.5f, width - 1f, height - 1f, radius, 1f, border);
 
         if (activeP > 0.01f) {
             float barH = 18f * activeP;
-            NvgUtil.setColor(col, accent, activeP);
-            NvgUtil.fillRounded(vg, col, x + 4.5f, y + (BASE_HEIGHT - barH) * 0.5f, 2.5f, barH, 1.25f);
+            int barCol = NvgUtil.withAlpha(accent, activeP);
+            NvgUtil.fillRounded(x + 4.5f, y + (BASE_HEIGHT - barH) * 0.5f, 2.5f, barH, 1.25f, barCol);
         }
 
         if (expand > 0.01f) {
-            NvgUtil.setColor(col, 0x0C000000, expand);
-            NvgUtil.fillRounded(vg, col, x + 4f, y + BASE_HEIGHT, width - 8f,
-                    Math.max(0f, height - BASE_HEIGHT - 4f), Math.max(0f, radius - 2f));
-            NvgUtil.setColor(col, 0x14FFFFFF, expand);
-            NvgUtil.drawLine(vg, col, x + 10f, y + BASE_HEIGHT, x + width - 10f, y + BASE_HEIGHT, 1f);
+            int bgCol = NvgUtil.withAlpha(0x0C000000, expand);
+            NvgUtil.fillRounded(x + 4f, y + BASE_HEIGHT, width - 8f,
+                    Math.max(0f, height - BASE_HEIGHT - 4f), Math.max(0f, radius - 2f), bgCol);
+            int lineCol = NvgUtil.withAlpha(0x14FFFFFF, expand);
+            NvgUtil.drawLine(x + 10f, y + BASE_HEIGHT, x + width - 10f, y + BASE_HEIGHT, 1f, lineCol);
         }
 
         float centerY = y + BASE_HEIGHT * 0.5f;
         float chevronCx = x + width - CHEVRON_INSET;
 
         float toggleX = chevronCx - 18f - TOGGLE_W;
-        drawToggle(vg, col, toggleX, centerY - TOGGLE_H * 0.5f, activeP, hoverP);
+        drawToggle(toggleX, centerY - TOGGLE_H * 0.5f, activeP, hoverP);
 
         float rightEdge = toggleX - 8f;
         if (module.getKey() > 0) {
             String keyName = UIKeybind.getKeyName(module.getKey());
-            float keyW = Math.min(72f, NvgUtil.textWidth(vg, keyName, 8f) + 10f);
+            float keyW = Math.min(72f, NvgUtil.textWidth(keyName, 8f) + 10f);
             float keyX = rightEdge - keyW;
-            NvgUtil.setColor(col, 0x16FFFFFF);
-            NvgUtil.fillRounded(vg, col, keyX, centerY - 7f, keyW, 14f, 3f);
-            NvgUtil.setColor(col, 0x78FFFFFF);
-            NvgUtil.drawText(vg, col, keyName, keyX + keyW * 0.5f, centerY - 4f, 8f, NvgUtil.ALIGN_CENTER_TOP);
+            NvgUtil.fillRounded(keyX, centerY - 7f, keyW, 14f, 3f, 0x16FFFFFF);
+            NvgUtil.drawText(keyName, keyX + keyW * 0.5f, centerY - 4f, 8f, 0x78FFFFFF, NvgUtil.ALIGN_CENTER_TOP);
             rightEdge = keyX - 8f;
         }
 
@@ -184,50 +178,45 @@ public class UIModuleRow extends UIEntity {
         float nameY = hasDesc ? (y + 7.5f) : (centerY - 5f);
         int nameIdle = NvgUtil.lerpColor(0xFFF1F5F9, 0xFFFFFFFF, hoverP);
         int nameColor = NvgUtil.lerpColor(nameIdle, NvgUtil.brighten(accent, 0.2f), activeP);
-        NvgUtil.setColor(col, nameColor);
-        NvgUtil.drawText(vg, col, module.getName(), textX, nameY, 10.5f, NvgUtil.ALIGN_LEFT_TOP);
+        NvgUtil.drawText(module.getName(), textX, nameY, 10.5f, nameColor, NvgUtil.ALIGN_LEFT_TOP);
 
         if (hasDesc) {
-            NvgUtil.setColor(col, 0xFF7C7A92);
-            NvgUtil.drawText(vg, col, truncate(vg, desc, 8.2f, maxTextW), textX, y + 21f, 8.2f, NvgUtil.ALIGN_LEFT_TOP);
+            NvgUtil.drawText(truncate(desc, 8.2f, maxTextW), textX, y + 21f, 8.2f, 0xFF7C7A92, NvgUtil.ALIGN_LEFT_TOP);
         }
 
         int chevronCol = NvgUtil.lerpColor(0x45FFFFFF, 0xAAFFFFFF, hoverP);
         if (expand < 1f) {
-            NvgUtil.setColor(col, chevronCol, 1f - expand);
-            NvgUtil.drawChevronRight(vg, col, chevronCx - 1f, centerY, 2.6f);
+            int c = NvgUtil.withAlpha(chevronCol, 1f - expand);
+            NvgUtil.drawChevronRight(chevronCx - 1f, centerY, 2.6f, c);
         }
         if (expand > 0f) {
-            NvgUtil.setColor(col, chevronCol, expand);
-            NvgUtil.drawChevronDown(vg, col, chevronCx, centerY - 1f, 2.6f);
+            int c = NvgUtil.withAlpha(chevronCol, expand);
+            NvgUtil.drawChevronDown(chevronCx, centerY - 1f, 2.6f, c);
         }
     }
 
-    private void drawToggle(long vg, NVGColor col, float tx, float ty, float activeP, float hoverP) {
+    private void drawToggle(float tx, float ty, float activeP, float hoverP) {
         int accent = GuiTheme.current().accentColor | 0xFF000000;
         int offBg = NvgUtil.lerpColor(0xFF2A2739, 0xFF34304A, hoverP);
         int track = NvgUtil.lerpColor(offBg, NvgUtil.brighten(accent, 0.1f), activeP);
-        NvgUtil.setColor(col, track);
-        NvgUtil.fillRounded(vg, col, tx, ty, TOGGLE_W, TOGGLE_H, TOGGLE_H * 0.5f);
-        NvgUtil.setColor(col, NvgUtil.lerpColor(0x18FFFFFF, NvgUtil.withAlpha(accent, 0x66), activeP));
-        NvgUtil.strokeRounded(vg, col, tx - 0.5f, ty - 0.5f, TOGGLE_W + 1f, TOGGLE_H + 1f, TOGGLE_H * 0.5f, 1f);
+        NvgUtil.fillRounded(tx, ty, TOGGLE_W, TOGGLE_H, TOGGLE_H * 0.5f, track);
+        int strokeCol = NvgUtil.lerpColor(0x18FFFFFF, NvgUtil.withAlpha(accent, 0x66), activeP);
+        NvgUtil.strokeRounded(tx - 0.5f, ty - 0.5f, TOGGLE_W + 1f, TOGGLE_H + 1f, TOGGLE_H * 0.5f, 1f, strokeCol);
 
         float knobCx = tx + TOGGLE_H * 0.5f + (TOGGLE_W - TOGGLE_H) * activeP;
-        NvgUtil.setColor(col, 0x40000000);
-        NvgUtil.fillCircle(vg, col, knobCx, ty + TOGGLE_H * 0.5f + 1f, 5f);
-        NvgUtil.setColor(col, 0xFFFFFFFF);
-        NvgUtil.fillCircle(vg, col, knobCx, ty + TOGGLE_H * 0.5f, 5f);
+        NvgUtil.fillCircle(knobCx, ty + TOGGLE_H * 0.5f + 1f, 5f, 0x40000000);
+        NvgUtil.fillCircle(knobCx, ty + TOGGLE_H * 0.5f, 5f, 0xFFFFFFFF);
     }
 
-    private static String truncate(long vg, String text, float size, float maxWidth) {
+    private static String truncate(String text, float size, float maxWidth) {
         if (text == null || maxWidth <= 0f) return "";
-        if (NvgUtil.textWidth(vg, text, size) <= maxWidth) return text;
+        if (NvgUtil.textWidth(text, size) <= maxWidth) return text;
         String ellipsis = "...";
-        float ellipsisW = NvgUtil.textWidth(vg, ellipsis, size);
+        float ellipsisW = NvgUtil.textWidth(ellipsis, size);
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < text.length(); i++) {
             sb.append(text.charAt(i));
-            if (NvgUtil.textWidth(vg, sb.toString(), size) + ellipsisW > maxWidth) {
+            if (NvgUtil.textWidth(sb.toString(), size) + ellipsisW > maxWidth) {
                 if (sb.length() > 1) sb.setLength(sb.length() - 1);
                 sb.append(ellipsis);
                 break;

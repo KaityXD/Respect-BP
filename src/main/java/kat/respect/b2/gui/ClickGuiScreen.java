@@ -1,11 +1,9 @@
 package kat.respect.b2.gui;
 
-import kat.respect.b2.module.Category;
 import kat.respect.b2.bridge.ClickGuiSettings;
-import kat.respect.b2.nanovg.NanoVGFrame;
-import kat.respect.b2.nanovg.NanoVGService;
+import kat.respect.b2.module.Category;
+import kat.respect.b2.render.IRenderer2D;
 import kat.respect.b2.render.Renderer2D;
-import kat.respect.b2.util.VulkanUtil;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
@@ -14,22 +12,12 @@ import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import org.lwjgl.glfw.GLFW;
-import org.lwjgl.nanovg.NVGColor;
-import org.lwjgl.nanovg.NVGPaint;
-import org.lwjgl.nanovg.NanoVG;
 
 import java.util.ArrayList;
 import java.util.List;
 
 public class ClickGuiScreen extends Screen {
     private static ClickGuiScreen instance;
-
-    public boolean isNanoVGActive() {
-        return Renderer2D.isNanoVGActive();
-    }
-
-    private static final NVGColor sharedCol = NVGColor.create();
-    private static final NVGPaint sharedPaint = NVGPaint.create();
 
     private final List<CategoryPanel> panels = new ArrayList<>();
     private ConfigPanel configPanel;
@@ -55,11 +43,6 @@ public class ClickGuiScreen extends Screen {
             Category.INTERFACE
     };
 
-    private int leftTexId = -1;
-    private int rightTexId = -1;
-    private boolean leftTexWithBg = false;
-    private boolean rightTexWithBg = false;
-
     private int lastMouseX;
     private int lastMouseY;
     private float openProgress = 0f;
@@ -69,8 +52,6 @@ public class ClickGuiScreen extends Screen {
 
     private String cachedTooltip = null;
     private float cachedTooltipWidth = -1f;
-    private final int[] imgWBuf = new int[1];
-    private final int[] imgHBuf = new int[1];
 
     private boolean isDraggingAny = false;
     private float lockedScale = 1.0f;
@@ -202,45 +183,20 @@ public class ClickGuiScreen extends Screen {
             if (openProgress > 0.995f) openProgress = 1f;
         }
 
-        if (!isNanoVGActive()) {
-            if (!"None".equalsIgnoreCase(ClickGuiSettings.background.getValue())) {
-                RenderUtil.fillRect(graphics, 0, 0, this.width, this.height, 0x66000000);
-            }
-            Renderer2D.setGraphics(graphics);
-            renderGuiInternal(0L, this.width, this.height);
-        }
-    }
-
-    public void renderNanoVG() {
         if (ClickGuiSettings.background.isMode("Blur") || ClickGuiSettings.background.isMode("Liquid Glass") || Renderer2D.isMobileActive()) {
             try {
                 kat.respect.b2.render.mobile.MobileDraw2D.getInstance().computeBlur();
             } catch (Throwable ignored) {}
         }
 
-        NanoVGFrame.render((vg, screenW, screenH) -> {
-            renderGuiInternal(vg, screenW, screenH);
-        });
+        Renderer2D.setGraphics(graphics);
+        renderGuiInternal(this.width, this.height);
     }
 
-    private void renderGuiInternal(long vg, float screenW, float screenH) {
-        NVGColor col = sharedCol;
-        NVGPaint paint = sharedPaint;
-
+    private void renderGuiInternal(float screenW, float screenH) {
         float totalScale = getTotalScale();
-
-        if (vg > 0) {
-            NanoVG.nvgSave(vg);
-            NanoVG.nvgGlobalAlpha(vg, openProgress);
-            NanoVG.nvgScale(vg, totalScale, totalScale);
-            if (Renderer2D.isMobileActive()) {
-                Renderer2D.getMobile().begin(screenW, screenH, totalScale, openProgress);
-            }
-        } else if (Renderer2D.isMobileActive()) {
-            Renderer2D.getMobile().begin(screenW, screenH, totalScale, openProgress);
-        } else {
-            Renderer2D.getBlaze3D().begin(screenW, screenH, totalScale, openProgress);
-        }
+        IRenderer2D r2d = Renderer2D.get();
+        r2d.begin(screenW, screenH, totalScale, openProgress);
 
         float w = screenW / totalScale;
         float h = screenH / totalScale;
@@ -248,8 +204,7 @@ public class ClickGuiScreen extends Screen {
         float mY = lastMouseY / totalScale;
         lastScaleW = w;
 
-        renderBackgroundNvg(vg, col, paint, w, h);
-        renderCornerImages(vg, paint, w, h);
+        renderBackground(w, h);
 
         String[] descOut = new String[] { "" };
         int headerColor = getHeaderColor();
@@ -257,132 +212,67 @@ public class ClickGuiScreen extends Screen {
         int accentColor = getAccentColor();
 
         if (!isPanelMode()) {
-            renderSearchBar(vg, col, w);
+            renderSearchBar(w);
         }
 
         if (isPanelMode()) {
-            panelMode.renderNanoVG(vg, col, paint, mX, mY, headerColor, fontColor, accentColor, descOut, w, h);
+            panelMode.render(mX, mY, headerColor, fontColor, accentColor, descOut, w, h);
         } else {
             int panelCount = panels.size();
             for (int i = 0; i < panelCount; i++) {
                 CategoryPanel panel = panels.get(i);
                 if (!searchQuery.isEmpty() && !panel.hasMatches()) continue;
-                panel.renderNanoVG(vg, col, paint, mX, mY, headerColor, fontColor, accentColor, descOut, w, h);
+                panel.render(mX, mY, headerColor, fontColor, accentColor, descOut, w, h);
             }
             if (configPanel != null) {
                 configPanel.setEmbedded(false, 200);
-                configPanel.renderNanoVG(vg, col, paint, mX, mY, headerColor, fontColor, accentColor, descOut, w, h);
+                configPanel.render(mX, mY, headerColor, fontColor, accentColor, descOut, w, h);
             }
         }
         hoveredDescription = descOut[0];
 
-        renderTooltipNvg(vg, col, paint, mX, mY, headerColor, fontColor, w, h);
+        renderTooltip(mX, mY, headerColor, fontColor, w, h);
 
-        if (vg > 0) {
-            if (Renderer2D.isMobileActive()) {
-                Renderer2D.getMobile().end();
-            }
-            NanoVG.nvgRestore(vg);
-        } else if (Renderer2D.isMobileActive()) {
-            Renderer2D.getMobile().end();
-        } else {
-            Renderer2D.getBlaze3D().end();
-        }
+        r2d.end();
     }
 
-    private void renderCornerImages(long vg, NVGPaint paint, float w, float h) {
-        if (!ClickGuiSettings.renderImages.getValue()) return;
-        if (vg <= 0) return;
-
-        float alpha = ClickGuiSettings.imageOpacity.getValue().floatValue() * openProgress;
-        if (alpha <= 0.001f) return;
-
-        boolean withBg = ClickGuiSettings.imageBackground.getValue();
-        leftTexId = loadSideTexture(vg, leftTexId, leftTexWithBg, withBg, true);
-        leftTexWithBg = withBg;
-        rightTexId = loadSideTexture(vg, rightTexId, rightTexWithBg, withBg, false);
-        rightTexWithBg = withBg;
-
-        if (leftTexId > 0) {
-            NanoVG.nvgImageSize(vg, leftTexId, imgWBuf, imgHBuf);
-            float nativeW = imgWBuf[0] > 0 ? imgWBuf[0] : 160f;
-            float nativeH = imgHBuf[0] > 0 ? imgHBuf[0] : 240f;
-            float aspect = nativeW / nativeH;
-
-            float drawH = Math.min(220f, h * 0.45f);
-            float drawW = drawH * aspect;
-            NvgUtil.drawImage(vg, paint, leftTexId, 0f, h - drawH, drawW, drawH, alpha);
-        }
-
-        if (rightTexId > 0) {
-            NanoVG.nvgImageSize(vg, rightTexId, imgWBuf, imgHBuf);
-            float nativeW = imgWBuf[0] > 0 ? imgWBuf[0] : 160f;
-            float nativeH = imgHBuf[0] > 0 ? imgHBuf[0] : 240f;
-            float aspect = nativeW / nativeH;
-
-            float drawH = Math.min(220f, h * 0.45f);
-            float drawW = drawH * aspect;
-            NvgUtil.drawImage(vg, paint, rightTexId, w - drawW, h - drawH, drawW, drawH, alpha);
-        }
-    }
-
-    private int loadSideTexture(long vg, int currentId, boolean currentWithBg, boolean withBg, boolean left) {
-        if (vg <= 0) return -1;
-        if (currentId != -1 && currentWithBg == withBg) {
-            return currentId;
-        }
-        if (currentId > 0) {
-            NanoVG.nvgDeleteImage(vg, currentId);
-        }
-        String path = left
-                ? (withBg ? "/assets/respect/textures/left.jpg" : "/assets/respect/textures/left.png")
-                : (withBg ? "/assets/respect/textures/right.jpg" : "/assets/respect/textures/right.png");
-        int id = NvgUtil.loadTexture(vg, path);
-        if (id <= 0) {
-            id = NvgUtil.loadTexture(vg, left ? "/assets/respect/textures/corner_left.jpeg" : "/assets/respect/textures/corner_right.jpeg");
-        }
-        return id;
-    }
-
-    private void renderBackgroundNvg(long vg, NVGColor col, NVGPaint paint, float w, float h) {
+    private void renderBackground(float w, float h) {
         String bgMode = ClickGuiSettings.background.getValue();
         if ("Dim".equalsIgnoreCase(bgMode)) {
-            NvgUtil.setColor(col, 0x66000000);
-            NvgUtil.fillRect(vg, col, 0, 0, w, h);
+            NvgUtil.fillRect(0, 0, w, h, 0x66000000);
         }
     }
 
-    private void renderSearchBar(long vg, NVGColor col, float w) {
+    private void renderSearchBar(float w) {
         float barX = w / 2f - SEARCH_BAR_W / 2f;
         float barY = 5f;
         float r = GuiTheme.radius();
 
         GuiTheme theme = GuiTheme.current();
-        NvgUtil.setColor(col, searchFocused ? theme.textboxFocusBg : theme.textboxBg);
-        NvgUtil.fillRounded(vg, col, barX, barY, SEARCH_BAR_W, SEARCH_BAR_H, r);
-        NvgUtil.setColor(col, searchFocused ? (getAccentColor() | 0xFF000000) : theme.textboxBorder);
-        NvgUtil.strokeRounded(vg, col, barX - 0.5f, barY - 0.5f, SEARCH_BAR_W + 1f, SEARCH_BAR_H + 1f, r, 1f);
+        int bg = searchFocused ? theme.textboxFocusBg : theme.textboxBg;
+        NvgUtil.fillRounded(barX, barY, SEARCH_BAR_W, SEARCH_BAR_H, r, bg);
+
+        int border = searchFocused ? (getAccentColor() | 0xFF000000) : theme.textboxBorder;
+        NvgUtil.strokeRounded(barX - 0.5f, barY - 0.5f, SEARCH_BAR_W + 1f, SEARCH_BAR_H + 1f, r, 1f, border);
 
         String shown = searchFocused ? searchQuery + "_" : searchQuery;
         float textY = barY + (SEARCH_BAR_H - 10f) / 2f - 0.5f;
+        int textCol;
         if (shown.isEmpty()) {
             shown = "search modules...";
-            NvgUtil.setColor(col, NvgUtil.darken(theme.dimText, 0.45f));
+            textCol = NvgUtil.darken(theme.dimText, 0.45f);
         } else {
-            NvgUtil.setColor(col, searchQuery.isEmpty() ? NvgUtil.darken(theme.dimText, 0.2f) : (getFontColor() | 0xFF000000));
+            textCol = searchQuery.isEmpty() ? NvgUtil.darken(theme.dimText, 0.2f) : (getFontColor() | 0xFF000000);
         }
-        NvgUtil.drawText(vg, col, shown, barX + 7f, textY, 9.5f, NvgUtil.ALIGN_LEFT_TOP);
+        NvgUtil.drawText(shown, barX + 7f, textY, 9.5f, textCol, NvgUtil.ALIGN_LEFT_TOP);
 
         // Settings button in Windows mode
         float btnX = barX + SEARCH_BAR_W + 6f;
         float btnW = 68f;
-        NvgUtil.setColor(col, theme.textboxBg);
-        NvgUtil.fillRounded(vg, col, btnX, barY, btnW, SEARCH_BAR_H, r);
-        NvgUtil.setColor(col, theme.textboxBorder);
-        NvgUtil.strokeRounded(vg, col, btnX - 0.5f, barY - 0.5f, btnW + 1f, SEARCH_BAR_H + 1f, r, 1f);
-        kat.respect.b2.gui.entity.UIIcon.drawGear(vg, col, btnX + 10f, barY + SEARCH_BAR_H * 0.5f, 9f, getFontColor() | 0xFF000000);
-        NvgUtil.setColor(col, getFontColor() | 0xFF000000);
-        NvgUtil.drawText(vg, col, "Settings", btnX + 19f, textY, 9.0f, NvgUtil.ALIGN_LEFT_TOP);
+        NvgUtil.fillRounded(btnX, barY, btnW, SEARCH_BAR_H, r, theme.textboxBg);
+        NvgUtil.strokeRounded(btnX - 0.5f, barY - 0.5f, btnW + 1f, SEARCH_BAR_H + 1f, r, 1f, theme.textboxBorder);
+        kat.respect.b2.gui.entity.UIIcon.drawGear(btnX + 10f, barY + SEARCH_BAR_H * 0.5f, 9f, getFontColor() | 0xFF000000);
+        NvgUtil.drawText("Settings", btnX + 19f, textY, 9.0f, getFontColor() | 0xFF000000, NvgUtil.ALIGN_LEFT_TOP);
     }
 
     private boolean isInsideSettingsBtn(float mouseX, float mouseY) {
@@ -404,7 +294,7 @@ public class ClickGuiScreen extends Screen {
         panelMode.applySearchFilter(searchQuery);
     }
 
-    private void renderTooltipNvg(long vg, NVGColor col, NVGPaint paint, float mX, float mY, int headerColor, int fontColor, float w, float h) {
+    private void renderTooltip(float mX, float mY, int headerColor, int fontColor, float w, float h) {
         if (hoveredDescription == null || hoveredDescription.isEmpty()) return;
         String mode = ClickGuiSettings.descriptions.getValue();
         if ("Off".equalsIgnoreCase(mode)) return;
@@ -412,7 +302,7 @@ public class ClickGuiScreen extends Screen {
         float size = 9.0f;
         if (!hoveredDescription.equals(cachedTooltip)) {
             cachedTooltip = hoveredDescription;
-            cachedTooltipWidth = NvgUtil.textWidth(vg, hoveredDescription, size);
+            cachedTooltipWidth = NvgUtil.textWidth(hoveredDescription, size);
         }
         float textW = cachedTooltipWidth;
         float pad = 4.0f;
@@ -427,14 +317,9 @@ public class ClickGuiScreen extends Screen {
 
         GuiTheme theme = GuiTheme.current();
         float r = GuiTheme.radius();
-        NvgUtil.setColor(col, NvgUtil.withAlpha(theme.panelBg, 0xF0));
-        NvgUtil.fillRounded(vg, col, x, y, boxW, boxH, r);
-
-        NvgUtil.setColor(col, GuiTheme.SURFACE_BORDER);
-        NvgUtil.strokeRounded(vg, col, x - 0.5f, y - 0.5f, boxW + 1f, boxH + 1f, r, 1.0f);
-
-        NvgUtil.setColor(col, fontColor | 0xFF000000);
-        NvgUtil.drawText(vg, col, hoveredDescription, x + pad, y + 3.5f, size, NvgUtil.ALIGN_LEFT_TOP);
+        NvgUtil.fillRounded(x, y, boxW, boxH, r, NvgUtil.withAlpha(theme.panelBg, 0xF0));
+        NvgUtil.strokeRounded(x - 0.5f, y - 0.5f, boxW + 1f, boxH + 1f, r, 1.0f, GuiTheme.SURFACE_BORDER);
+        NvgUtil.drawText(hoveredDescription, x + pad, y + 3.5f, size, fontColor | 0xFF000000, NvgUtil.ALIGN_LEFT_TOP);
     }
 
     @Override

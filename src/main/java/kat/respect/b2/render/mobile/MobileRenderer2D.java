@@ -124,6 +124,18 @@ public class MobileRenderer2D implements IRenderer2D {
         }
     }
 
+    @Override
+    public void drawLine(float x1, float y1, float x2, float y2, float lineW, int argb) {
+        float dx = x2 - x1;
+        float dy = y2 - y1;
+        float len = (float) Math.hypot(dx, dy);
+        if (len <= 0.001f) return;
+        float angle = (float) Math.atan2(dy, dx);
+        Matrix4f lineModel = new Matrix4f(currentModel).translate(x1, y1, 0f).rotateZ(angle);
+        draw2D.rect(lineModel, 0f, -lineW * 0.5f, len, lineW, lineW * 0.5f, applyAlpha(argb));
+    }
+
+    @Override
     public void liquidGlass(float x, float y, float w, float h, float radius, int tint, float refractionStrength) {
         draw2D.liquidGlass(currentModel, x, y, w, h, radius, applyAlpha(tint), refractionStrength);
     }

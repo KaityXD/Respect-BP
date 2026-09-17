@@ -15,8 +15,6 @@ dependencies {
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
 
     compileOnly project(':')
-
-    compileOnly "org.lwjgl:lwjgl-nanovg:3.4.1"
 }
 
 tasks.withType(JavaCompile).configureEach {

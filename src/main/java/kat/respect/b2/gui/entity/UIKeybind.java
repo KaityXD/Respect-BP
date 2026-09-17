@@ -6,8 +6,7 @@ import kat.respect.b2.module.setting.KeySetting;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import org.lwjgl.glfw.GLFW;
-import org.lwjgl.nanovg.NVGColor;
-import org.lwjgl.nanovg.NVGPaint;
+
 
 import java.util.function.Consumer;
 
@@ -62,16 +61,15 @@ public class UIKeybind extends UIEntity {
     }
 
     @Override
-    protected void renderSelf(long vg, NVGColor col, NVGPaint paint, float mouseX, float mouseY) {
+    protected void renderSelf(float mouseX, float mouseY) {
         GuiTheme theme = GuiTheme.current();
         int fontColor = theme.fontColor | 0xFF000000;
         int accentColor = theme.accentColor | 0xFF000000;
 
-        NvgUtil.setColor(col, fontColor);
-        NvgUtil.drawText(vg, col, label, x, y + 4f, 9.5f, NvgUtil.ALIGN_LEFT_TOP);
+        NvgUtil.drawText(label, x, y + 4f, 9.5f, fontColor, NvgUtil.ALIGN_LEFT_TOP);
 
         String text = listening ? "Listening..." : getKeyName();
-        float textW = NvgUtil.textWidth(vg, text, 9.0f);
+        float textW = NvgUtil.textWidth(text, 9.0f);
         float pillW = Math.max(45f, textW + 16f);
         float pillH = 16f;
         float pillX = x + width - pillW;
@@ -82,16 +80,13 @@ public class UIKeybind extends UIEntity {
         float hoverP = anim("hover", pillHover ? 1.0f : 0.0f, 14.0f);
 
         int pillBg = listening ? 0xFF352B4D : NvgUtil.lerpColor(0xFF222033, 0xFF2A2840, hoverP);
-        NvgUtil.setColor(col, pillBg);
-        NvgUtil.fillRounded(vg, col, pillX, pillY, pillW, pillH, pillR);
+        NvgUtil.fillRounded(pillX, pillY, pillW, pillH, pillR, pillBg);
 
         int borderCol = listening ? accentColor : NvgUtil.lerpColor(0x20FFFFFF, NvgUtil.withAlpha(accentColor, 0x88), hoverP);
-        NvgUtil.setColor(col, borderCol);
-        NvgUtil.strokeRounded(vg, col, pillX - 0.5f, pillY - 0.5f, pillW + 1f, pillH + 1f, pillR, 1.0f);
+        NvgUtil.strokeRounded(pillX - 0.5f, pillY - 0.5f, pillW + 1f, pillH + 1f, pillR, 1.0f, borderCol);
 
         int textColor = listening ? 0xFFFCD34D : (keyCode != GLFW.GLFW_KEY_UNKNOWN ? accentColor : 0x88FFFFFF);
-        NvgUtil.setColor(col, textColor);
-        NvgUtil.drawText(vg, col, text, pillX + pillW * 0.5f, pillY + 3.5f, 9.0f, NvgUtil.ALIGN_CENTER_TOP);
+        NvgUtil.drawText(text, pillX + pillW * 0.5f, pillY + 3.5f, 9.0f, textColor, NvgUtil.ALIGN_CENTER_TOP);
     }
 
     private void stopListening() {

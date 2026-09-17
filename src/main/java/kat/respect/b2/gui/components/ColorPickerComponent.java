@@ -4,12 +4,8 @@ import kat.respect.b2.gui.GuiTheme;
 import kat.respect.b2.gui.NvgUtil;
 import kat.respect.b2.gui.SettingComponent;
 import kat.respect.b2.module.setting.ColorSetting;
-import net.minecraft.client.input.MouseButtonEvent;
-import org.lwjgl.nanovg.NVGColor;
-import org.lwjgl.nanovg.NVGPaint;
-import org.lwjgl.nanovg.NanoVG;
-
 import kat.respect.b2.util.ColorUtil;
+import net.minecraft.client.input.MouseButtonEvent;
 
 public class ColorPickerComponent extends SettingComponent {
     private static final float BOX_MARGIN = 6f;
@@ -34,7 +30,7 @@ public class ColorPickerComponent extends SettingComponent {
     }
 
     @Override
-    public void renderNanoVG(long vg, NVGColor col, NVGPaint paint, float mouseX, float mouseY, int fontColor, int accentColor) {
+    public void render(float mouseX, float mouseY, int fontColor, int accentColor) {
         boolean hovered = isHovered(mouseX, mouseY);
         ColorSetting cs = getSetting();
         int argb = cs.getValue();
@@ -50,28 +46,22 @@ public class ColorPickerComponent extends SettingComponent {
         float bright = hsb[2];
 
         if (hovered) {
-            NvgUtil.setColor(col, GuiTheme.current().pickerBg);
-            NvgUtil.fillRounded(vg, col, x, y, width, getHeight(), GuiTheme.radius());
+            NvgUtil.fillRounded(x, y, width, getHeight(), GuiTheme.radius(), GuiTheme.current().pickerBg);
         }
 
-        NvgUtil.setColor(col, fontColor | 0xFF000000);
-        NvgUtil.drawText(vg, col, cs.getName(), x + 10f, y + 4.5f, 9.0f, NvgUtil.ALIGN_LEFT_TOP);
+        NvgUtil.drawText(cs.getName(), x + 10f, y + 4.5f, 9.0f, fontColor | 0xFF000000, NvgUtil.ALIGN_LEFT_TOP);
 
         float swatchX = x + width - 24f;
         float swatchY = y + 4f;
 
         if (expanded) {
-            NvgUtil.setColor(col, 0x90FFFFFF);
-            NvgUtil.drawChevronDown(vg, col, swatchX - 7f, y + 9f, 2.5f);
+            NvgUtil.drawChevronDown(swatchX - 7f, y + 9f, 2.5f, 0x90FFFFFF);
         } else {
-            NvgUtil.setColor(col, 0x60FFFFFF);
-            NvgUtil.drawChevronRight(vg, col, swatchX - 7f, y + 9f, 2.5f);
+            NvgUtil.drawChevronRight(swatchX - 7f, y + 9f, 2.5f, 0x60FFFFFF);
         }
 
-        NvgUtil.setColor(col, GuiTheme.current().pickerBorder);
-        NvgUtil.strokeRect(vg, col, swatchX - 1f, swatchY - 1f, 18f, 11f, 1f);
-        NvgUtil.setColor(col, argb);
-        NvgUtil.fillRect(vg, col, swatchX, swatchY, 16f, 9f);
+        NvgUtil.strokeRect(swatchX - 1f, swatchY - 1f, 18f, 11f, 1f, GuiTheme.current().pickerBorder);
+        NvgUtil.fillRect(swatchX, swatchY, 16f, 9f, argb);
 
         if (!expanded) return;
 
@@ -83,60 +73,36 @@ public class ColorPickerComponent extends SettingComponent {
         int solidRGB = ColorUtil.hsbToRgb(hue, 1f, 1f) & 0xFFFFFF;
         int pickRGB = ColorUtil.hsbToRgb(hue, sat, bright) & 0xFFFFFF;
 
-        NvgUtil.save(vg);
-        NvgUtil.intersectScissor(vg, sx, sbY, boxW, sbH);
+        NvgUtil.save();
+        NvgUtil.intersectScissor(sx, sbY, boxW, sbH);
 
-        NvgUtil.setColor(col, 0xFF000000 | solidRGB);
-        NvgUtil.fillRect(vg, col, sx, sbY, boxW, sbH);
+        NvgUtil.fillRect(sx, sbY, boxW, sbH, 0xFF000000 | solidRGB);
+        NvgUtil.fillGradient(sx, sbY, boxW, sbH, 0f, 0xFFFFFFFF, 0x00FFFFFF, false);
+        NvgUtil.fillGradient(sx, sbY, boxW, sbH, 0f, 0x00000000, 0xFF000000, true);
 
-        NVGColor c1 = NVGColor.malloc();
-        NVGColor c2 = NVGColor.malloc();
-        try {
-            NvgUtil.setColor(c1, 0xFFFFFFFF);
-            NvgUtil.setColor(c2, 0x00FFFFFF);
-            NvgUtil.fillGradient(vg, paint, c1, c2, sx, sbY, boxW, sbH, 0, false);
+        NvgUtil.restore();
 
-            NvgUtil.setColor(c1, 0x00000000);
-            NvgUtil.setColor(c2, 0xFF000000);
-            NvgUtil.fillGradient(vg, paint, c1, c2, sx, sbY, boxW, sbH, 0, true);
-        } finally {
-            c1.free();
-            c2.free();
-        }
-        NvgUtil.restore(vg);
-
-        NvgUtil.setColor(col, GuiTheme.current().pickerBorder);
-        NvgUtil.strokeRect(vg, col, sx - 0.5f, sbY - 0.5f, boxW + 1f, sbH + 1f, 1f);
+        NvgUtil.strokeRect(sx - 0.5f, sbY - 0.5f, boxW + 1f, sbH + 1f, 1f, GuiTheme.current().pickerBorder);
 
         float cursorX = sx + sat * boxW;
         float cursorY = sbY + (1f - bright) * sbH;
-        NvgUtil.setColor(col, 0xFFFFFFFF);
-        NvgUtil.strokeRect(vg, col, cursorX - 2.5f, cursorY - 2.5f, 5f, 5f, 1.2f);
+        NvgUtil.strokeRect(cursorX - 2.5f, cursorY - 2.5f, 5f, 5f, 1.2f, 0xFFFFFFFF);
 
         float hueY = sbY + sbH + 6f;
         float hueH = 10f;
         int segments = 6;
         float segW = boxW / segments;
-        NVGColor h1 = NVGColor.malloc();
-        NVGColor h2 = NVGColor.malloc();
-        try {
-            for (int i = 0; i < segments; i++) {
-                float hue0 = (float) i / segments;
-                float hue1 = (float) (i + 1) / segments;
-                NvgUtil.setColor(h1, 0xFF000000 | (ColorUtil.hsbToRgb(hue0, 1f, 1f) & 0xFFFFFF));
-                NvgUtil.setColor(h2, 0xFF000000 | (ColorUtil.hsbToRgb(hue1, 1f, 1f) & 0xFFFFFF));
-                NvgUtil.fillGradient(vg, paint, h1, h2, sx + i * segW, hueY, segW, hueH, 0, false);
-            }
-        } finally {
-            h1.free();
-            h2.free();
+        for (int i = 0; i < segments; i++) {
+            float hue0 = (float) i / segments;
+            float hue1 = (float) (i + 1) / segments;
+            int h1 = 0xFF000000 | (ColorUtil.hsbToRgb(hue0, 1f, 1f) & 0xFFFFFF);
+            int h2 = 0xFF000000 | (ColorUtil.hsbToRgb(hue1, 1f, 1f) & 0xFFFFFF);
+            NvgUtil.fillGradient(sx + i * segW, hueY, segW, hueH, 0f, h1, h2, false);
         }
-        NvgUtil.setColor(col, GuiTheme.current().pickerBorder);
-        NvgUtil.strokeRect(vg, col, sx - 0.5f, hueY - 0.5f, boxW + 1f, hueH + 1f, 1f);
+        NvgUtil.strokeRect(sx - 0.5f, hueY - 0.5f, boxW + 1f, hueH + 1f, 1f, GuiTheme.current().pickerBorder);
 
         float hueIndicatorX = sx + hue * boxW;
-        NvgUtil.setColor(col, 0xFFFFFFFF);
-        NvgUtil.fillRect(vg, col, hueIndicatorX - 1f, hueY - 1f, 2f, hueH + 2f);
+        NvgUtil.fillRect(hueIndicatorX - 1f, hueY - 1f, 2f, hueH + 2f, 0xFFFFFFFF);
 
         float alphaY = hueY + hueH + 6f;
         float alphaH = 10f;
@@ -144,19 +110,14 @@ public class ColorPickerComponent extends SettingComponent {
         int strips = 10;
         float stripW = boxW / strips;
         for (int i = 0; i < strips; i++) {
-            NvgUtil.setColor(col, (i % 2 == 0) ? 0xFF888899 : 0xFFBBBBCC);
-            NvgUtil.fillRect(vg, col, sx + i * stripW, alphaY, stripW, alphaH);
+            NvgUtil.fillRect(sx + i * stripW, alphaY, stripW, alphaH, (i % 2 == 0) ? 0xFF888899 : 0xFFBBBBCC);
         }
 
-        NvgUtil.setColor(col, 0xFF000000 | pickRGB, a / 255f);
-        NvgUtil.fillRect(vg, col, sx, alphaY, boxW, alphaH);
-
-        NvgUtil.setColor(col, GuiTheme.current().pickerBorder);
-        NvgUtil.strokeRect(vg, col, sx - 0.5f, alphaY - 0.5f, boxW + 1f, alphaH + 1f, 1f);
+        NvgUtil.fillRect(sx, alphaY, boxW, alphaH, NvgUtil.withAlpha(0xFF000000 | pickRGB, a));
+        NvgUtil.strokeRect(sx - 0.5f, alphaY - 0.5f, boxW + 1f, alphaH + 1f, 1f, GuiTheme.current().pickerBorder);
 
         float alphaIndicatorX = sx + (a / 255f) * boxW;
-        NvgUtil.setColor(col, 0xFFFFFFFF);
-        NvgUtil.fillRect(vg, col, alphaIndicatorX - 1f, alphaY - 1f, 2f, alphaH + 2f);
+        NvgUtil.fillRect(alphaIndicatorX - 1f, alphaY - 1f, 2f, alphaH + 2f, 0xFFFFFFFF);
     }
 
     private void updateColor(ColorSetting cs, float h, float s, float b, int a) {

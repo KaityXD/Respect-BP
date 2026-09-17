@@ -4,16 +4,9 @@ import kat.respect.b2.gui.GuiTheme;
 import kat.respect.b2.gui.NvgUtil;
 import kat.respect.b2.module.setting.ColorSetting;
 import net.minecraft.client.input.MouseButtonEvent;
-import org.lwjgl.nanovg.NVGColor;
-import org.lwjgl.nanovg.NVGPaint;
-
 import kat.respect.b2.util.ColorUtil;
-import java.util.function.Consumer;
 
 public class UIColorPicker extends UIEntity {
-
-    private static final NVGColor SHARED_C1 = NVGColor.create();
-    private static final NVGColor SHARED_C2 = NVGColor.create();
 
     private final ColorSetting setting;
     private boolean expanded = false;
@@ -36,7 +29,7 @@ public class UIColorPicker extends UIEntity {
     }
 
     @Override
-    protected void renderSelf(long vg, NVGColor col, NVGPaint paint, float mouseX, float mouseY) {
+    protected void renderSelf(float mouseX, float mouseY) {
         this.height = expanded ? 116f : 22f;
 
         GuiTheme theme = GuiTheme.current();
@@ -53,18 +46,15 @@ public class UIColorPicker extends UIEntity {
         float sat = hsb[1];
         float bright = hsb[2];
 
-        NvgUtil.setColor(col, fontColor);
-        NvgUtil.drawText(vg, col, setting.getName(), x, y + 4f, 9.5f, NvgUtil.ALIGN_LEFT_TOP);
+        NvgUtil.drawText(setting.getName(), x, y + 4f, 9.5f, fontColor, NvgUtil.ALIGN_LEFT_TOP);
 
         float swatchW = 28f;
         float swatchH = 14f;
         float swatchX = x + width - swatchW;
         float swatchY = y + 3f;
 
-        NvgUtil.setColor(col, argb);
-        NvgUtil.fillRounded(vg, col, swatchX, swatchY, swatchW, swatchH, 3f);
-        NvgUtil.setColor(col, 0x30FFFFFF);
-        NvgUtil.strokeRounded(vg, col, swatchX - 0.5f, swatchY - 0.5f, swatchW + 1f, swatchH + 1f, 3f, 1f);
+        NvgUtil.fillRounded(swatchX, swatchY, swatchW, swatchH, 3f, argb);
+        NvgUtil.strokeRounded(swatchX - 0.5f, swatchY - 0.5f, swatchW + 1f, swatchH + 1f, 3f, 1f, 0x30FFFFFF);
 
         if (!expanded) return;
 
@@ -74,48 +64,31 @@ public class UIColorPicker extends UIEntity {
 
         int solidRGB = ColorUtil.hsbToRgb(hue, 1f, 1f) & 0xFFFFFF;
 
-        NvgUtil.setColor(col, 0xFF000000 | solidRGB);
-        NvgUtil.fillRounded(vg, col, x, sbY, boxW, sbH, 3f);
-
-        NvgUtil.setColor(SHARED_C1, 0xFFFFFFFF);
-        NvgUtil.setColor(SHARED_C2, 0x00FFFFFF);
-        NvgUtil.fillGradient(vg, paint, SHARED_C1, SHARED_C2, x, sbY, boxW, sbH, 3f, false);
-
-        NvgUtil.setColor(SHARED_C1, 0x00000000);
-        NvgUtil.setColor(SHARED_C2, 0xFF000000);
-        NvgUtil.fillGradient(vg, paint, SHARED_C1, SHARED_C2, x, sbY, boxW, sbH, 3f, true);
+        NvgUtil.fillRounded(x, sbY, boxW, sbH, 3f, 0xFF000000 | solidRGB);
+        NvgUtil.fillGradient(x, sbY, boxW, sbH, 3f, 0xFFFFFFFF, 0x00FFFFFF, false);
+        NvgUtil.fillGradient(x, sbY, boxW, sbH, 3f, 0x00000000, 0xFF000000, true);
 
         float curX = x + sat * boxW;
         float curY = sbY + (1f - bright) * sbH;
-        NvgUtil.setColor(col, 0xFF000000);
-        NvgUtil.strokeCircle(vg, col, curX, curY, 3.5f, 1.5f);
-        NvgUtil.setColor(col, 0xFFFFFFFF);
-        NvgUtil.strokeCircle(vg, col, curX, curY, 3f, 1f);
+        NvgUtil.strokeCircle(curX, curY, 3.5f, 1.5f, 0xFF000000);
+        NvgUtil.strokeCircle(curX, curY, 3f, 1f, 0xFFFFFFFF);
 
         float hueY = sbY + sbH + 6f;
         float barH = 8f;
         float hueSegmentW = boxW / 6f;
         int[] rainbow = { 0xFFFF0000, 0xFFFFFF00, 0xFF00FF00, 0xFF00FFFF, 0xFF0000FF, 0xFFFF00FF, 0xFFFF0000 };
         for (int i = 0; i < 6; i++) {
-            NvgUtil.setColor(SHARED_C1, rainbow[i]);
-            NvgUtil.setColor(SHARED_C2, rainbow[i + 1]);
-            NvgUtil.fillGradient(vg, paint, SHARED_C1, SHARED_C2, x + i * hueSegmentW, hueY, hueSegmentW + 0.5f, barH, 0f, false);
+            NvgUtil.fillGradient(x + i * hueSegmentW, hueY, hueSegmentW + 0.5f, barH, 0f, rainbow[i], rainbow[i + 1], false);
         }
         float hueCursorX = x + hue * boxW;
-        NvgUtil.setColor(col, 0xFFFFFFFF);
-        NvgUtil.strokeRounded(vg, col, hueCursorX - 2f, hueY - 1f, 4f, barH + 2f, 2f, 1.2f);
+        NvgUtil.strokeRounded(hueCursorX - 2f, hueY - 1f, 4f, barH + 2f, 2f, 1.2f, 0xFFFFFFFF);
 
         float alphaY = hueY + barH + 4f;
-        NvgUtil.setColor(col, 0xFF181628);
-        NvgUtil.fillRounded(vg, col, x, alphaY, boxW, barH, 2f);
-
-        NvgUtil.setColor(SHARED_C1, 0x00FFFFFF & argb);
-        NvgUtil.setColor(SHARED_C2, 0xFF000000 | (argb & 0xFFFFFF));
-        NvgUtil.fillGradient(vg, paint, SHARED_C1, SHARED_C2, x, alphaY, boxW, barH, 2f, false);
+        NvgUtil.fillRounded(x, alphaY, boxW, barH, 2f, 0xFF181628);
+        NvgUtil.fillGradient(x, alphaY, boxW, barH, 2f, 0x00FFFFFF & argb, 0xFF000000 | (argb & 0xFFFFFF), false);
 
         float alphaCursorX = x + (a / 255f) * boxW;
-        NvgUtil.setColor(col, 0xFFFFFFFF);
-        NvgUtil.strokeRounded(vg, col, alphaCursorX - 2f, alphaY - 1f, 4f, barH + 2f, 2f, 1.2f);
+        NvgUtil.strokeRounded(alphaCursorX - 2f, alphaY - 1f, 4f, barH + 2f, 2f, 1.2f, 0xFFFFFFFF);
     }
 
     private void updatePicker(float mouseX, float mouseY) {

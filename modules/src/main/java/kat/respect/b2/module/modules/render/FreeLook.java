@@ -4,7 +4,7 @@ import kat.respect.b2.bridge.FreeLookBridge;
 import kat.respect.b2.event.EventHandler;
 import kat.respect.b2.event.events.ClickAttackEvent;
 import kat.respect.b2.event.events.ItemUseEvent;
-import kat.respect.b2.event.events.OverlayRenderEvent;
+import kat.respect.b2.event.events.Render2DEvent;
 import kat.respect.b2.event.events.TickEvent;
 import kat.respect.b2.gui.NvgUtil;
 import kat.respect.b2.module.Category;
@@ -588,7 +588,7 @@ public class FreeLook extends Module implements FreeLookBridge.Hook {
     }
 
     @EventHandler
-    public void onOverlay(OverlayRenderEvent event) {
+    public void onRender2D(Render2DEvent event) {
         if (!isCameraActive() || !bodyReticle.getValue() || mc.player == null) return;
 
         // Rendered-frame body state so the reticle stays locked to the drawn body while moving.
@@ -601,19 +601,18 @@ public class FreeLook extends Module implements FreeLookBridge.Hook {
         float[] pt = ProjectionUtil.worldToScreen(aimTarget.x, aimTarget.y, aimTarget.z);
         if (pt == null) return;
 
-        long vg = event.getVg();
         int col = reticleColor.getValue();
 
         // Subtle outer tactical ring
         float r = 7.0f;
-        NvgUtil.strokeRounded(vg, pt[0] - r, pt[1] - r, r * 2f, r * 2f, r, 1.0f, NvgUtil.withAlpha(col, 160));
+        NvgUtil.strokeRounded(pt[0] - r, pt[1] - r, r * 2f, r * 2f, r, 1.0f, NvgUtil.withAlpha(col, 160));
         // Center point
-        NvgUtil.fillCircle(vg, pt[0], pt[1], 1.8f, col);
+        NvgUtil.fillCircle(pt[0], pt[1], 1.8f, col);
         // 4 crosshair ticks
-        NvgUtil.drawLine(vg, pt[0] - 11f, pt[1], pt[0] - 5f, pt[1], 1.2f, col);
-        NvgUtil.drawLine(vg, pt[0] + 5f, pt[1], pt[0] + 11f, pt[1], 1.2f, col);
-        NvgUtil.drawLine(vg, pt[0], pt[1] - 11f, pt[0], pt[1] - 5f, 1.2f, col);
-        NvgUtil.drawLine(vg, pt[0], pt[1] + 5f, pt[0], pt[1] + 11f, 1.2f, col);
+        NvgUtil.drawLine(pt[0] - 11f, pt[1], pt[0] - 5f, pt[1], 1.2f, col);
+        NvgUtil.drawLine(pt[0] + 5f, pt[1], pt[0] + 11f, pt[1], 1.2f, col);
+        NvgUtil.drawLine(pt[0], pt[1] - 11f, pt[0], pt[1] - 5f, 1.2f, col);
+        NvgUtil.drawLine(pt[0], pt[1] + 5f, pt[0], pt[1] + 11f, 1.2f, col);
 
         if (showAngle.getValue()) {
             float dYaw = Math.abs(RotationHandler.getAngleDifference(cameraYaw, bodyYaw));
@@ -622,15 +621,15 @@ public class FreeLook extends Module implements FreeLookBridge.Hook {
 
             String tag = String.format("Aim: %.0f°", totalAngle);
             float fontSize = 9.0f;
-            float textW = NvgUtil.textWidth(vg, tag, fontSize);
+            float textW = NvgUtil.textWidth(tag, fontSize);
             float badgeW = textW + 8f;
             float badgeH = 13f;
             float badgeX = pt[0] - badgeW / 2f;
             float badgeY = pt[1] + 10f;
 
-            NvgUtil.fillRounded(vg, badgeX, badgeY, badgeW, badgeH, 3.0f, NvgUtil.withAlpha(0x000000, 160));
-            NvgUtil.strokeRounded(vg, badgeX, badgeY, badgeW, badgeH, 3.0f, 1.0f, NvgUtil.withAlpha(col, 180));
-            NvgUtil.drawText(vg, tag, badgeX + 4f, badgeY + 1.5f, fontSize, NvgUtil.withAlpha(0xFFFFFF, 240), NvgUtil.ALIGN_LEFT_TOP);
+            NvgUtil.fillRounded(badgeX, badgeY, badgeW, badgeH, 3.0f, NvgUtil.withAlpha(0x000000, 160));
+            NvgUtil.strokeRounded(badgeX, badgeY, badgeW, badgeH, 3.0f, 1.0f, NvgUtil.withAlpha(col, 180));
+            NvgUtil.drawText(tag, badgeX + 4f, badgeY + 1.5f, fontSize, NvgUtil.withAlpha(0xFFFFFF, 240), NvgUtil.ALIGN_LEFT_TOP);
         }
     }
 

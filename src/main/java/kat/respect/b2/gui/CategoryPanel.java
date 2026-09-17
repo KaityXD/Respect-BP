@@ -1,16 +1,14 @@
 package kat.respect.b2.gui;
 
+import kat.respect.b2.bridge.ClickGuiSettings;
+import kat.respect.b2.gui.entity.UIIcon;
 import kat.respect.b2.module.Category;
 import kat.respect.b2.module.Module;
 import kat.respect.b2.module.ModuleManager;
-import kat.respect.b2.bridge.ClickGuiSettings;
 import kat.respect.b2.render.Renderer2D;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
-import org.lwjgl.nanovg.NVGColor;
-import org.lwjgl.nanovg.NVGPaint;
-import org.lwjgl.nanovg.NanoVG;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -151,7 +149,7 @@ public class CategoryPanel {
         if (y > screenH - headerH - 4) y = Math.max(ClickGuiScreen.PANELS_TOP, (int) (screenH - headerH - 4));
     }
 
-    public void renderNanoVG(long vg, NVGColor col, NVGPaint paint, float mouseX, float mouseY, int headerColor, int fontColor, int accentColor, String hoveredDescriptionOut[], float screenW, float screenH) {
+    public void render(float mouseX, float mouseY, int headerColor, int fontColor, int accentColor, String hoveredDescriptionOut[], float screenW, float screenH) {
         if (dragging) {
             x = (int) (mouseX - dragOffsetX);
             y = (int) (mouseY - dragOffsetY);
@@ -171,7 +169,7 @@ public class CategoryPanel {
         float panelH = headerH + Math.min(contentH, visibleContentH);
         boolean headerHovered = isHeaderHovered((int) mouseX, (int) mouseY);
 
-        NvgUtil.save(vg);
+        NvgUtil.save();
 
         GuiTheme theme = GuiTheme.current();
         float radius = GuiTheme.radius();
@@ -180,19 +178,15 @@ public class CategoryPanel {
         if (Renderer2D.isMobileActive() || ClickGuiSettings.mode.isMode("Glass") || ClickGuiSettings.background.isMode("Liquid Glass")) {
             int baseTint = (theme.panelBg & 0x00FFFFFF);
             int glassAlpha = Math.max(0x10, Math.min(0xFF, Math.round(0x75 * trans)));
-            NvgUtil.liquidGlass(vg, x, y, width, panelH, radius, (glassAlpha << 24) | baseTint, 14.0f);
+            NvgUtil.liquidGlass(x, y, width, panelH, radius, (glassAlpha << 24) | baseTint, 14.0f);
         } else {
-            NvgUtil.setColor(col, theme.panelBg);
-            NvgUtil.fillRounded(vg, col, x, y, width, panelH, radius);
+            NvgUtil.fillRounded(x, y, width, panelH, radius, theme.panelBg);
         }
-        NvgUtil.setColor(col, GuiTheme.BORDER);
-        NvgUtil.strokeRounded(vg, col, x - 0.5f, y - 0.5f, width + 1f, panelH + 1f, radius, 1f);
+        NvgUtil.strokeRounded(x - 0.5f, y - 0.5f, width + 1f, panelH + 1f, radius, 1f, GuiTheme.BORDER);
 
         int headerTint = NvgUtil.withAlpha(headerColor, headerHovered ? 0x74 : 0x50);
-        NvgUtil.setColor(col, headerTint);
-        NvgUtil.fillRoundedTop(vg, col, x, y, width, headerH, radius);
-        NvgUtil.setColor(col, accentColor | 0xFF000000);
-        NvgUtil.fillRect(vg, col, x + 1f, y + headerH - 1.5f, width - 2f, 1.5f);
+        NvgUtil.fillRoundedTop(x, y, width, headerH, radius, headerTint);
+        NvgUtil.fillRect(x + 1f, y + headerH - 1.5f, width - 2f, 1.5f, accentColor | 0xFF000000);
 
         float fontSize = headerH >= 22 ? 11.0f : (headerH >= 18 ? 10.2f : 9.5f);
         float textOffsetY = (headerH - fontSize) / 2f - 0.5f;
@@ -201,40 +195,36 @@ public class CategoryPanel {
         float iconCy = y + headerH * 0.5f;
         int iconCol = fontColor | 0xFF000000;
         switch (category) {
-            case COMBAT -> kat.respect.b2.gui.entity.UIIcon.drawSword(vg, col, iconCx, iconCy, 11f, iconCol);
-            case MOVEMENT -> kat.respect.b2.gui.entity.UIIcon.drawMovement(vg, col, iconCx, iconCy, 11f, iconCol);
-            case RENDER -> kat.respect.b2.gui.entity.UIIcon.drawEye(vg, col, iconCx, iconCy, 11f, iconCol);
-            case WORLD -> kat.respect.b2.gui.entity.UIIcon.drawCube(vg, col, iconCx, iconCy, 11f, iconCol);
-            case MISC -> kat.respect.b2.gui.entity.UIIcon.drawSliders(vg, col, iconCx, iconCy, 11f, iconCol);
-            case INTERFACE -> kat.respect.b2.gui.entity.UIIcon.drawInterface(vg, col, iconCx, iconCy, 11f, iconCol);
+            case COMBAT -> UIIcon.drawSword(iconCx, iconCy, 11f, iconCol);
+            case MOVEMENT -> UIIcon.drawMovement(iconCx, iconCy, 11f, iconCol);
+            case RENDER -> UIIcon.drawEye(iconCx, iconCy, 11f, iconCol);
+            case WORLD -> UIIcon.drawCube(iconCx, iconCy, 11f, iconCol);
+            case MISC -> UIIcon.drawSliders(iconCx, iconCy, 11f, iconCol);
+            case INTERFACE -> UIIcon.drawInterface(iconCx, iconCy, 11f, iconCol);
         }
 
-        NvgUtil.setColor(col, fontColor | 0xFF000000);
-        NvgUtil.drawText(vg, col, titleText, x + 24f, y + textOffsetY, fontSize, NvgUtil.ALIGN_LEFT_TOP);
+        NvgUtil.drawText(titleText, x + 24f, y + textOffsetY, fontSize, fontColor | 0xFF000000, NvgUtil.ALIGN_LEFT_TOP);
 
         if (ClickGuiSettings.showCounters.getValue()) {
-            float tagW = NvgUtil.textWidth(vg, cachedCounterTag, fontSize - 1f) + 8f;
+            float tagW = NvgUtil.textWidth(cachedCounterTag, fontSize - 1f) + 8f;
             float tagH = 12f;
             float tagX = x + width - tagW - 16f;
             float tagY = y + (headerH - tagH) * 0.5f;
 
-            NvgUtil.setColor(col, 0x18FFFFFF);
-            NvgUtil.fillRounded(vg, col, tagX, tagY, tagW, tagH, 3f);
-            NvgUtil.setColor(col, theme.dimText);
-            NvgUtil.drawText(vg, col, cachedCounterTag, tagX + tagW * 0.5f, tagY + 1.5f, fontSize - 1f, NvgUtil.ALIGN_CENTER_TOP);
+            NvgUtil.fillRounded(tagX, tagY, tagW, tagH, 3f, 0x18FFFFFF);
+            NvgUtil.drawText(cachedCounterTag, tagX + tagW * 0.5f, tagY + 1.5f, fontSize - 1f, theme.dimText, NvgUtil.ALIGN_CENTER_TOP);
         }
 
-        NvgUtil.setColor(col, theme.dimText);
         if (collapsed) {
-            NvgUtil.drawChevronRight(vg, col, x + width - 7f, y + headerH / 2f, 3f);
+            NvgUtil.drawChevronRight(x + width - 7f, y + headerH / 2f, 3f, theme.dimText);
         } else {
-            NvgUtil.drawChevronDown(vg, col, x + width - 7f, y + headerH / 2f, 3f);
+            NvgUtil.drawChevronDown(x + width - 7f, y + headerH / 2f, 3f, theme.dimText);
         }
 
         if (!collapsed && panelH > headerH) {
             float maxVisibleH = Math.min(contentH, visibleContentH);
             if (maxVisibleH > 0) {
-                NvgUtil.intersectScissor(vg, x, y + headerH, width, maxVisibleH);
+                NvgUtil.intersectScissor(x, y + headerH, width, maxVisibleH);
             }
 
             int currentY = y + headerH + scrollOffset;
@@ -242,7 +232,7 @@ public class CategoryPanel {
             for (int i = 0; i < btnCount; i++) {
                 ModuleButton button = buttons.get(i);
                 int buttonH = button.getHeight();
-                button.renderNanoVG(vg, col, paint, mouseX, mouseY, x, currentY, width, fontColor, accentColor);
+                button.render(mouseX, mouseY, x, currentY, width, fontColor, accentColor);
 
                 if (button.isHeaderHovered((int) mouseX, (int) mouseY, x, currentY, width)) {
                     hoveredDescriptionOut[0] = button.getModule().getDescription();
@@ -252,7 +242,7 @@ public class CategoryPanel {
             }
         }
 
-        NvgUtil.restore(vg);
+        NvgUtil.restore();
     }
 
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {

@@ -6,8 +6,7 @@ import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import org.lwjgl.glfw.GLFW;
-import org.lwjgl.nanovg.NVGColor;
-import org.lwjgl.nanovg.NVGPaint;
+
 
 import java.util.function.Consumer;
 
@@ -52,45 +51,40 @@ public class UITextInput extends UIEntity {
     }
 
     @Override
-    protected void renderSelf(long vg, NVGColor col, NVGPaint paint, float mouseX, float mouseY) {
+    protected void renderSelf(float mouseX, float mouseY) {
         float focusP = anim("focus", focused ? 1.0f : 0.0f, 16.0f);
         GuiTheme theme = GuiTheme.current();
         int accentColor = theme.accentColor | 0xFF000000;
 
         int curBg = NvgUtil.lerpColor(bg, 0xFF1E1C2E, focusP);
-        NvgUtil.setColor(col, curBg);
-        NvgUtil.fillRounded(vg, col, x, y, width, height, radius);
+        NvgUtil.fillRounded(x, y, width, height, radius, curBg);
 
         int curBorder = NvgUtil.lerpColor(border, accentColor, focusP);
-        NvgUtil.setColor(col, curBorder);
-        NvgUtil.strokeRounded(vg, col, x - 0.5f, y - 0.5f, width + 1f, height + 1f, radius, 1f);
+        NvgUtil.strokeRounded(x - 0.5f, y - 0.5f, width + 1f, height + 1f, radius, 1f, curBorder);
 
         float textX = x + 12f;
         if (hasSearchIcon) {
             float iconCx = x + 16f;
             float iconCy = y + height * 0.5f;
             int iconColor = NvgUtil.lerpColor(0x60FFFFFF, 0xFFFFFFFF, focusP);
-            UIIcon.drawSearch(vg, col, iconCx, iconCy, 12f, iconColor);
+            UIIcon.drawSearch(iconCx, iconCy, 12f, iconColor);
             textX = x + 32f;
         }
 
         float textY = y + (height - 10f) * 0.5f - 0.5f;
 
         if (text.isEmpty() && !focused) {
-            NvgUtil.setColor(col, 0x50FFFFFF);
-            NvgUtil.drawText(vg, col, placeholder, textX, textY, 10f, NvgUtil.ALIGN_LEFT_TOP);
+            NvgUtil.drawText(placeholder, textX, textY, 10f, 0x50FFFFFF, NvgUtil.ALIGN_LEFT_TOP);
         } else {
-            NvgUtil.setColor(col, 0xFFFFFFFF);
-            NvgUtil.drawText(vg, col, text, textX, textY, 10f, NvgUtil.ALIGN_LEFT_TOP);
+            NvgUtil.drawText(text, textX, textY, 10f, 0xFFFFFFFF, NvgUtil.ALIGN_LEFT_TOP);
 
             if (focused) {
                 long now = System.currentTimeMillis();
                 boolean showCaret = (now % 1000) < 500;
                 if (showCaret) {
-                    float textW = NvgUtil.textWidth(vg, text, 10f);
+                    float textW = NvgUtil.textWidth(text, 10f);
                     float caretX = textX + textW + 1.5f;
-                    NvgUtil.setColor(col, accentColor);
-                    NvgUtil.fillRect(vg, col, caretX, textY, 1.2f, 11f);
+                    NvgUtil.fillRect(caretX, textY, 1.2f, 11f, accentColor);
                 }
             }
         }
@@ -100,7 +94,7 @@ public class UITextInput extends UIEntity {
             float clearCy = y + height * 0.5f;
             boolean clearHover = mouseX >= clearCx - 8f && mouseX <= clearCx + 8f && mouseY >= clearCy - 8f && mouseY <= clearCy + 8f;
             int clearColor = clearHover ? 0xFFFFFFFF : 0x60FFFFFF;
-            UIIcon.drawClose(vg, col, clearCx, clearCy, 9f, clearColor);
+            UIIcon.drawClose(clearCx, clearCy, 9f, clearColor);
         }
     }
 

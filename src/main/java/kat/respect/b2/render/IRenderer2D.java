@@ -42,6 +42,12 @@ public interface IRenderer2D {
 
     void drawChevronRight(float cx, float cy, float size, int argb);
 
+    void drawLine(float x1, float y1, float x2, float y2, float lineW, int argb);
+
+    default void liquidGlass(float x, float y, float w, float h, float radius, int tint, float refractionStrength) {
+        fillRounded(x, y, w, h, radius, tint);
+    }
+
     int loadTexture(String resourcePath);
 
     void drawImage(int imgId, float x, float y, float w, float h, float alpha);

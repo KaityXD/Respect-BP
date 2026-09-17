@@ -81,7 +81,12 @@ public class MobileDraw2D {
     }
 
     public void beginFrame(Matrix4f proj) {
-        state = new MobileGlState();
+        if (inFrame) {
+            flush();
+        } else {
+            state = new MobileGlState();
+            inFrame = true;
+        }
         updateProjection(proj);
         z = 0f;
 
@@ -90,7 +95,6 @@ public class MobileDraw2D {
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
         glEnable(GL_DEPTH_TEST);
         glDepthFunc(GL_LEQUAL);
-        inFrame = true;
     }
 
     public void updateProjection(Matrix4f proj) {
@@ -105,6 +109,7 @@ public class MobileDraw2D {
     }
 
     public void endFrame() {
+        if (!inFrame) return;
         flush();
         if (state != null) {
             state.restore();

@@ -5,8 +5,6 @@ import kat.respect.b2.gui.NvgUtil;
 import kat.respect.b2.gui.SettingComponent;
 import kat.respect.b2.module.setting.BooleanSetting;
 import net.minecraft.client.input.MouseButtonEvent;
-import org.lwjgl.nanovg.NVGColor;
-import org.lwjgl.nanovg.NVGPaint;
 
 public class BooleanComponent extends SettingComponent {
 
@@ -27,18 +25,17 @@ public class BooleanComponent extends SettingComponent {
     private float animProgress = 0f;
 
     @Override
-    public void renderNanoVG(long vg, NVGColor col, NVGPaint paint, float mouseX, float mouseY, int fontColor, int accentColor) {
+    public void render(float mouseX, float mouseY, int fontColor, int accentColor) {
         boolean hovered = isHovered(mouseX, mouseY);
         BooleanSetting bs = getSetting();
         boolean enabled = bs.getValue();
 
         if (hovered) {
-            NvgUtil.setColor(col, GuiTheme.current().subHover);
-            NvgUtil.fillRounded(vg, col, x, y, width, height, GuiTheme.radius());
+            NvgUtil.fillRounded(x, y, width, height, GuiTheme.radius(), GuiTheme.current().subHover);
         }
 
-        NvgUtil.setColor(col, enabled ? (accentColor | 0xFF000000) : (fontColor | 0xFF000000));
-        NvgUtil.drawText(vg, col, bs.getName(), x + 10f, y + 2.5f, 9.0f, NvgUtil.ALIGN_LEFT_TOP);
+        int textColor = enabled ? (accentColor | 0xFF000000) : (fontColor | 0xFF000000);
+        NvgUtil.drawText(bs.getName(), x + 10f, y + 2.5f, 9.0f, textColor, NvgUtil.ALIGN_LEFT_TOP);
 
         float swW = 20f;
         float swH = 11f;
@@ -52,12 +49,10 @@ public class BooleanComponent extends SettingComponent {
         if (Math.abs(target - animProgress) < 0.002f) animProgress = target;
 
         int trackColor = NvgUtil.lerpColor(0xFF282638, accentColor | 0xFF000000, animProgress);
-        NvgUtil.setColor(col, trackColor);
-        NvgUtil.fillRounded(vg, col, swX, swY, swW, swH, swR);
+        NvgUtil.fillRounded(swX, swY, swW, swH, swR, trackColor);
 
         int borderCol = NvgUtil.lerpColor(0x20FFFFFF, NvgUtil.withAlpha(accentColor | 0xFF000000, 0x88), animProgress);
-        NvgUtil.setColor(col, borderCol);
-        NvgUtil.strokeRounded(vg, col, swX - 0.5f, swY - 0.5f, swW + 1f, swH + 1f, swR, 1.0f);
+        NvgUtil.strokeRounded(swX - 0.5f, swY - 0.5f, swW + 1f, swH + 1f, swR, 1.0f, borderCol);
 
         float knobPad = 1.5f;
         float knobD = swH - knobPad * 2f;
@@ -67,8 +62,7 @@ public class BooleanComponent extends SettingComponent {
         float knobY = swY + knobPad;
         float knobR = knobD * 0.5f;
 
-        NvgUtil.setColor(col, 0xFFFFFFFF);
-        NvgUtil.fillCircle(vg, col, knobX + knobR, knobY + knobR, knobR);
+        NvgUtil.fillCircle(knobX + knobR, knobY + knobR, knobR, 0xFFFFFFFF);
     }
 
     @Override

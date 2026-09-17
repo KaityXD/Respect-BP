@@ -3,8 +3,7 @@ package kat.respect.b2.gui.entity;
 import kat.respect.b2.gui.GuiTheme;
 import kat.respect.b2.gui.NvgUtil;
 import net.minecraft.client.input.MouseButtonEvent;
-import org.lwjgl.nanovg.NVGColor;
-import org.lwjgl.nanovg.NVGPaint;
+
 
 import java.util.function.Consumer;
 
@@ -39,7 +38,7 @@ public class UISwitch extends UIEntity {
     }
 
     @Override
-    protected void renderSelf(long vg, NVGColor col, NVGPaint paint, float mouseX, float mouseY) {
+    protected void renderSelf(float mouseX, float mouseY) {
         float target = checked ? 1.0f : 0.0f;
         float progress = anim("toggle", target, 16.0f);
 
@@ -53,12 +52,10 @@ public class UISwitch extends UIEntity {
         }
 
         float r = height * 0.5f;
-        NvgUtil.setColor(col, trackColor);
-        NvgUtil.fillRounded(vg, col, x, y, width, height, r);
+        NvgUtil.fillRounded(x, y, width, height, r, trackColor);
 
         if (progress < 0.5f) {
-            NvgUtil.setColor(col, 0x14FFFFFF);
-            NvgUtil.strokeRounded(vg, col, x - 0.5f, y - 0.5f, width + 1f, height + 1f, r, 1f);
+            NvgUtil.strokeRounded(x - 0.5f, y - 0.5f, width + 1f, height + 1f, r, 1f, 0x14FFFFFF);
         }
 
         float knobPad = 2.0f;
@@ -69,11 +66,8 @@ public class UISwitch extends UIEntity {
         float knobY = y + knobPad;
         float knobR = knobDiameter * 0.5f;
 
-        NvgUtil.setColor(col, 0x2A000000);
-        NvgUtil.fillCircle(vg, col, knobX + knobR + 0.25f, knobY + knobR + 0.75f, knobR);
-
-        NvgUtil.setColor(col, 0xFFFFFFFF);
-        NvgUtil.fillCircle(vg, col, knobX + knobR, knobY + knobR, knobR);
+        NvgUtil.fillCircle(knobX + knobR + 0.25f, knobY + knobR + 0.75f, knobR, 0x2A000000);
+        NvgUtil.fillCircle(knobX + knobR, knobY + knobR, knobR, 0xFFFFFFFF);
     }
 
     @Override

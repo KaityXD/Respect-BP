@@ -216,6 +216,20 @@ public class Blaze3DRenderer2D implements IRenderer2D {
     }
 
     @Override
+    public void drawLine(float x1, float y1, float x2, float y2, float lineW, int argb) {
+        if (graphics == null) return;
+        float dx = x2 - x1;
+        float dy = y2 - y1;
+        float len = (float) Math.hypot(dx, dy);
+        if (len <= 0) return;
+        float minX = Math.min(x1, x2);
+        float minY = Math.min(y1, y2);
+        float w = Math.max(Math.abs(dx), lineW);
+        float h = Math.max(Math.abs(dy), lineW);
+        fillRect(minX, minY, w, h, argb);
+    }
+
+    @Override
     public int loadTexture(String resourcePath) {
         return 0;
     }

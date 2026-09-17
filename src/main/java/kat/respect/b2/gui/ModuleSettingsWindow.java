@@ -6,8 +6,6 @@ import kat.respect.b2.module.setting.*;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
-import org.lwjgl.nanovg.NVGColor;
-import org.lwjgl.nanovg.NVGPaint;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -80,40 +78,35 @@ public class ModuleSettingsWindow {
         return h;
     }
 
-    public void renderNanoVG(long vg, NVGColor col, NVGPaint paint, float mouseX, float mouseY, float windowX, float windowY, float windowW, int headerColor, int fontColor, int accentColor) {
+    public void render(float mouseX, float mouseY, float windowX, float windowY, float windowW, int headerColor, int fontColor, int accentColor) {
         if (module == null) return;
 
         float headerH = 22f;
         float subHeaderH = 16f;
         float currentY = windowY;
 
-        NvgUtil.setColor(col, 0xFF1C1C1C);
-        NvgUtil.fillRect(vg, col, windowX, currentY, windowW, headerH);
-        NvgUtil.setColor(col, accentColor | 0xFF000000);
-        NvgUtil.fillRect(vg, col, windowX, currentY, windowW, 1.5f);
+        NvgUtil.fillRect(windowX, currentY, windowW, headerH, 0xFF1C1C1C);
+        NvgUtil.fillRect(windowX, currentY, windowW, 1.5f, accentColor | 0xFF000000);
 
-        NvgUtil.setColor(col, fontColor | 0xFF000000);
-        NvgUtil.drawText(vg, col, module.getName(), windowX + 8f, currentY + 5f, 10.5f, NvgUtil.ALIGN_LEFT_TOP);
+        NvgUtil.drawText(module.getName(), windowX + 8f, currentY + 5f, 10.5f, fontColor | 0xFF000000, NvgUtil.ALIGN_LEFT_TOP);
 
         currentY += headerH;
 
-        NvgUtil.setColor(col, 0xFF181818);
-        NvgUtil.fillRect(vg, col, windowX, currentY, windowW, subHeaderH);
-        NvgUtil.setColor(col, 0xFF7A7A7A);
-        NvgUtil.drawText(vg, col, "— Settings —", windowX + windowW / 2f, currentY + 3.5f, 9.5f, NvgUtil.ALIGN_CENTER_TOP);
+        NvgUtil.fillRect(windowX, currentY, windowW, subHeaderH, 0xFF181818);
+        NvgUtil.drawText("— Settings —", windowX + windowW / 2f, currentY + 3.5f, 9.5f, 0xFF7A7A7A, NvgUtil.ALIGN_CENTER_TOP);
         currentY += subHeaderH + 2f;
 
         if (moduleKeybindComponent != null) {
             ((KeySetting) moduleKeybindComponent.getSetting()).setValue(module.getKey());
             moduleKeybindComponent.setPosition((int) windowX, (int) currentY, (int) windowW);
-            moduleKeybindComponent.renderNanoVG(vg, col, paint, mouseX, mouseY, fontColor, accentColor);
+            moduleKeybindComponent.render(mouseX, mouseY, fontColor, accentColor);
             currentY += moduleKeybindComponent.getHeight();
         }
 
         for (SettingComponent sc : settingComponents) {
             if (!sc.getSetting().isVisible()) continue;
             sc.setPosition((int) windowX, (int) currentY, (int) windowW);
-            sc.renderNanoVG(vg, col, paint, mouseX, mouseY, fontColor, accentColor);
+            sc.render(mouseX, mouseY, fontColor, accentColor);
             currentY += sc.getHeight();
         }
     }

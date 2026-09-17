@@ -4,8 +4,6 @@ import kat.respect.b2.gui.ClickGuiScreen;
 import kat.respect.b2.gui.GuiTheme;
 import kat.respect.b2.gui.NvgUtil;
 import net.minecraft.client.input.MouseButtonEvent;
-import org.lwjgl.nanovg.NVGColor;
-import org.lwjgl.nanovg.NVGPaint;
 
 public class UIScrollContainer extends UIEntity {
 
@@ -139,7 +137,7 @@ public class UIScrollContainer extends UIEntity {
     }
 
     @Override
-    protected void renderSelf(long vg, NVGColor col, NVGPaint paint, float mouseX, float mouseY) {
+    protected void renderSelf(float mouseX, float mouseY) {
         float contentH = computeInnerHeight();
         if (contentH <= height) return;
 
@@ -159,13 +157,13 @@ public class UIScrollContainer extends UIEntity {
         float scrollPct = maxScroll != 0 ? (scrollY / maxScroll) : 0f;
         float thumbY = trackY + (trackH - thumbH) * scrollPct;
 
-        NvgUtil.setColor(col, 0x10FFFFFF, scrollAlpha);
-        NvgUtil.fillRounded(vg, col, trackX, trackY, trackW, trackH, 1.5f);
+        int trackCol = NvgUtil.withAlpha(0x10FFFFFF, scrollAlpha);
+        NvgUtil.fillRounded(trackX, trackY, trackW, trackH, 1.5f, trackCol);
 
         GuiTheme theme = GuiTheme.current();
         int thumbColor = theme.accentColor | 0xFF000000;
-        NvgUtil.setColor(col, thumbColor, scrollAlpha * 0.75f);
-        NvgUtil.fillRounded(vg, col, trackX, thumbY, trackW, thumbH, 1.5f);
+        int thumbCol = NvgUtil.withAlpha(thumbColor, scrollAlpha * 0.75f);
+        NvgUtil.fillRounded(trackX, thumbY, trackW, thumbH, 1.5f, thumbCol);
     }
 
     @Override

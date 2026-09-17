@@ -3,16 +3,11 @@ package kat.respect.b2.gui.entity;
 import kat.respect.b2.gui.GuiTheme;
 import kat.respect.b2.gui.NvgUtil;
 import net.minecraft.client.input.MouseButtonEvent;
-import org.lwjgl.nanovg.NVGColor;
-import org.lwjgl.nanovg.NVGPaint;
-
-import java.util.function.Consumer;
-
 public class UIButton extends UIEntity {
 
     @FunctionalInterface
     public interface IconRenderer {
-        void render(long vg, NVGColor col, float cx, float cy, float size, int argb);
+        void render(float cx, float cy, float size, int argb);
     }
 
     private String text = "";
@@ -53,7 +48,7 @@ public class UIButton extends UIEntity {
     }
 
     @Override
-    protected void renderSelf(long vg, NVGColor col, NVGPaint paint, float mouseX, float mouseY) {
+    protected void renderSelf(float mouseX, float mouseY) {
         float hoverProgress = anim("hover", hovered ? 1.0f : 0.0f, 14.0f);
         float pressProgress = anim("press", pressed ? 1.0f : 0.0f, 20.0f);
 
@@ -62,12 +57,10 @@ public class UIButton extends UIEntity {
         int hoverBg = NvgUtil.brighten(baseBg, 0.18f);
         int curBg = NvgUtil.lerpColor(baseBg, hoverBg, hoverProgress);
 
-        NvgUtil.setColor(col, curBg);
-        NvgUtil.fillRounded(vg, col, x, y, width, height, radius);
+        NvgUtil.fillRounded(x, y, width, height, radius, curBg);
 
         int curBorder = NvgUtil.lerpColor(border != 0 ? border : 0x18FFFFFF, 0x50FFFFFF, hoverProgress);
-        NvgUtil.setColor(col, curBorder);
-        NvgUtil.strokeRounded(vg, col, x - 0.5f, y - 0.5f, width + 1f, height + 1f, radius, 1f);
+        NvgUtil.strokeRounded(x - 0.5f, y - 0.5f, width + 1f, height + 1f, radius, 1f, curBorder);
 
         int drawTextColor = NvgUtil.lerpColor(textColor, 0xFFFFFFFF, hoverProgress);
 
@@ -75,15 +68,13 @@ public class UIButton extends UIEntity {
         if (iconRenderer != null) {
             float iconCx = (text != null && !text.isEmpty()) ? x + 12f + iconSize * 0.5f : x + width * 0.5f;
             float iconCy = y + height * 0.5f;
-            iconRenderer.render(vg, col, iconCx, iconCy, iconSize, drawTextColor);
+            iconRenderer.render(iconCx, iconCy, iconSize, drawTextColor);
             if (text != null && !text.isEmpty()) {
                 textStartX = iconCx + iconSize * 0.5f + 8f;
-                NvgUtil.setColor(col, drawTextColor);
-                NvgUtil.drawText(vg, col, text, textStartX, y + (height - fontSize) * 0.5f - 0.5f, fontSize, NvgUtil.ALIGN_LEFT_TOP);
+                NvgUtil.drawText(text, textStartX, y + (height - fontSize) * 0.5f - 0.5f, fontSize, drawTextColor, NvgUtil.ALIGN_LEFT_TOP);
             }
         } else if (text != null && !text.isEmpty()) {
-            NvgUtil.setColor(col, drawTextColor);
-            NvgUtil.drawText(vg, col, text, textStartX, y + (height - fontSize) * 0.5f - 0.5f, fontSize, NvgUtil.ALIGN_CENTER_TOP);
+            NvgUtil.drawText(text, textStartX, y + (height - fontSize) * 0.5f - 0.5f, fontSize, drawTextColor, NvgUtil.ALIGN_CENTER_TOP);
         }
     }
 

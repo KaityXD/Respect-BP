@@ -3,8 +3,7 @@ package kat.respect.b2.gui.entity;
 import kat.respect.b2.gui.GuiTheme;
 import kat.respect.b2.gui.NvgUtil;
 import net.minecraft.client.input.MouseButtonEvent;
-import org.lwjgl.nanovg.NVGColor;
-import org.lwjgl.nanovg.NVGPaint;
+
 
 import java.util.function.Consumer;
 
@@ -41,30 +40,27 @@ public class UISlider extends UIEntity {
     }
 
     @Override
-    protected void renderSelf(long vg, NVGColor col, NVGPaint paint, float mouseX, float mouseY) {
+    protected void renderSelf(float mouseX, float mouseY) {
         GuiTheme theme = GuiTheme.current();
         int accentColor = theme.accentColor | 0xFF000000;
         int fontColor = theme.fontColor | 0xFF000000;
         int dimColor = theme.dimText;
 
         if (!label.isEmpty()) {
-            NvgUtil.setColor(col, fontColor);
-            NvgUtil.drawText(vg, col, label, x, y + 1f, 9.5f, NvgUtil.ALIGN_LEFT_TOP);
+            NvgUtil.drawText(label, x, y + 1f, 9.5f, fontColor, NvgUtil.ALIGN_LEFT_TOP);
         }
 
         String valStr = (step % 1.0 == 0)
                 ? String.valueOf((long) Math.round(value))
                 : String.format("%.2f", value);
-        NvgUtil.setColor(col, accentColor);
-        NvgUtil.drawText(vg, col, valStr, x + width, y + 1f, 9.5f, NvgUtil.ALIGN_RIGHT_TOP);
+        NvgUtil.drawText(valStr, x + width, y + 1f, 9.5f, accentColor, NvgUtil.ALIGN_RIGHT_TOP);
 
         float trackY = y + 16f;
         float trackH = 4f;
         float trackR = 2f;
         float trackW = width;
 
-        NvgUtil.setColor(col, 0xFF222033);
-        NvgUtil.fillRounded(vg, col, x, trackY, trackW, trackH, trackR);
+        NvgUtil.fillRounded(x, trackY, trackW, trackH, trackR, 0xFF222033);
 
         double pct = max > min ? Math.max(0.0, Math.min(1.0, (value - min) / (max - min))) : 0.0;
         float fillTarget = (float) (trackW * pct);
@@ -72,8 +68,7 @@ public class UISlider extends UIEntity {
         fillW = Math.max(0f, Math.min(trackW, fillW));
 
         if (fillW > 0) {
-            NvgUtil.setColor(col, accentColor);
-            NvgUtil.fillRounded(vg, col, x, trackY, fillW, trackH, trackR);
+            NvgUtil.fillRounded(x, trackY, fillW, trackH, trackR, accentColor);
         }
 
         float knobRadius = (hovered || dragging) ? 6f : 5f;
@@ -81,13 +76,9 @@ public class UISlider extends UIEntity {
         float knobCx = x + fillW;
         float knobCy = trackY + trackH * 0.5f;
 
-        NvgUtil.setColor(col, 0x40000000);
-        NvgUtil.fillCircle(vg, col, knobCx, knobCy + 1f, knobAnimR);
-
-        NvgUtil.setColor(col, 0xFFFFFFFF);
-        NvgUtil.fillCircle(vg, col, knobCx, knobCy, knobAnimR);
-        NvgUtil.setColor(col, accentColor);
-        NvgUtil.fillCircle(vg, col, knobCx, knobCy, knobAnimR * 0.45f);
+        NvgUtil.fillCircle(knobCx, knobCy + 1f, knobAnimR, 0x40000000);
+        NvgUtil.fillCircle(knobCx, knobCy, knobAnimR, 0xFFFFFFFF);
+        NvgUtil.fillCircle(knobCx, knobCy, knobAnimR * 0.45f, accentColor);
     }
 
     private void updateValueFromMouse(float mouseX) {

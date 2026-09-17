@@ -24,6 +24,7 @@ public class KeySetting extends Setting<Integer> {
     @Override
     public void setValue(Integer value) {
         this.keyCode = value;
+        notifyChange(value);
     }
 
     public boolean isPressed() {
