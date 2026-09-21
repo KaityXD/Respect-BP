@@ -43,6 +43,9 @@ public abstract class CameraMixin {
     @Shadow
     public abstract boolean isDetached();
 
+    @Shadow
+    private boolean detached;
+
     @Inject(method = "alignWithEntity(F)V", at = @At("HEAD"))
     private void respectB2$beginCameraFrame(float tickDelta, CallbackInfo ci) {
         FreeLookBridge.beginCameraFrame(tickDelta);
@@ -70,19 +73,42 @@ public abstract class CameraMixin {
 
         FreeLookBridge.onFrame();
 
-        float yaw = FreeLookBridge.getCameraYaw();
-        float pitch = FreeLookBridge.getCameraPitch();
-        if (!Float.isNaN(yaw) && !Float.isNaN(pitch)) {
-            setRotation(yaw, pitch);
+        net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+        boolean isFirstPerson = mc.options != null && mc.options.getCameraType().isFirstPerson();
+
+        if (FreeLookBridge.isActive()) {
+            float yaw = FreeLookBridge.getCameraYaw();
+            float pitch = FreeLookBridge.getCameraPitch();
+            if (!Float.isNaN(yaw) && !Float.isNaN(pitch)) {
+                setRotation(yaw, pitch);
+            }
+
+            if (FreeLookBridge.overridesPosition()) {
+                double x = FreeLookBridge.getCameraX();
+                double y = FreeLookBridge.getCameraY();
+                double z = FreeLookBridge.getCameraZ();
+                if (!Double.isNaN(x) && !Double.isNaN(y) && !Double.isNaN(z)) {
+                    setPosition(x, y, z);
+                }
+            }
+        } else if (isFirstPerson && this.detached) {
+            // FreeCam/FreeLook just completed its return to first person during this frame.
+            // Immediately clear detached flag and snap camera to local player eye so there is
+            // zero 1-frame third-person flash.
+            this.detached = false;
+            Vec3 eye = null;
+            if (FreeLookBridge.hasEyeAnchor()) {
+                eye = new Vec3(FreeLookBridge.getEyeAnchorX(), FreeLookBridge.getEyeAnchorY(), FreeLookBridge.getEyeAnchorZ());
+            } else if (mc.player != null) {
+                eye = mc.player.getEyePosition(FreeLookBridge.getPartialTick());
+            }
+            if (eye != null) {
+                setPosition(eye.x, eye.y, eye.z);
+            }
+            if (mc.player != null) {
+                setRotation(mc.player.getYRot(FreeLookBridge.getPartialTick()), mc.player.getXRot(FreeLookBridge.getPartialTick()));
+            }
         }
-
-        if (!FreeLookBridge.overridesPosition()) return;
-
-        double x = FreeLookBridge.getCameraX();
-        double y = FreeLookBridge.getCameraY();
-        double z = FreeLookBridge.getCameraZ();
-        if (Double.isNaN(x) || Double.isNaN(y) || Double.isNaN(z)) return;
-        setPosition(x, y, z);
     }
 
     private void captureEyeAnchor() {

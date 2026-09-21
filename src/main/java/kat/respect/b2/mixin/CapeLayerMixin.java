@@ -50,7 +50,7 @@ public abstract class CapeLayerMixin {
             int a = (int) (alpha * 255.0f);
             int color = (a << 24) | 0x00FFFFFF;
 
-            collector.submitModel(this.model, state, poseStack, renderType, light, OverlayTexture.NO_OVERLAY, color, null);
+            collector.submitModel(this.model, state, poseStack, renderType, light, OverlayTexture.NO_OVERLAY, color, null, state.outlineColor, null);
             poseStack.popPose();
             ci.cancel();
         }
