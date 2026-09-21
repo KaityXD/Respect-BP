@@ -54,13 +54,15 @@ public class NumberComponent extends SettingComponent {
 
         if (animatedPct < 0f) {
             animatedPct = targetPct;
+        } else if (dragging) {
+            animatedPct = targetPct;
         } else {
-            animatedPct += (targetPct - animatedPct) * (1f - (float) Math.exp(-22.0 * dt));
+            animatedPct += (targetPct - animatedPct) * (1f - (float) Math.exp(-28.0 * dt));
             if (Math.abs(targetPct - animatedPct) < 0.001f) animatedPct = targetPct;
         }
 
         float targetHover = (hovered || dragging) ? 1.0f : 0.0f;
-        hoverAnim += (targetHover - hoverAnim) * (1f - (float) Math.exp(-14.0 * dt));
+        hoverAnim += (targetHover - hoverAnim) * (1f - (float) Math.exp(-20.0 * dt));
         if (Math.abs(targetHover - hoverAnim) < 0.002f) hoverAnim = targetHover;
 
         float fillW = (float) Math.max(0.0, trackW * animatedPct);

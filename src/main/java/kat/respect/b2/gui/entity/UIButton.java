@@ -49,8 +49,8 @@ public class UIButton extends UIEntity {
 
     @Override
     protected void renderSelf(float mouseX, float mouseY) {
-        float hoverProgress = anim("hover", hovered ? 1.0f : 0.0f, 14.0f);
-        float pressProgress = anim("press", pressed ? 1.0f : 0.0f, 20.0f);
+        float hoverProgress = anim("hover", hovered ? 1.0f : 0.0f, 20.0f);
+        float pressProgress = anim("press", pressed ? 1.0f : 0.0f, 24.0f);
 
         GuiTheme theme = GuiTheme.current();
         int baseBg = bg != 0 ? bg : 0xFF201E30;

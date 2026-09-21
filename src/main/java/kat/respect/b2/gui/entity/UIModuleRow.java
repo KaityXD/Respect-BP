@@ -103,7 +103,7 @@ public class UIModuleRow extends UIEntity {
         if (!visible) return;
         if (!built) buildSettings();
 
-        float expand = anim("expand", expanded ? 1f : 0f, 20f);
+        float expand = anim("expand", expanded ? 1f : 0f, 24f);
         expandAnim = expand;
         refreshVisibility();
 
@@ -125,8 +125,8 @@ public class UIModuleRow extends UIEntity {
         int accent = theme.accentColor | 0xFF000000;
         boolean enabled = module.isEnabled();
 
-        float activeP = anim("active", enabled ? 1f : 0f, 14f);
-        float hoverP = anim("hover", hovered ? 1f : 0f, 14f);
+        float activeP = anim("active", enabled ? 1f : 0f, 24f);
+        float hoverP = anim("hover", hovered ? 1f : 0f, 20f);
         float expand = expandAnim;
 
         int idleBg = NvgUtil.lerpColor(0xFF151320, 0xFF1B1929, hoverP);

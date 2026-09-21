@@ -133,7 +133,7 @@ public class ModuleButton {
         float dt = Math.min(0.1f, (now - lastAnimTime) / 1000f);
         lastAnimTime = now;
 
-        float rate = 1f - (float) Math.exp(-14.0 * dt);
+        float rate = 1f - (float) Math.exp(-22.0 * dt);
 
         float target = expanded ? 1f : 0f;
         expandAnim += (target - expandAnim) * rate;
@@ -144,7 +144,7 @@ public class ModuleButton {
         }
 
         float eTarget = module.isEnabled() ? 1f : 0f;
-        enableAnim += (eTarget - enableAnim) * (1f - (float) Math.exp(-10.0 * dt));
+        enableAnim += (eTarget - enableAnim) * (1f - (float) Math.exp(-24.0 * dt));
         if (Math.abs(eTarget - enableAnim) < 0.003f) enableAnim = eTarget;
     }
 

@@ -45,7 +45,7 @@ public class BooleanComponent extends SettingComponent {
 
         float dt = kat.respect.b2.gui.ClickGuiScreen.lastDt;
         float target = enabled ? 1.0f : 0.0f;
-        animProgress += (target - animProgress) * (1.0f - (float) Math.exp(-16.0 * dt));
+        animProgress += (target - animProgress) * (1.0f - (float) Math.exp(-24.0 * dt));
         if (Math.abs(target - animProgress) < 0.002f) animProgress = target;
 
         int trackColor = NvgUtil.lerpColor(0xFF282638, accentColor | 0xFF000000, animProgress);

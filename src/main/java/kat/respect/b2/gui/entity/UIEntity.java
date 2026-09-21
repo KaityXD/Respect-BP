@@ -281,6 +281,10 @@ public class UIEntity {
         return current;
     }
 
+    public void setAnim(String key, float value) {
+        animMap.put(key, value);
+    }
+
     public float getAnim(String key) {
         return animMap.getOrDefault(key, 0.0f);
     }

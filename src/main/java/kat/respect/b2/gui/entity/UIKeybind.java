@@ -71,7 +71,7 @@ public class UIKeybind extends UIEntity {
         float pillR = 4f;
 
         boolean pillHover = mouseX >= pillX && mouseX <= pillX + pillW && mouseY >= pillY && mouseY <= pillY + pillH;
-        float hoverP = anim("hover", pillHover ? 1.0f : 0.0f, 14.0f);
+        float hoverP = anim("hover", pillHover ? 1.0f : 0.0f, 20.0f);
 
         int pillBg = listening ? 0xFF352B4D : NvgUtil.lerpColor(0xFF222033, 0xFF2A2840, hoverP);
         NvgUtil.fillRounded(pillX, pillY, pillW, pillH, pillR, pillBg);

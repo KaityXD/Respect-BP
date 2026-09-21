@@ -405,7 +405,7 @@ public class PanelModeGui {
 
         float closeX = x + width - 14f - btnS;
         boolean closeHover = mouseX >= closeX && mouseX <= closeX + btnS && mouseY >= btnY && mouseY <= btnY + btnS;
-        float closeHoverP = anim("closeHover", closeHover ? 1f : 0f, 14f);
+        float closeHoverP = anim("closeHover", closeHover ? 1f : 0f, 20f);
 
         int closeBg = NvgUtil.lerpColor(0x0AFFFFFF, 0x30EF4444, closeHoverP);
         NvgUtil.fillRounded(closeX, btnY, btnS, btnS, 6f, closeBg);
@@ -416,7 +416,7 @@ public class PanelModeGui {
 
         float modeX = closeX - 6f - btnS;
         boolean modeHover = mouseX >= modeX && mouseX <= modeX + btnS && mouseY >= btnY && mouseY <= btnY + btnS;
-        float modeHoverP = anim("modeHover", modeHover ? 1f : 0f, 14f);
+        float modeHoverP = anim("modeHover", modeHover ? 1f : 0f, 20f);
 
         int modeBg = NvgUtil.lerpColor(0x0AFFFFFF, 0x1AFFFFFF, modeHoverP);
         NvgUtil.fillRounded(modeX, btnY, btnS, btnS, 6f, modeBg);
@@ -428,7 +428,7 @@ public class PanelModeGui {
         float gearX = modeX - 6f - btnS;
         boolean gearHover = mouseX >= gearX && mouseX <= gearX + btnS && mouseY >= btnY && mouseY <= btnY + btnS;
         boolean gearActive = isGuiSettingsSelected();
-        float gearHoverP = anim("gearHover", (gearHover || gearActive) ? 1f : 0f, 14f);
+        float gearHoverP = anim("gearHover", (gearHover || gearActive) ? 1f : 0f, 20f);
 
         int gearBg = gearActive ? NvgUtil.withAlpha(accentColor, 0x28) : NvgUtil.lerpColor(0x0AFFFFFF, 0x1AFFFFFF, gearHoverP);
         int gearBorder = gearActive ? NvgUtil.withAlpha(accentColor, 0x60) : NvgUtil.lerpColor(0x14FFFFFF, 0x2AFFFFFF, gearHoverP);
@@ -466,8 +466,8 @@ public class PanelModeGui {
             boolean selected = (i == selectedIndex);
             boolean itemHover = mouseX >= itemX && mouseX <= itemX + itemW
                     && mouseY >= itemY && mouseY <= itemY + ITEM_H;
-            float hoverP = anim("itemHover_" + i, itemHover ? 1f : 0f, 16f);
-            float selectP = anim("itemSelect_" + i, selected ? 1f : 0f, 16f);
+            float hoverP = anim("itemHover_" + i, itemHover ? 1f : 0f, 22f);
+            float selectP = anim("itemSelect_" + i, selected ? 1f : 0f, 22f);
 
             if (selectP > 0.01f) {
                 NvgUtil.fillRounded(itemX, itemY, itemW, ITEM_H, 6f, NvgUtil.withAlpha(NvgUtil.withAlpha(accentColor, 0x22), selectP));
@@ -776,7 +776,7 @@ public class PanelModeGui {
 
             float closeX = x + width - 14f - btnS;
             if (btn == 0 && mx >= closeX && mx <= closeX + btnS && my >= btnY && my <= btnY + btnS) {
-                Minecraft.getInstance().setScreen(null);
+                ClickGuiScreen.getInstance().onClose();
                 return true;
             }
 

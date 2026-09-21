@@ -61,7 +61,7 @@ public class UIDropdown extends UIEntity {
         float pillR = 4f;
 
         boolean pillHovered = mouseX >= pillX && mouseX <= pillX + pillW && mouseY >= pillY && mouseY <= pillY + pillH;
-        float hoverP = anim("hover", pillHovered ? 1.0f : 0.0f, 14.0f);
+        float hoverP = anim("hover", pillHovered ? 1.0f : 0.0f, 20.0f);
 
         int pillBg = NvgUtil.lerpColor(0xFF222033, 0xFF2A2840, hoverP);
         NvgUtil.fillRounded(pillX, pillY, pillW, pillH, pillR, pillBg);

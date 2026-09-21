@@ -64,7 +64,13 @@ public class UISlider extends UIEntity {
 
         double pct = max > min ? Math.max(0.0, Math.min(1.0, (value - min) / (max - min))) : 0.0;
         float fillTarget = (float) (trackW * pct);
-        float fillW = anim("fill", fillTarget, 20.0f);
+        float fillW;
+        if (dragging) {
+            fillW = fillTarget;
+            setAnim("fill", fillTarget);
+        } else {
+            fillW = anim("fill", fillTarget, 28.0f);
+        }
         fillW = Math.max(0f, Math.min(trackW, fillW));
 
         if (fillW > 0) {
@@ -72,7 +78,7 @@ public class UISlider extends UIEntity {
         }
 
         float knobRadius = (hovered || dragging) ? 6f : 5f;
-        float knobAnimR = anim("knobR", knobRadius, 14.0f);
+        float knobAnimR = anim("knobR", knobRadius, 20.0f);
         float knobCx = x + fillW;
         float knobCy = trackY + trackH * 0.5f;
 

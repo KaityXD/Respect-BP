@@ -52,7 +52,7 @@ public class UITextInput extends UIEntity {
 
     @Override
     protected void renderSelf(float mouseX, float mouseY) {
-        float focusP = anim("focus", focused ? 1.0f : 0.0f, 16.0f);
+        float focusP = anim("focus", focused ? 1.0f : 0.0f, 22.0f);
         GuiTheme theme = GuiTheme.current();
         int accentColor = theme.accentColor | 0xFF000000;
 

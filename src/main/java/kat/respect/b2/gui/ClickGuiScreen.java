@@ -190,18 +190,26 @@ public class ClickGuiScreen extends Screen {
         lastMouseX = mouseX;
         lastMouseY = mouseY;
 
-        long now = System.currentTimeMillis();
-        float dt = (lastFrameTime == 0L) ? 0.016f : (now - lastFrameTime) / 1000f;
-        lastFrameTime = now;
-        lastDt = Math.min(0.05f, dt);
-        if (openProgress < 1f) {
-            openProgress += (1f - openProgress) * (1f - (float) Math.exp(-12.0 * dt));
-            if (openProgress > 0.995f) openProgress = 1f;
-        }
-
         if (Renderer2D.isForceVulkan()) {
+            updateFrameTime();
             Renderer2D.setGraphics(graphics);
             renderGuiInternal(this.width, this.height);
+        }
+    }
+
+    private void updateFrameTime() {
+        long now = System.nanoTime();
+        if (lastFrameTime == 0L) {
+            lastDt = 0.016f;
+        } else {
+            float dt = (now - lastFrameTime) / 1_000_000_000f;
+            lastDt = Math.max(0.001f, Math.min(0.05f, dt));
+        }
+        lastFrameTime = now;
+
+        if (openProgress < 1f) {
+            openProgress += (1f - openProgress) * (1f - (float) Math.exp(-20.0 * lastDt));
+            if (openProgress > 0.995f) openProgress = 1f;
         }
     }
 
@@ -211,14 +219,7 @@ public class ClickGuiScreen extends Screen {
         float screenW = mc.getWindow().getGuiScaledWidth();
         float screenH = mc.getWindow().getGuiScaledHeight();
 
-        long now = System.currentTimeMillis();
-        float dt = (lastFrameTime == 0L) ? 0.016f : (now - lastFrameTime) / 1000f;
-        lastFrameTime = now;
-        lastDt = Math.min(0.05f, dt);
-        if (openProgress < 1f) {
-            openProgress += (1f - openProgress) * (1f - (float) Math.exp(-12.0 * dt));
-            if (openProgress > 0.995f) openProgress = 1f;
-        }
+        updateFrameTime();
 
         if (mc.mouseHandler != null && mc.getWindow().getScreenWidth() > 0 && mc.getWindow().getScreenHeight() > 0) {
             lastMouseX = (int) (mc.mouseHandler.xpos() * (double) screenW / (double) mc.getWindow().getScreenWidth());
@@ -581,9 +582,15 @@ public class ClickGuiScreen extends Screen {
     }
 
     @Override
+    public void removed() {
+        super.removed();
+        resetOpenProgress();
+    }
+
+    @Override
     public void onClose() {
         isDraggingAny = false;
-        openProgress = 0f;
+        resetOpenProgress();
         searchFocused = false;
         if (!searchQuery.isEmpty()) {
             searchQuery = "";

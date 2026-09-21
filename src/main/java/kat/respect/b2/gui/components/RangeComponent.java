@@ -65,10 +65,19 @@ public class RangeComponent extends SettingComponent {
             animMinPct = targetMinPct;
             animMaxPct = targetMaxPct;
         } else {
-            animMinPct += (targetMinPct - animMinPct) * (1f - (float) Math.exp(-22.0 * dt));
-            animMaxPct += (targetMaxPct - animMaxPct) * (1f - (float) Math.exp(-22.0 * dt));
-            if (Math.abs(targetMinPct - animMinPct) < 0.001f) animMinPct = targetMinPct;
-            if (Math.abs(targetMaxPct - animMaxPct) < 0.001f) animMaxPct = targetMaxPct;
+            if (draggingMin) {
+                animMinPct = targetMinPct;
+            } else {
+                animMinPct += (targetMinPct - animMinPct) * (1f - (float) Math.exp(-28.0 * dt));
+                if (Math.abs(targetMinPct - animMinPct) < 0.001f) animMinPct = targetMinPct;
+            }
+
+            if (draggingMax) {
+                animMaxPct = targetMaxPct;
+            } else {
+                animMaxPct += (targetMaxPct - animMaxPct) * (1f - (float) Math.exp(-28.0 * dt));
+                if (Math.abs(targetMaxPct - animMaxPct) < 0.001f) animMaxPct = targetMaxPct;
+            }
         }
 
         float fillX = trackX + trackW * animMinPct;
@@ -81,11 +90,11 @@ public class RangeComponent extends SettingComponent {
         boolean nearMax = Math.abs(mouseX - maxHandleX) <= 8f && Math.abs(mouseY - handleY) <= 8f;
 
         float targetHoverMin = (nearMin || draggingMin) ? 1.0f : 0.0f;
-        hoverMinAnim += (targetHoverMin - hoverMinAnim) * (1f - (float) Math.exp(-14.0 * dt));
+        hoverMinAnim += (targetHoverMin - hoverMinAnim) * (1f - (float) Math.exp(-20.0 * dt));
         if (Math.abs(targetHoverMin - hoverMinAnim) < 0.002f) hoverMinAnim = targetHoverMin;
 
         float targetHoverMax = (nearMax || draggingMax) ? 1.0f : 0.0f;
-        hoverMaxAnim += (targetHoverMax - hoverMaxAnim) * (1f - (float) Math.exp(-14.0 * dt));
+        hoverMaxAnim += (targetHoverMax - hoverMaxAnim) * (1f - (float) Math.exp(-20.0 * dt));
         if (Math.abs(targetHoverMax - hoverMaxAnim) < 0.002f) hoverMaxAnim = targetHoverMax;
 
         // Rounded track & active range fill

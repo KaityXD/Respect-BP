@@ -34,8 +34,8 @@ public class UIModuleCard extends UIEntity {
     @Override
     protected void renderSelf(float mouseX, float mouseY) {
         boolean enabled = module.isEnabled();
-        float activeP = anim("active", enabled ? 1.0f : 0.0f, 14.0f);
-        float hoverP = anim("hover", hovered ? 1.0f : 0.0f, 14.0f);
+        float activeP = anim("active", enabled ? 1.0f : 0.0f, 22.0f);
+        float hoverP = anim("hover", hovered ? 1.0f : 0.0f, 20.0f);
 
         GuiTheme theme = GuiTheme.current();
         int accentColor = theme.accentColor | 0xFF000000;
