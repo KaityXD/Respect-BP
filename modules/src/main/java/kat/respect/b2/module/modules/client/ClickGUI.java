@@ -16,9 +16,7 @@ public final class ClickGUI extends Module {
     @Override
     protected void onEnable() {
         if (mc != null) {
-            ClickGuiScreen gui = ClickGuiScreen.getInstance();
-            gui.resetOpenProgress();
-            mc.setScreen(gui);
+            ClickGuiScreen.open(mc.screen);
         }
         setEnabled(false);
     }

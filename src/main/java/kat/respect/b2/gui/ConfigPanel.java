@@ -51,6 +51,10 @@ public class ConfigPanel {
         listDirty = true;
     }
 
+    public boolean isTextboxFocused() {
+        return textboxFocused;
+    }
+
     public void setEmbedded(boolean embedded, int visibleH) {
         if (embedded && !this.embedded) {
             standaloneX = x;

@@ -67,9 +67,35 @@ public class ClickGuiScreen extends Screen {
         resetOpenProgress();
     }
 
+    private Screen parentScreen;
+
     public void resetOpenProgress() {
         this.openProgress = 0f;
         this.lastFrameTime = 0L;
+    }
+
+    public void setParentScreen(Screen parentScreen) {
+        this.parentScreen = parentScreen;
+    }
+
+    public Screen getParentScreen() {
+        return parentScreen;
+    }
+
+    public static void open(Screen parent) {
+        ClickGuiScreen gui = getInstance();
+        if (parent != null && !(parent instanceof ClickGuiScreen)) {
+            gui.setParentScreen(parent);
+        }
+        gui.resetOpenProgress();
+        Minecraft.getInstance().setScreen(gui);
+    }
+
+    public boolean isTyping() {
+        if (searchFocused) return true;
+        if (configPanel != null && configPanel.isTextboxFocused()) return true;
+        if (isPanelMode() && panelMode != null && panelMode.isTyping()) return true;
+        return false;
     }
 
     public static ClickGuiScreen getInstance() {
@@ -599,7 +625,15 @@ public class ClickGuiScreen extends Screen {
         kat.respect.b2.gui.components.KeyComponent.cancelCurrentListening();
         kat.respect.b2.config.ConfigManager.getInstance().saveDefault();
         super.onClose();
-        Minecraft.getInstance().setScreen(null);
+        Screen parent = this.parentScreen;
+        this.parentScreen = null;
+        if (parent != null) {
+            Minecraft.getInstance().setScreen(parent);
+        } else if (Minecraft.getInstance().level == null) {
+            Minecraft.getInstance().setScreen(new net.minecraft.client.gui.screens.TitleScreen());
+        } else {
+            Minecraft.getInstance().setScreen(null);
+        }
     }
 
     private MouseButtonEvent scaledEvent(MouseButtonEvent event) {

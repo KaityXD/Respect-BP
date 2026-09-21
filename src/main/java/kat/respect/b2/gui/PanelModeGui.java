@@ -889,4 +889,9 @@ public class PanelModeGui {
         if (!isConfigSelected() && !isGuiSettingsSelected() && moduleScroll.charTyped(event)) return true;
         return false;
     }
+
+    public boolean isTyping() {
+        return (searchInput != null && searchInput.isFocused())
+                || (isConfigSelected() && newConfigInput != null && newConfigInput.isFocused());
+    }
 }
