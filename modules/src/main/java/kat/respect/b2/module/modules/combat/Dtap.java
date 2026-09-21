@@ -145,6 +145,9 @@ public final class Dtap extends Module {
                 mc.hitResult instanceof BlockHitResult hitResult &&
                 mc.hitResult.getType() == HitResult.Type.BLOCK
             ) {
+                if (mc.level.getBlockState(hitResult.getBlockPos()).is(Blocks.RESPAWN_ANCHOR)) {
+                    return;
+                }
                 if (
                     !active &&
                     !canPlaceBlockClient(hitResult.getBlockPos()) &&
@@ -185,15 +188,10 @@ public final class Dtap extends Module {
                     if (hit.getType() == HitResult.Type.MISS) return;
 
                     BlockPos pos = hit.getBlockPos();
+                    if (mc.level.getBlockState(pos).is(Blocks.RESPAWN_ANCHOR)) {
+                        return;
+                    }
                     if (!mc.level.getBlockState(pos).is(Blocks.OBSIDIAN)) {
-                        if (
-                            mc.level
-                                .getBlockState(pos)
-                                .is(Blocks.RESPAWN_ANCHOR) &&
-                            isAnchorCharged(pos)
-                        ) {
-                            return;
-                        }
 
                         mc.options.keyUse.setDown(false);
 
@@ -320,13 +318,6 @@ public final class Dtap extends Module {
         );
         list.removeIf(entity -> entity instanceof ItemEntity);
         return list.isEmpty();
-    }
-
-    private boolean isAnchorCharged(BlockPos pos) {
-        return (
-            mc.level.getBlockState(pos).is(Blocks.RESPAWN_ANCHOR) &&
-            mc.level.getBlockState(pos).getValue(RespawnAnchorBlock.CHARGE) != 0
-        );
     }
 
     private boolean selectHotbarItem(Item item) {

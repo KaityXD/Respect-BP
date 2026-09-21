@@ -34,8 +34,8 @@ public final class DiveBomb extends Module {
     private final BooleanSetting autoJump = new BooleanSetting("Auto Jump", true);
     private final BooleanSetting silentAim = new BooleanSetting("Silent Aim", true);
     private final BooleanSetting switchback = new BooleanSetting("Switchback", true);
-    private final NumberSetting swapDelay = new NumberSetting("Swap Delay", 1.0, 0.0, 3.0, 1.0);
-    private final NumberSetting tickDelay = new NumberSetting("Tick Delay", 2.0, 1.0, 6.0, 1.0);
+    private final NumberSetting swapDelay = new NumberSetting("Swap Delay", 0.0, 0.0, 3.0, 1.0);
+    private final NumberSetting tickDelay = new NumberSetting("Tick Delay", 0.0, 0.0, 6.0, 1.0);
     private final KeySetting activateKey = new KeySetting("Dive Bomb", GLFW.GLFW_KEY_UNKNOWN);
     private final KeySetting instantActivateKey = new KeySetting("Instant Dive Bomb", GLFW.GLFW_KEY_UNKNOWN);
 
@@ -155,6 +155,14 @@ public final class DiveBomb extends Module {
     }
 
     private void throwItemSafely() {
+        if (mc.player == null) return;
+        if (silentAim.getValue()) {
+            float silentYaw = RotationHandler.isSilentHeld() ? RotationHandler.getSilentYaw() : mc.player.getYRot();
+            float silentPitch = RotationHandler.isSilentHeld() ? RotationHandler.getSilentPitch() : -89.9f;
+            PacketUtils.send(new net.minecraft.network.protocol.game.ServerboundMovePlayerPacket.Rot(
+                    silentYaw, silentPitch, mc.player.onGround(), false
+            ));
+        }
         ItemUseUtil.useItemInAir();
     }
 
@@ -433,7 +441,8 @@ public final class DiveBomb extends Module {
                     throwTimer.reset();
                     return false;
                 } else if (throwStep == 1) {
-                    if (throwTimer.delay(50f)) {
+                    float delayMs = tickDelay.getValue().floatValue() * 50f;
+                    if (delayMs <= 0f || throwTimer.delay(delayMs)) {
                         throwItemSafely();
                         if (switchback.getValue()) {
                             PacketUtils.setSelectedSlot(originalSelectedSlot);

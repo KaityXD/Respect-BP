@@ -77,7 +77,7 @@ public class CrystalAuraPlacementSubModule {
     public final NumberSetting maxAngle = new NumberSetting("Max angle", "Angle at which targets will be acquired and aimed at (from cursor)", 120.0, 1.0, 360.0, 5.0);
     public final NumberSetting aimSpeed = new NumberSetting("Aim speed", "Aim rotation speed", 4.5, 1.0, 10.0, 0.1);
     public final NumberSetting minEfficiency = new NumberSetting("Min efficiency", "Minimum damage efficiency (%) for placing and breaking crystals", 50.0, 0.0, 100.0, 1.0);
-    public final RangeSetting activationDelay = new RangeSetting("Delay", 50.0, 500.0, 50.0, 150.0, 1.0);
+    public final RangeSetting activationDelay = new RangeSetting("Delay", 0.0, 500.0, 0.0, 100.0, 1.0);
     public final BooleanSetting antiSuicide = new BooleanSetting("Anti suicide", "Prevents placing/breaking if it will result in fatal damage", true);
     public final NumberSetting maxSelfDamage = new NumberSetting("Max self damage", "Maximum self damage allowed", 19.0, 0.0, 20.0, 1.0);
     public final BooleanSetting autoObsidian = new BooleanSetting("Auto obsidian", "Automatically places obsidian to place crystals", false);

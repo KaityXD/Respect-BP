@@ -10,22 +10,25 @@ import kat.respect.b2.module.setting.ModeSetting;
 import kat.respect.b2.module.setting.NumberSetting;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.common.ServerboundKeepAlivePacket;
+import net.minecraft.network.protocol.common.ServerboundPongPacket;
 import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
+import net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket;
 
 import java.util.ArrayDeque;
 import java.util.Deque;
-import java.util.List;
 
 public class Disabler extends Module {
 
     private final BooleanSetting holdBind = new BooleanSetting("Hold Bind", false);
-    private final ModeSetting mode = new ModeSetting("Mode", "CubeCraft", "CubeCraft", "Grim", "Vulcan", "Verus", "Delay", "Duplicate");
-    private final NumberSetting delay = new NumberSetting("Delay", 0.0, 10000.0, 5500.0, 50.0);
+    private final ModeSetting mode = new ModeSetting("Mode", "Grim",
+            "Grim", "Vulcan", "Verus", "Watchdog", "Matrix", "CubeCraft", "Delay", "Duplicate");
+    private final NumberSetting delay = new NumberSetting("Delay", 0.0, 10000.0, 5000.0, 50.0);
     private final BooleanSetting cancelKeepAlive = new BooleanSetting("Cancel KeepAlive", false);
     private final BooleanSetting sendDuplicate = new BooleanSetting("Send Duplicate", false);
 
     private final Deque<Packet<?>> delayedPackets = new ArrayDeque<>();
     private long lastFlushTime = 0L;
+    private int vulcanTicks = 0;
 
     public Disabler() {
         super("Disabler", "Disables or bypasses server anticheat checks", Category.MISC);
@@ -36,11 +39,13 @@ public class Disabler extends Module {
     protected void onEnable() {
         delayedPackets.clear();
         lastFlushTime = System.currentTimeMillis();
+        vulcanTicks = 0;
     }
 
     @Override
     protected void onDisable() {
         flushPackets();
+        vulcanTicks = 0;
     }
 
     @EventHandler
@@ -54,6 +59,8 @@ public class Disabler extends Module {
             flushPackets();
             lastFlushTime = now;
         }
+
+        vulcanTicks++;
     }
 
     @EventHandler
@@ -70,6 +77,48 @@ public class Disabler extends Module {
 
         String curMode = mode.getValue();
         switch (curMode) {
+            case "Grim" -> {
+                if (packet instanceof ServerboundPongPacket) {
+                    delayedPackets.add(packet);
+                    event.cancel();
+                } else if (packet instanceof ServerboundKeepAlivePacket && cancelKeepAlive.getValue()) {
+                    event.cancel();
+                }
+            }
+            case "Vulcan" -> {
+                if (packet instanceof ServerboundPlayerCommandPacket cmd) {
+                    if (cmd.getAction() == ServerboundPlayerCommandPacket.Action.START_SPRINTING
+                            || cmd.getAction() == ServerboundPlayerCommandPacket.Action.STOP_SPRINTING) {
+                        if (vulcanTicks % 2 == 0) {
+                            event.cancel();
+                        }
+                    }
+                }
+            }
+            case "Verus" -> {
+                if (packet instanceof ServerboundKeepAlivePacket) {
+                    delayedPackets.add(packet);
+                    event.cancel();
+                }
+            }
+            case "Watchdog" -> {
+                if (packet instanceof ServerboundMovePlayerPacket && sendDuplicate.getValue()) {
+                    if (Math.random() < 0.15) {
+                        try {
+                            mc.getConnection().send(packet);
+                        } catch (Throwable ignored) {}
+                    }
+                }
+            }
+            case "Matrix" -> {
+                if (packet instanceof ServerboundMovePlayerPacket && sendDuplicate.getValue()) {
+                    if (Math.random() < 0.20) {
+                        try {
+                            mc.getConnection().send(packet);
+                        } catch (Throwable ignored) {}
+                    }
+                }
+            }
             case "CubeCraft" -> {
                 if (packet instanceof ServerboundMovePlayerPacket) {
                     if (sendDuplicate.getValue() && Math.random() < 0.25) {
@@ -90,12 +139,6 @@ public class Disabler extends Module {
                     try {
                         mc.getConnection().send(packet);
                     } catch (Throwable ignored) {}
-                }
-            }
-            case "Grim", "Vulcan", "Verus" -> {
-                // Post-check smoothing
-                if (cancelKeepAlive.getValue() && packet instanceof ServerboundKeepAlivePacket) {
-                    event.cancel();
                 }
             }
         }

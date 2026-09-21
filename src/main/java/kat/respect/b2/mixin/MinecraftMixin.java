@@ -29,13 +29,12 @@ public abstract class MinecraftMixin {
 
     @Inject(method = "handleKeybinds", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/Minecraft;startUseItem()V",
-            shift = At.Shift.BEFORE), cancellable = true)
-    private void respectB2$blockManualPlacement(CallbackInfo ci) {
+            shift = At.Shift.BEFORE))
+    private void respectB2$onKeyUseItem(CallbackInfo ci) {
         Minecraft mc = (Minecraft) (Object) this;
         if (mc.player == null || mc.level == null || mc.screen != null) return;
-        if (mc.hitResult == null || mc.hitResult.getType() != HitResult.Type.BLOCK) return;
-        if (RotationManager.getPacketRotation() != null) {
-            ci.cancel();
+        if (kat.respect.b2.rotation.RotationGcdHelper.isSilentRotating() && kat.respect.b2.rotation.RotationGcdHelper.isHumanInputActive()) {
+            kat.respect.b2.rotation.RotationGcdHelper.snapBackHumanAction();
         }
     }
 
@@ -44,10 +43,25 @@ public abstract class MinecraftMixin {
         Minecraft mc = (Minecraft) (Object) this;
         if (mc.player == null || mc.level == null || mc.screen != null) return;
 
+        if (kat.respect.b2.rotation.RotationGcdHelper.isSilentRotating() && kat.respect.b2.rotation.RotationGcdHelper.isHumanInputActive()) {
+            kat.respect.b2.rotation.RotationGcdHelper.snapBackHumanAction();
+        }
+
         ClickAttackEvent clickEvent = new ClickAttackEvent();
         EventBus.INSTANCE.post(clickEvent);
         if (clickEvent.isCancelled()) {
             cir.setReturnValue(false);
+        }
+    }
+
+    @Inject(method = {"continueAttack", "method_1524"}, at = @At("HEAD"), require = 0)
+    private void respectB2$onContinueAttack(boolean leftClick, CallbackInfo ci) {
+        if (leftClick) {
+            Minecraft mc = (Minecraft) (Object) this;
+            if (mc.player == null || mc.level == null || mc.screen != null) return;
+            if (kat.respect.b2.rotation.RotationGcdHelper.isSilentRotating() && kat.respect.b2.rotation.RotationGcdHelper.isHumanInputActive()) {
+                kat.respect.b2.rotation.RotationGcdHelper.snapBackHumanAction();
+            }
         }
     }
 }

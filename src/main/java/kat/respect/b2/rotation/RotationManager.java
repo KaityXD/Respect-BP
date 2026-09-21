@@ -88,7 +88,7 @@ public class RotationManager {
         if (ServerRotationHandler.isHasSilentRotation()) {
             return new float[]{ServerRotationHandler.getServerYaw(), ServerRotationHandler.getServerPitch()};
         }
-        if (RotationHandler.isSilentActive()) {
+        if (RotationHandler.isSilentActive() || RotationHandler.isSilentHeld()) {
             return new float[]{RotationHandler.getSilentYaw(), RotationHandler.getSilentPitch()};
         }
         if (INSTANCE.isControllerUpdating()) {
