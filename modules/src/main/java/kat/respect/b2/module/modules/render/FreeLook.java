@@ -115,7 +115,9 @@ public class FreeLook extends Module implements FreeLookBridge.Hook {
     private float steerTargetPitch;
 
     private CameraType savedCameraType;
+    private CameraType originalCameraType;
     private boolean cameraTypeForced;
+    private double returnTargetDistance = 0.0;
 
     private long lastFrameMs = -1L;
     private long lastFollowMs = -1L;
@@ -204,7 +206,8 @@ public class FreeLook extends Module implements FreeLookBridge.Hook {
             freeCam.abortCameraReturn();
         }
 
-        boolean wasThirdPerson = mc.options != null && !mc.options.getCameraType().isFirstPerson();
+        originalCameraType = mc.options != null ? mc.options.getCameraType() : CameraType.FIRST_PERSON;
+        boolean wasThirdPerson = originalCameraType != null && !originalCameraType.isFirstPerson();
 
         freeLooking = true;
         lastFollowMs = -1L;
@@ -221,7 +224,7 @@ public class FreeLook extends Module implements FreeLookBridge.Hook {
 
             Vec3 eye = eyeAnchor();
             double existingDist = cam.position().distanceTo(eye);
-            currentDistance = Math.max(1.0, existingDist);
+            currentDistance = Math.max(0.5, existingDist);
             transferring = false;
         } else {
             ensureCamera();
@@ -255,7 +258,23 @@ public class FreeLook extends Module implements FreeLookBridge.Hook {
             PlayerMouseRotationApplier.setLocalPlayerRotation(mc.player, cameraYaw, cameraPitch);
         }
 
-        boolean shouldSmoothReturn = smoothReturn.getValue() && currentDistance > 0.05;
+        CameraType returnType = (cameraTypeForced && savedCameraType != null)
+                ? savedCameraType
+                : (originalCameraType != null ? originalCameraType : (mc.options != null ? mc.options.getCameraType() : CameraType.FIRST_PERSON));
+
+        if (returnType.isFirstPerson()) {
+            returnTargetDistance = 0.0;
+        } else {
+            returnTargetDistance = getVanillaThirdPersonDistance(returnType);
+        }
+
+        float targetReturnYaw = getReturnTargetYaw(returnType);
+        float targetReturnPitch = getReturnTargetPitch(returnType);
+
+        boolean shouldSmoothReturn = smoothReturn.getValue()
+                && (Math.abs(currentDistance - returnTargetDistance) > 0.05
+                    || Math.abs(RotationHandler.getAngleDifference(targetReturnYaw, cameraYaw)) > 0.5f
+                    || Math.abs(targetReturnPitch - cameraPitch) > 0.5f);
         boolean shouldSmoothSteer = exitSync.isMode("Smooth")
                 && (Math.abs(RotationHandler.getAngleDifference(cameraYaw, mc.player.getYRot())) > 0.5f
                 || Math.abs(cameraPitch - mc.player.getXRot()) > 0.5f);
@@ -282,7 +301,8 @@ public class FreeLook extends Module implements FreeLookBridge.Hook {
     @Override
     public boolean overridesPosition() {
         return (isEnabled() || returning)
-                && (smoothTransfer.getValue() || smoothReturn.getValue() || perspective.isMode("Third Person"));
+                && (perspective.isMode("Third Person") || smoothTransfer.getValue() || currentDistance > 0.05
+                    || (originalCameraType != null && !originalCameraType.isFirstPerson()));
     }
 
     @Override
@@ -479,9 +499,18 @@ public class FreeLook extends Module implements FreeLookBridge.Hook {
         if (dt > 0.1f) dt = 0.1f;
         if (dt <= 0.0f) dt = 0.016f;
 
+        CameraType returnType = (cameraTypeForced && savedCameraType != null)
+                ? savedCameraType
+                : (originalCameraType != null ? originalCameraType : (mc.options != null ? mc.options.getCameraType() : CameraType.FIRST_PERSON));
+
+        float targetYaw = getReturnTargetYaw(returnType);
+        float targetPitch = getReturnTargetPitch(returnType);
+
         // 1. Position & Camera rotation interpolation
         boolean posDone;
-        if (smoothReturn.getValue() && returnFromDistance > 0.05) {
+        if (smoothReturn.getValue() && (Math.abs(returnFromDistance - returnTargetDistance) > 0.05
+                || Math.abs(RotationHandler.getAngleDifference(targetYaw, returnFromYaw)) > 0.5f
+                || Math.abs(targetPitch - returnFromPitch) > 0.5f)) {
             double duration = Math.max(0.05f, returnSpeed.getValueFloat()) * 1000.0;
             float progress = (float) ((now - returnStartMs) / duration);
             if (progress >= 1.0f) {
@@ -492,13 +521,13 @@ public class FreeLook extends Module implements FreeLookBridge.Hook {
             }
 
             float ease = 1.0f - (1.0f - progress) * (1.0f - progress);
-            currentDistance = returnFromDistance * (1.0f - ease);
-            cameraYaw = returnFromYaw + RotationHandler.getAngleDifference(anchorYaw(), returnFromYaw) * ease;
-            cameraPitch = returnFromPitch + (anchorPitch() - returnFromPitch) * ease;
+            currentDistance = returnFromDistance + (returnTargetDistance - returnFromDistance) * ease;
+            cameraYaw = returnFromYaw + RotationHandler.getAngleDifference(targetYaw, returnFromYaw) * ease;
+            cameraPitch = returnFromPitch + (targetPitch - returnFromPitch) * ease;
         } else {
-            currentDistance = 0.0;
-            cameraYaw = anchorYaw();
-            cameraPitch = anchorPitch();
+            currentDistance = returnTargetDistance;
+            cameraYaw = targetYaw;
+            cameraPitch = targetPitch;
             posDone = true;
         }
 
@@ -548,7 +577,7 @@ public class FreeLook extends Module implements FreeLookBridge.Hook {
         if (exitSync.isMode("Smooth") && mc.player != null) {
             PlayerMouseRotationApplier.setLocalPlayerRotation(mc.player, steerTargetYaw, steerTargetPitch);
         }
-        currentDistance = 0.0;
+        currentDistance = returnTargetDistance;
         restorePerspective();
     }
 
@@ -653,6 +682,10 @@ public class FreeLook extends Module implements FreeLookBridge.Hook {
     private void applyPerspective() {
         if (mc.options == null) return;
 
+        if (originalCameraType == null) {
+            originalCameraType = mc.options.getCameraType();
+        }
+
         CameraType current = mc.options.getCameraType();
         CameraType forced = null;
         if (smoothTransfer.getValue() || perspective.isMode("Third Person")) {
@@ -675,7 +708,35 @@ public class FreeLook extends Module implements FreeLookBridge.Hook {
     private void restorePerspective() {
         if (cameraTypeForced && mc.options != null && savedCameraType != null) {
             mc.options.setCameraType(savedCameraType);
+        } else if (originalCameraType != null && mc.options != null) {
+            mc.options.setCameraType(originalCameraType);
         }
         cameraTypeForced = false;
+    }
+
+    private float getReturnTargetYaw(CameraType type) {
+        if (type == CameraType.THIRD_PERSON_FRONT) {
+            return anchorYaw() + 180.0f;
+        }
+        return anchorYaw();
+    }
+
+    private float getReturnTargetPitch(CameraType type) {
+        if (type == CameraType.THIRD_PERSON_FRONT) {
+            return -anchorPitch();
+        }
+        return anchorPitch();
+    }
+
+    private double getVanillaThirdPersonDistance(CameraType type) {
+        if (type == null || type.isFirstPerson()) return 0.0;
+        double base = 4.0;
+        if (mc.player != null) {
+            base *= mc.player.getScale();
+        }
+        if (kat.respect.b2.bridge.ZoomBridge.isThirdPersonActive()) {
+            base = kat.respect.b2.bridge.ZoomBridge.getThirdPersonDistance(base);
+        }
+        return base;
     }
 }

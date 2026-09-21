@@ -19,6 +19,7 @@
 		"ReachMixin",
 		"PlayerEntityRendererMixin",
 		"LivingEntityRendererMixin",
+		"CapeLayerMixin",
 		"EntityRendererMixin",
 		"FontMixin",
 		"IMinecraftAccessor",
