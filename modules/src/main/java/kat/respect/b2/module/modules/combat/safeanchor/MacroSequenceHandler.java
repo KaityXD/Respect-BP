@@ -103,11 +103,11 @@ public class MacroSequenceHandler {
         applyRotation();
 
         boolean isBlatant = parent.getBlatant().getValue() && parent.getMode().getValue() == SafeAnchor.Mode.SILENT;
-        int maxStepsPerTick = isBlatant ? 10 : 1;
+        int maxStepsPerTick = isBlatant ? 10 : parent.getActionsPerTick().getValue().intValue();
         int stepsExecuted = 0;
 
         while (isActive && stepsExecuted < maxStepsPerTick) {
-            int requiredDelay = isBlatant ? 0 : parent.getSwitchDelay().getValue().intValue();
+            int requiredDelay = isBlatant ? 0 : getDelayForStep(currentStep);
             if (delayCounter < requiredDelay) {
                 delayCounter++;
                 break;
@@ -419,8 +419,19 @@ public class MacroSequenceHandler {
             mc.level.setBlock(targetAnchorPos, mc.level.getFluidState(targetAnchorPos).createLegacyBlock(), 0);
         }
 
-        parent.setFinishCooldown(parent.getSwitchDelay().getValue().intValue() + 2);
+        parent.setFinishCooldown(parent.getExplodeDelay().getValue().intValue() + 2);
         advanceTo(Step.DONE);
+    }
+
+    private int getDelayForStep(Step step) {
+        return switch (step) {
+            case PLACE_ANCHOR -> parent.getPlaceDelay().getValue().intValue();
+            case CHARGE_ANCHOR -> parent.getGlowstoneDelay().getValue().intValue();
+            case PLACE_SHIELD -> parent.getShieldDelay().getValue().intValue();
+            case SWAP_TOTEM -> parent.getTotemDelay().getValue().intValue();
+            case EXPLODE -> parent.getExplodeDelay().getValue().intValue();
+            default -> 0;
+        };
     }
 
     private void advanceTo(Step next) {

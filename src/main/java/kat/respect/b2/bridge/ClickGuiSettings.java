@@ -43,6 +43,9 @@ public final class ClickGuiSettings {
             new kat.respect.b2.module.setting.BooleanSetting("Drawn", true);
     public static final kat.respect.b2.module.setting.NumberSetting scale =
             new kat.respect.b2.module.setting.NumberSetting("Scale", "GUI scale multiplier", 0.7, 1.3, 1.0, 0.05);
+    public static final kat.respect.b2.module.setting.BooleanSetting rangeSplitClick =
+            new kat.respect.b2.module.setting.BooleanSetting("Range Split Click",
+                    "Left click = Min, Right click = Max on range sliders (off = drags nearest knob)", false);
     public static final kat.respect.b2.module.setting.BooleanSetting resetPositions =
             new kat.respect.b2.module.setting.BooleanSetting("Reset Positions",
                     "Puts all panels back to their default spots (auto-disables)", false);
@@ -65,12 +68,12 @@ public final class ClickGuiSettings {
     public static java.util.List<kat.respect.b2.module.setting.Setting<?>> getAllSettings() {
         return java.util.List.of(mode, renderEngine, theme, background, corners, transparency, headerHeight, moduleHeight, showCounters,
                 scrollSpeed, descriptions, pauseGame, renderImages, imageBackground, imageOpacity,
-                clientColour, fontColour, accentColour, drawn, scale, resetPositions);
+                clientColour, fontColour, accentColour, drawn, scale, rangeSplitClick, resetPositions);
     }
 
     public static void addTo(kat.respect.b2.module.Module module) {
         module.addPublicSettings(mode, renderEngine, theme, background, corners, transparency, headerHeight, moduleHeight, showCounters,
                 scrollSpeed, descriptions, pauseGame, renderImages, imageBackground, imageOpacity,
-                clientColour, fontColour, accentColour, drawn, scale, resetPositions);
+                clientColour, fontColour, accentColour, drawn, scale, rangeSplitClick, resetPositions);
     }
 }

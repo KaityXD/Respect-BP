@@ -8,6 +8,8 @@ import net.minecraft.client.input.MouseButtonEvent;
 
 public class NumberComponent extends SettingComponent {
     private boolean dragging = false;
+    private float animatedPct = -1f;
+    private float hoverAnim = 0f;
 
     public NumberComponent(NumberSetting setting, int x, int y, int width, int height) {
         super(setting, x, y, width, 18);
@@ -27,6 +29,7 @@ public class NumberComponent extends SettingComponent {
     public void render(float mouseX, float mouseY, int fontColor, int accentColor) {
         boolean hovered = isHovered(mouseX, mouseY);
         NumberSetting ns = getSetting();
+        float dt = kat.respect.b2.gui.ClickGuiScreen.lastDt;
 
         if (hovered || dragging) {
             NvgUtil.fillRounded(x, y, width, height, GuiTheme.radius(), GuiTheme.current().subHover);
@@ -47,8 +50,20 @@ public class NumberComponent extends SettingComponent {
         double min = ns.getMin();
         double max = ns.getMax();
         double val = ns.getValue();
-        double pct = Math.max(0.0, Math.min(1.0, (val - min) / (max - min)));
-        float fillW = (float) Math.max(0.0, trackW * pct);
+        float targetPct = (float) Math.max(0.0, Math.min(1.0, (val - min) / (max - min)));
+
+        if (animatedPct < 0f) {
+            animatedPct = targetPct;
+        } else {
+            animatedPct += (targetPct - animatedPct) * (1f - (float) Math.exp(-22.0 * dt));
+            if (Math.abs(targetPct - animatedPct) < 0.001f) animatedPct = targetPct;
+        }
+
+        float targetHover = (hovered || dragging) ? 1.0f : 0.0f;
+        hoverAnim += (targetHover - hoverAnim) * (1f - (float) Math.exp(-14.0 * dt));
+        if (Math.abs(targetHover - hoverAnim) < 0.002f) hoverAnim = targetHover;
+
+        float fillW = (float) Math.max(0.0, trackW * animatedPct);
 
         NvgUtil.fillRounded(trackX, trackY, trackW, trackH, trackR, 0xFF222033);
 
@@ -58,8 +73,11 @@ public class NumberComponent extends SettingComponent {
 
         float knobCx = trackX + fillW;
         float knobCy = trackY + trackH * 0.5f;
-        float knobR = (hovered || dragging) ? 5.0f : 4.0f;
+        float knobR = 4.0f + 1.2f * hoverAnim;
 
+        if (hoverAnim > 0.01f) {
+            NvgUtil.fillCircle(knobCx, knobCy, knobR + 2.0f, NvgUtil.withAlpha(accentColor | 0xFF000000, Math.round(50 * hoverAnim)));
+        }
         NvgUtil.fillCircle(knobCx, knobCy + 0.5f, knobR, 0x40000000);
         NvgUtil.fillCircle(knobCx, knobCy, knobR, 0xFFFFFFFF);
         NvgUtil.fillCircle(knobCx, knobCy, knobR * 0.45f, accentColor | 0xFF000000);

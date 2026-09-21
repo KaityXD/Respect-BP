@@ -23,7 +23,12 @@ public class SafeAnchor extends Module {
     private final KeySetting triggerKey = new KeySetting("Trigger Key", "Keybind that activates safe anchor macro (SILENT/CAMERA)", GLFW.GLFW_KEY_G);
     private final KeySetting manualActivateKey = new KeySetting("Activate Key", "Key to activate assist in MANUAL mode (default Right Click)", GLFW.GLFW_MOUSE_BUTTON_RIGHT);
     private final BooleanSetting blatant = new BooleanSetting("Blatant", "Execute everything in 1 tick (SILENT mode only)", false);
-    private final NumberSetting switchDelay = new NumberSetting("Switch Delay", "Ticks delay between sequence steps (Non-blatant)", 2.0, 0.0, 20.0, 1.0);
+    private final NumberSetting actionsPerTick = new NumberSetting("Actions Per Tick", "Max macro actions executed per tick", 1.0, 1.0, 5.0, 1.0);
+    private final NumberSetting placeDelay = new NumberSetting("Place Delay", "Delay before placing anchor (ticks)", 0.0, 0.0, 20.0, 1.0);
+    private final NumberSetting glowstoneDelay = new NumberSetting("Glowstone Delay", "Delay before charging anchor (ticks)", 0.0, 0.0, 20.0, 1.0);
+    private final NumberSetting shieldDelay = new NumberSetting("Shield Delay", "Delay before placing protective shield block (ticks)", 0.0, 0.0, 20.0, 1.0);
+    private final NumberSetting totemDelay = new NumberSetting("Totem Delay", "Delay before swapping to safe slot (ticks)", 1.0, 0.0, 20.0, 1.0);
+    private final NumberSetting explodeDelay = new NumberSetting("Explode Delay", "Delay before exploding anchor (ticks)", 0.0, 0.0, 20.0, 1.0);
     private final NumberSetting totemSlot = new NumberSetting("Totem Slot", "Hotbar slot for totem/holding item", 9.0, 1.0, 9.0, 1.0);
     private final NumberSetting range = new NumberSetting("Range", "Targeting range in blocks", 4.5, 3.0, 6.0, 0.1);
     private final NumberSetting rotationSpeed = new NumberSetting("Rotation Speed", "Rotation speed in deg/s (CAMERA mode)", 180.0, 0.0, 360.0, 1.0);
@@ -41,9 +46,15 @@ public class SafeAnchor extends Module {
         triggerKey.setVisibility(() -> mode.getValue() != Mode.MANUAL);
         manualActivateKey.setVisibility(() -> mode.getValue() == Mode.MANUAL);
         blatant.setVisibility(() -> mode.getValue() == Mode.SILENT);
+        actionsPerTick.setVisibility(() -> !blatant.getValue() || mode.getValue() != Mode.SILENT);
+        placeDelay.setVisibility(() -> !blatant.getValue() || mode.getValue() != Mode.SILENT);
+        glowstoneDelay.setVisibility(() -> !blatant.getValue() || mode.getValue() != Mode.SILENT);
+        shieldDelay.setVisibility(() -> (!blatant.getValue() || mode.getValue() != Mode.SILENT) && protectSelf.getValue());
+        totemDelay.setVisibility(() -> !blatant.getValue() || mode.getValue() != Mode.SILENT);
+        explodeDelay.setVisibility(() -> !blatant.getValue() || mode.getValue() != Mode.SILENT);
         rotationSpeed.setVisibility(() -> mode.getValue() == Mode.CAMERA);
         manualClick.setVisibility(() -> mode.getValue() == Mode.MANUAL);
-        addSettings(mode, triggerKey, manualActivateKey, blatant, switchDelay, totemSlot, range, rotationSpeed, protectSelf, checkLoot, manualClick);
+        addSettings(mode, triggerKey, manualActivateKey, blatant, actionsPerTick, placeDelay, glowstoneDelay, shieldDelay, totemDelay, explodeDelay, totemSlot, range, rotationSpeed, protectSelf, checkLoot, manualClick);
     }
 
     public boolean isMacroActive() {
@@ -109,7 +120,13 @@ public class SafeAnchor extends Module {
     public KeySetting getTriggerKey() { return triggerKey; }
     public KeySetting getManualActivateKey() { return manualActivateKey; }
     public BooleanSetting getBlatant() { return blatant; }
-    public NumberSetting getSwitchDelay() { return switchDelay; }
+    public NumberSetting getActionsPerTick() { return actionsPerTick; }
+    public NumberSetting getPlaceDelay() { return placeDelay; }
+    public NumberSetting getGlowstoneDelay() { return glowstoneDelay; }
+    public NumberSetting getShieldDelay() { return shieldDelay; }
+    public NumberSetting getTotemDelay() { return totemDelay; }
+    public NumberSetting getExplodeDelay() { return explodeDelay; }
+    public NumberSetting getSwitchDelay() { return placeDelay; }
     public NumberSetting getTotemSlot() { return totemSlot; }
     public NumberSetting getRange() { return range; }
     public NumberSetting getRotationSpeed() { return rotationSpeed; }

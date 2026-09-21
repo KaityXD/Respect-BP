@@ -1,87 +1,87 @@
 package kat.respect.b2.module.modules.render;
 
-import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.ByteBufferBuilder;
-import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import kat.respect.b2.event.EventHandler;
-import kat.respect.b2.event.events.Render3DEvent;
+import kat.respect.b2.event.events.Render2DEvent;
 import kat.respect.b2.event.events.TickEvent;
+import kat.respect.b2.gui.NvgUtil;
 import kat.respect.b2.module.Category;
 import kat.respect.b2.module.Module;
 import kat.respect.b2.module.setting.BooleanSetting;
 import kat.respect.b2.module.setting.ColorSetting;
 import kat.respect.b2.module.setting.EnumSetting;
 import kat.respect.b2.module.setting.NumberSetting;
+import kat.respect.b2.render.Renderer2D;
 import kat.respect.b2.util.ChatUtils;
+import kat.respect.b2.util.ProjectionUtil;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
-import net.minecraft.world.level.block.AbstractFurnaceBlock;
-import net.minecraft.world.level.block.BarrelBlock;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ChestBlock;
-import net.minecraft.world.level.block.EnderChestBlock;
-import net.minecraft.world.level.block.HopperBlock;
-import net.minecraft.world.level.block.ShulkerBoxBlock;
-import net.minecraft.world.level.block.SpawnerBlock;
-import net.minecraft.world.level.block.TrappedChestBlock;
 import net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity;
 import net.minecraft.world.level.block.entity.BarrelBlockEntity;
-import net.minecraft.world.level.block.entity.ChestBlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BrewingStandBlockEntity;
+import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.entity.DispenserBlockEntity;
 import net.minecraft.world.level.block.entity.EnderChestBlockEntity;
 import net.minecraft.world.level.block.entity.HopperBlockEntity;
 import net.minecraft.world.level.block.entity.ShulkerBoxBlockEntity;
 import net.minecraft.world.level.block.entity.SpawnerBlockEntity;
-import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.ChestType;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class StorageESP extends Module {
 
     public enum Style {
-        OUTLINE, FULL
+        GLASS, SOLID, OUTLINE
     }
 
-    private enum Kind {
-        CHEST("Chests", 0xFFFFAA00),
-        TRAPPED("Trapped Chests", 0xFFFF0000),
-        ENDER("Ender Chests", 0xFF7800FF),
-        SHULKER("Shulkers", 0xFFFF44FF),
-        BARREL("Barrels", 0xFF885500),
-        SPAWNER("Spawners", 0xFF00FF00),
-        HOPPER("Hoppers", 0xFF888888),
-        FURNACE("Furnaces", 0xFF8C8C8C);
+    public enum Kind {
+        CHEST("Chests", "Chest", 0xFFFFAA00),
+        TRAPPED("Trapped Chests", "Trapped Chest", 0xFFFF0000),
+        ENDER("Ender Chests", "Ender Chest", 0xFF7800FF),
+        SHULKER("Shulkers", "Shulker Box", 0xFFFF44FF),
+        BARREL("Barrels", "Barrel", 0xFF885500),
+        SPAWNER("Spawners", "Spawner", 0xFF00FF00),
+        HOPPER("Hoppers", "Hopper", 0xFF888888),
+        FURNACE("Furnaces", "Furnace", 0xFF8C8C8C);
 
-        final String display;
+        final String title;
+        final String label;
         final int color;
 
-        Kind(String display, int color) {
-            this.display = display;
+        Kind(String title, String label, int color) {
+            this.title = title;
+            this.label = label;
             this.color = color;
         }
     }
 
-    private static final int CHEST_INSET = 0x10;
-    private static final int CHEST_LID = 2;
     private static final int MAX_TILES = 6000;
     private static final int SCAN_INTERVAL_TICKS = 10;
 
-    private final EnumSetting<Style> mode = new EnumSetting<>("Mode", "Outline only, or filled boxes", Style.OUTLINE);
-    private final NumberSetting range = new NumberSetting("Range", "Detection range in blocks", 128.0, 16.0, 256.0, 8.0);
-    private final NumberSetting alpha = new NumberSetting("Alpha", "Highlight opacity (0-255)", 200.0, 0.0, 255.0, 5.0);
-    private final BooleanSetting tracers = new BooleanSetting("Tracers", "Draw lines toward containers", false);
+    private final EnumSetting<Style> style = new EnumSetting<>("Style", "Visual look of the 2D bounding box", Style.GLASS);
+    private final BooleanSetting filled = new BooleanSetting("Filled", "Fill inside the box", true);
+    private final BooleanSetting outline = new BooleanSetting("Outline", "Draw the outer border", true);
+    private final BooleanSetting corners = new BooleanSetting("Corners", "Draw tactical corner accents", true);
+    private final BooleanSetting glow = new BooleanSetting("Glow", "Outer glow bloom around the box", true);
+    private final BooleanSetting showName = new BooleanSetting("Names", "Render container name above the box", true);
+    private final BooleanSetting showDistance = new BooleanSetting("Distance", "Render distance in meters", true);
+    private final BooleanSetting tracers = new BooleanSetting("Tracers", "Draw lines from screen bottom to containers", false);
+
+    private final NumberSetting range = new NumberSetting("Range", "Max detection range in blocks", 64.0, 8.0, 128.0, 4.0);
+    private final NumberSetting fillOpacity = new NumberSetting("Fill Opacity", "Interior opacity for GLASS / SOLID", 0.35, 0.05, 1.0, 0.05);
+    private final NumberSetting radius = new NumberSetting("Corner Radius", "Roundness of the box corners", 4.0, 0.0, 12.0, 1.0);
 
     private final BooleanSetting[] kindToggles = new BooleanSetting[Kind.values().length];
     private final ColorSetting[] kindColors = new ColorSetting[Kind.values().length];
@@ -91,14 +91,17 @@ public class StorageESP extends Module {
 
     private static final Minecraft mc = Minecraft.getInstance();
 
+    private record ContainerEntry(float x, float y, float w, float h, int color, double dist, String name) {}
+
     public StorageESP() {
         super("StorageESP", "Highlights chests and storage containers through walls", Category.RENDER);
         for (Kind kind : Kind.values()) {
             boolean defOn = kind != Kind.HOPPER && kind != Kind.FURNACE;
-            kindToggles[kind.ordinal()] = new BooleanSetting(kind.display, "", defOn);
-            kindColors[kind.ordinal()] = new ColorSetting(kind.display + " Color", "", kind.color);
+            kindToggles[kind.ordinal()] = new BooleanSetting(kind.title, "", defOn);
+            kindColors[kind.ordinal()] = new ColorSetting(kind.title + " Color", "", kind.color);
         }
-        addSettings(mode, range, alpha, tracers);
+        addSettings(style, filled, outline, corners, glow, showName, showDistance, tracers,
+                range, fillOpacity, radius);
         addSettings(kindToggles);
         addSettings(kindColors);
     }
@@ -136,10 +139,10 @@ public class StorageESP extends Module {
 
     private void scan() {
         ClientLevel level = (ClientLevel) mc.level;
-        int radius = (int) Math.ceil(range.getValue().doubleValue());
+        int maxRadius = (int) Math.ceil(range.getValue());
         BlockPos center = mc.player.blockPosition();
-        int chunkRadius = Math.min(radius / 16 + 1, 8);
-        double maxSq = (double) radius * radius;
+        int chunkRadius = Math.min(maxRadius / 16 + 1, 8);
+        double maxSq = (double) maxRadius * maxRadius;
 
         Map<BlockPos, Kind> fresh = new ConcurrentHashMap<>();
         for (int dx = -chunkRadius; dx <= chunkRadius; dx++) {
@@ -167,170 +170,208 @@ public class StorageESP extends Module {
     }
 
     private Kind classify(BlockEntity be, BlockPos pos) {
-
         if (be instanceof ChestBlockEntity) {
             BlockState state = mc.level.getBlockState(pos);
-            return state.is(net.minecraft.world.level.block.Blocks.TRAPPED_CHEST) ? Kind.TRAPPED : Kind.CHEST;
+            return state.is(Blocks.TRAPPED_CHEST) ? Kind.TRAPPED : Kind.CHEST;
         }
         if (be instanceof EnderChestBlockEntity) return Kind.ENDER;
         if (be instanceof ShulkerBoxBlockEntity) return Kind.SHULKER;
         if (be instanceof BarrelBlockEntity) return Kind.BARREL;
         if (be instanceof SpawnerBlockEntity) return Kind.SPAWNER;
-        if (be instanceof HopperBlockEntity) return Kind.HOPPER;
-        if (be instanceof DispenserBlockEntity) return Kind.HOPPER;
-        if (be instanceof AbstractFurnaceBlockEntity) return Kind.FURNACE;
-        if (be instanceof BrewingStandBlockEntity) return Kind.FURNACE;
+        if (be instanceof HopperBlockEntity || be instanceof DispenserBlockEntity) return Kind.HOPPER;
+        if (be instanceof AbstractFurnaceBlockEntity || be instanceof BrewingStandBlockEntity) return Kind.FURNACE;
         return null;
     }
 
     @EventHandler
-    public void onRender3D(Render3DEvent event) {
-        if (mc.level == null || mc.player == null || cache.isEmpty()) return;
-        try {
-            Vec3 cam = mc.gameRenderer.getMainCamera().position();
-            PoseStack.Pose pose = new PoseStack.Pose();
-            boolean filled = mode.getValue() == Style.FULL;
-            RenderType quadType = filled ? WorldXray.quads() : null;
-            RenderType lineType = WorldXray.lines();
-            VertexConsumer quad = quadType != null
-                    ? new BufferBuilder(new ByteBufferBuilder(8192), quadType.mode(), quadType.format()) : null;
-            VertexConsumer line = new BufferBuilder(new ByteBufferBuilder(8192), lineType.mode(), lineType.format());
+    public void onRender2D(Render2DEvent event) {
+        if (mc.getWindow() == null) return;
+        render(mc.getWindow().getGuiScaledWidth(), mc.getWindow().getGuiScaledHeight());
+    }
 
-            float alphaF = alpha.getValue().floatValue() / 255f;
-            int drawn = 0;
+    private void render(float screenW, float screenH) {
+        if (!isEnabled() || mc.player == null || mc.level == null || mc.screen != null || cache.isEmpty()) return;
 
-            for (Map.Entry<BlockPos, Kind> e : cache.entrySet()) {
-                Kind kind = e.getValue();
-                if (!kindOn(kind)) continue;
-                BlockPos pos = e.getKey();
-                BlockState state = mc.level.getBlockState(pos);
-                float r = kindColor(kind).getRed() / 255f;
-                float g = kindColor(kind).getGreen() / 255f;
-                float b = kindColor(kind).getBlue() / 255f;
+        double maxRange = range.getValue();
+        double maxRangeSq = maxRange * maxRange;
+        Vec3 cam = mc.gameRenderer.getMainCamera().position();
+        float radiusValue = radius.getValue().floatValue();
+        float opacity = fillOpacity.getValue().floatValue();
 
-                boolean chestLike = kind == Kind.CHEST || kind == Kind.TRAPPED || kind == Kind.ENDER;
-                double x0 = pos.getX();
-                double y0 = pos.getY();
-                double z0 = pos.getZ();
-                double x1 = x0 + 1;
-                double y1 = y0 + 1;
-                double z1 = z0 + 1;
+        List<ContainerEntry> visibleList = new ArrayList<>();
 
-                if (chestLike && (kind == Kind.CHEST || kind == Kind.TRAPPED)
-                        && state.hasProperty(ChestBlock.TYPE)) {
-                    ChestType type = state.getValue(ChestBlock.TYPE);
-                    if (type != ChestType.SINGLE) {
-                        BlockPos other = ChestBlock.getConnectedBlockPos(pos, state);
-                        BlockState otherState = mc.level.getBlockState(other);
-                        if (isSameChestFamily(otherState, kind) && state.getValue(ChestBlock.FACING) == otherState.getValue(ChestBlock.FACING)
-                                && otherState.hasProperty(ChestBlock.TYPE)
-                                && otherState.getValue(ChestBlock.TYPE) != ChestType.SINGLE) {
-                            if (pos.asLong() > other.asLong()) continue;
-                            x0 = Math.min(x0, other.getX());
-                            z0 = Math.min(z0, other.getZ());
-                            x1 = Math.max(x1, other.getX() + 1);
-                            z1 = Math.max(z1, other.getZ() + 1);
-                        }
+        for (Map.Entry<BlockPos, Kind> e : cache.entrySet()) {
+            Kind kind = e.getValue();
+            if (!kindOn(kind)) continue;
+            BlockPos pos = e.getKey();
+
+            double dx = pos.getX() + 0.5 - cam.x;
+            double dy = pos.getY() + 0.5 - cam.y;
+            double dz = pos.getZ() + 0.5 - cam.z;
+            double distSq = dx * dx + dy * dy + dz * dz;
+            if (distSq > maxRangeSq) continue;
+            double dist = Math.sqrt(distSq);
+
+            BlockState state = mc.level.getBlockState(pos);
+            boolean chestLike = kind == Kind.CHEST || kind == Kind.TRAPPED || kind == Kind.ENDER;
+            double x0 = pos.getX();
+            double y0 = pos.getY();
+            double z0 = pos.getZ();
+            double x1 = x0 + 1.0;
+            double y1 = y0 + 1.0;
+            double z1 = z0 + 1.0;
+            String name = kind.label;
+
+            if (chestLike && (kind == Kind.CHEST || kind == Kind.TRAPPED) && state.hasProperty(ChestBlock.TYPE)) {
+                ChestType type = state.getValue(ChestBlock.TYPE);
+                if (type != ChestType.SINGLE) {
+                    BlockPos other = ChestBlock.getConnectedBlockPos(pos, state);
+                    if (pos.asLong() > other.asLong()) {
+                        // Skip second half so we only render the merged double chest once
+                        continue;
+                    }
+                    BlockState otherState = mc.level.getBlockState(other);
+                    if (isSameChestFamily(otherState, kind)) {
+                        x0 = Math.min(x0, other.getX());
+                        z0 = Math.min(z0, other.getZ());
+                        x1 = Math.max(x1, other.getX() + 1.0);
+                        z1 = Math.max(z1, other.getZ() + 1.0);
+                        name = kind == Kind.TRAPPED ? "Double Trapped Chest" : "Double Chest";
                     }
                 }
-                if (chestLike) {
-
-                    x0 += 0.0625;
-                    z0 += 0.0625;
-                    x1 -= 0.0625;
-                    z1 -= 0.0625;
-                    y1 -= 0.125;
-                }
-
-                drawBox(pose, quad, quadType != null, line, x0, y0, z0, x1, y1, z1, cam, r, g, b, alphaF, filled);
-
-                if (tracers.getValue()) {
-                    Vec3 center = new Vec3((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
-                    Vec3 start = cam.add(camForward().scale(0.35));
-                    line.addVertex(pose, (float) (start.x - cam.x), (float) (start.y - cam.y), (float) (start.z - cam.z))
-                            .setColor(r, g, b, 0.7f).setNormal(0.0f, 1.0f, 0.0f).setLineWidth(1.15f);
-                    line.addVertex(pose, (float) (center.x - cam.x), (float) (center.y - cam.y), (float) (center.z - cam.z))
-                            .setColor(r, g, b, 0.7f).setNormal(0.0f, 1.0f, 0.0f).setLineWidth(1.15f);
-                }
-                drawn++;
             }
 
-            if (quad != null && drawn > 0) quadType.draw(((BufferBuilder) quad).buildOrThrow());
-            if (drawn > 0) lineType.draw(((BufferBuilder) line).buildOrThrow());
-        } catch (Throwable t) {
-            ChatUtils.error("StorageESP render: " + t);
+            if (chestLike) {
+                x0 += 0.0625;
+                z0 += 0.0625;
+                x1 -= 0.0625;
+                z1 -= 0.0625;
+                y1 -= 0.125;
+            } else if (kind == Kind.FURNACE) {
+                if (state.is(Blocks.BLAST_FURNACE)) name = "Blast Furnace";
+                else if (state.is(Blocks.SMOKER)) name = "Smoker";
+                else if (state.is(Blocks.BREWING_STAND)) name = "Brewing Stand";
+            } else if (kind == Kind.HOPPER) {
+                if (state.is(Blocks.DISPENSER)) name = "Dispenser";
+                else if (state.is(Blocks.DROPPER)) name = "Dropper";
+            }
+
+            AABB box = new AABB(x0, y0, z0, x1, y1, z1);
+            float[] rect = ProjectionUtil.projectBox(box);
+            if (rect == null) continue;
+
+            float x = rect[0];
+            float y = rect[1];
+            float w = rect[2] - rect[0];
+            float h = rect[3] - rect[1];
+
+            if (w < 1.0f || h < 1.0f) continue;
+            if (x + w < 0 || y + h < 0 || x > screenW || y > screenH) continue;
+
+            int color = kindColor(kind).getValue();
+            visibleList.add(new ContainerEntry(x, y, w, h, color, dist, name));
         }
+
+        if (visibleList.isEmpty()) return;
+
+        // Sort back-to-front so nearest containers render on top
+        visibleList.sort((a, b) -> Double.compare(b.dist, a.dist));
+
+        // Limit maximum rendered containers to 256 for optimal performance
+        int startIdx = Math.max(0, visibleList.size() - 256);
+
+        for (int i = startIdx; i < visibleList.size(); i++) {
+            ContainerEntry entry = visibleList.get(i);
+            float fade = (float) Math.max(0.35, Math.min(1.0, 1.0 - entry.dist / (maxRange + 1.0)));
+
+            if (tracers.getValue()) {
+                NvgUtil.drawLine(screenW / 2f, screenH - 1f,
+                        entry.x + entry.w / 2f, entry.y + entry.h, 1.5f,
+                        NvgUtil.withAlpha(entry.color, Math.round(150 * fade)));
+            }
+
+            drawBox(entry.x, entry.y, entry.w, entry.h, entry.color, fade, opacity, radiusValue);
+            drawLabel(entry.name, entry.x + entry.w / 2f, entry.y, entry.dist, fade);
+        }
+    }
+
+    private void drawBox(float x, float y, float w, float h, int color, float fade, float opacity, float radius) {
+        Style mode = style.getValue();
+
+        if (glow.getValue()) {
+            NvgUtil.drawShadow(x, y, w, h, radius, NvgUtil.withAlpha(color, Math.round(90 * fade)));
+        }
+
+        if (filled.getValue()) {
+            if (mode == Style.GLASS) {
+                int tint = NvgUtil.withAlpha(color, Math.round(opacity * 0.55f * fade));
+                if (Renderer2D.isMobileActive()) {
+                    NvgUtil.liquidGlass(x, y, w, h, radius, tint, 12.0f);
+                } else {
+                    NvgUtil.fillRounded(x, y, w, h, radius, tint);
+                }
+            } else if (mode == Style.SOLID) {
+                int c1 = NvgUtil.withAlpha(color, Math.round(opacity * 0.8f * fade));
+                int c2 = NvgUtil.withAlpha(color, Math.round(opacity * 0.15f * fade));
+                NvgUtil.fillGradient(x, y, w, h, radius, c1, c2, true);
+            }
+        }
+
+        if (outline.getValue()) {
+            int border = mode == Style.OUTLINE
+                    ? NvgUtil.withAlpha(color, Math.round(230 * fade))
+                    : NvgUtil.withAlpha(0xFFFFFFFF, Math.round(70 * fade));
+            NvgUtil.strokeRounded(x - 0.5f, y - 0.5f, w + 1f, h + 1f, radius, 1.0f, border);
+        }
+
+        if (corners.getValue()) {
+            drawCorners(x, y, w, h, NvgUtil.withAlpha(color, Math.round(255 * fade)));
+        }
+    }
+
+    private void drawCorners(float x, float y, float w, float h, int color) {
+        float length = Math.max(3f, Math.min(10f, Math.min(w, h) * 0.28f));
+        float thickness = 1.6f;
+        NvgUtil.drawLine(x, y, x + length, y, thickness, color);
+        NvgUtil.drawLine(x, y, x, y + length, thickness, color);
+        NvgUtil.drawLine(x + w, y, x + w - length, y, thickness, color);
+        NvgUtil.drawLine(x + w, y, x + w, y + length, thickness, color);
+        NvgUtil.drawLine(x, y + h, x + length, y + h, thickness, color);
+        NvgUtil.drawLine(x, y + h, x, y + h - length, thickness, color);
+        NvgUtil.drawLine(x + w, y + h, x + w - length, y + h, thickness, color);
+        NvgUtil.drawLine(x + w, y + h, x + w, y + h - length, thickness, color);
+    }
+
+    private void drawLabel(String name, float centerX, float topY, double distance, float fade) {
+        StringBuilder builder = new StringBuilder();
+        if (showName.getValue()) {
+            builder.append(name);
+        }
+        if (showDistance.getValue()) {
+            if (builder.length() > 0) builder.append(' ');
+            builder.append((int) Math.ceil(distance)).append('m');
+        }
+        if (builder.length() == 0) return;
+
+        String text = builder.toString();
+        float size = 9f;
+        float textWidth = NvgUtil.textWidth(text, size);
+        float x = centerX - textWidth / 2f;
+        float y = topY - 12f;
+
+        NvgUtil.drawText(text, x + 1f, y + 1f, size,
+                NvgUtil.withAlpha(0x90000000, Math.round(255 * fade)), NvgUtil.ALIGN_LEFT_TOP);
+        NvgUtil.drawText(text, x, y, size,
+                NvgUtil.withAlpha(0xFFF0F0FA, Math.round(255 * fade)), NvgUtil.ALIGN_LEFT_TOP);
     }
 
     private boolean isSameChestFamily(BlockState state, Kind kind) {
         if (kind == Kind.CHEST) {
-            return state.is(net.minecraft.world.level.block.Blocks.CHEST);
+            return state.is(Blocks.CHEST);
         }
         if (kind == Kind.TRAPPED) {
-            return state.is(net.minecraft.world.level.block.Blocks.TRAPPED_CHEST);
+            return state.is(Blocks.TRAPPED_CHEST);
         }
         return false;
-    }
-
-    private Vec3 camForward() {
-        float yaw = (float) Math.toRadians(mc.player.getYRot());
-        return new Vec3(-Math.sin(yaw), 0, Math.cos(yaw));
-    }
-
-    private void drawBox(PoseStack.Pose pose, VertexConsumer quad, boolean q, VertexConsumer line,
-                         double x0, double y0, double z0, double x1, double y1, double z1,
-                         Vec3 cam, float r, float g, float b, float a, boolean filled) {
-        float minX = (float) (x0 - cam.x);
-        float minY = (float) (y0 - cam.y);
-        float minZ = (float) (z0 - cam.z);
-        float maxX = (float) (x1 - cam.x);
-        float maxY = (float) (y1 - cam.y);
-        float maxZ = (float) (z1 - cam.z);
-        float inset = filled ? -0.002f : 0f;
-        minX += inset;
-        minY += inset;
-        minZ += inset;
-        maxX -= inset;
-        maxY -= inset;
-        maxZ -= inset;
-
-        if (filled && q) {
-            quad(pose, quad, minX, maxY, minZ, maxX, maxY, minZ, maxX, minY, minZ, minX, minY, minZ, r, g, b, a);
-            quad(pose, quad, minX, minY, maxZ, maxX, minY, maxZ, maxX, maxY, maxZ, minX, maxY, maxZ, r, g, b, a);
-            quad(pose, quad, minX, maxY, minZ, minX, maxY, maxZ, minX, minY, maxZ, minX, minY, minZ, r, g, b, a);
-            quad(pose, quad, maxX, maxY, maxZ, maxX, maxY, minZ, maxX, minY, minZ, maxX, minY, maxZ, r, g, b, a);
-            quad(pose, quad, minX, maxY, maxZ, maxX, maxY, maxZ, maxX, maxY, minZ, minX, maxY, minZ, r, g, b, a);
-            quad(pose, quad, minX, minY, minZ, maxX, minY, minZ, maxX, minY, maxZ, minX, minY, maxZ, r, g, b, a);
-        } else {
-            edge(pose, line, minX, minY, minZ, maxX, minY, minZ, r, g, b, a);
-            edge(pose, line, maxX, minY, minZ, maxX, minY, maxZ, r, g, b, a);
-            edge(pose, line, maxX, minY, maxZ, minX, minY, maxZ, r, g, b, a);
-            edge(pose, line, minX, minY, maxZ, minX, minY, minZ, r, g, b, a);
-            edge(pose, line, minX, maxY, minZ, maxX, maxY, minZ, r, g, b, a);
-            edge(pose, line, maxX, maxY, minZ, maxX, maxY, maxZ, r, g, b, a);
-            edge(pose, line, maxX, maxY, maxZ, minX, maxY, maxZ, r, g, b, a);
-            edge(pose, line, minX, maxY, maxZ, minX, maxY, minZ, r, g, b, a);
-            edge(pose, line, minX, minY, minZ, minX, maxY, minZ, r, g, b, a);
-            edge(pose, line, maxX, minY, minZ, maxX, maxY, minZ, r, g, b, a);
-            edge(pose, line, maxX, minY, maxZ, maxX, maxY, maxZ, r, g, b, a);
-            edge(pose, line, minX, minY, maxZ, minX, maxY, maxZ, r, g, b, a);
-        }
-    }
-
-    private void quad(PoseStack.Pose pose, VertexConsumer c,
-                      float x1, float y1, float z1, float x2, float y2, float z2,
-                      float x3, float y3, float z3, float x4, float y4, float z4,
-                      float r, float g, float b, float a) {
-        c.addVertex(pose, x1, y1, z1).setColor(r, g, b, a);
-        c.addVertex(pose, x2, y2, z2).setColor(r, g, b, a);
-        c.addVertex(pose, x3, y3, z3).setColor(r, g, b, a);
-        c.addVertex(pose, x4, y4, z4).setColor(r, g, b, a);
-    }
-
-    private void edge(PoseStack.Pose pose, VertexConsumer c,
-                      float x1, float y1, float z1, float x2, float y2, float z2,
-                      float r, float g, float b, float a) {
-        c.addVertex(pose, x1, y1, z1).setColor(r, g, b, a).setNormal(0.0f, 1.0f, 0.0f).setLineWidth(2.0f);
-        c.addVertex(pose, x2, y2, z2).setColor(r, g, b, a).setNormal(0.0f, 1.0f, 0.0f).setLineWidth(2.0f);
     }
 }

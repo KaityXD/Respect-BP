@@ -94,7 +94,7 @@ public class ManualAssistMode {
         parent.setActive(true);
 
         if (!mc.player.getMainHandItem().is(Items.RESPAWN_ANCHOR)) {
-            if (manualStepDelay < parent.getSwitchDelay().getValue().intValue()) {
+            if (manualStepDelay < parent.getPlaceDelay().getValue().intValue()) {
                 manualStepDelay++;
                 return;
             }
@@ -103,7 +103,7 @@ public class ManualAssistMode {
         }
 
         if (parent.getManualClick().getValue()) {
-            if (manualStepDelay < parent.getSwitchDelay().getValue().intValue()) {
+            if (manualStepDelay < parent.getPlaceDelay().getValue().intValue()) {
                 manualStepDelay++;
                 return;
             }
@@ -128,7 +128,7 @@ public class ManualAssistMode {
             if (!SafeAnchorProtection.hasItem(Items.GLOWSTONE)) return;
 
             if (!mc.player.getMainHandItem().is(Items.GLOWSTONE)) {
-                if (manualStepDelay < parent.getSwitchDelay().getValue().intValue()) {
+                if (manualStepDelay < parent.getGlowstoneDelay().getValue().intValue()) {
                     manualStepDelay++;
                     return;
                 }
@@ -137,7 +137,7 @@ public class ManualAssistMode {
             }
 
             if (parent.getManualClick().getValue()) {
-                if (manualStepDelay < parent.getSwitchDelay().getValue().intValue()) {
+                if (manualStepDelay < parent.getGlowstoneDelay().getValue().intValue()) {
                     manualStepDelay++;
                     return;
                 }
@@ -164,7 +164,7 @@ public class ManualAssistMode {
             if (protectionBlockPos != null && SafeAnchorProtection.isReplaceable(protectionBlockPos)) {
                 if (SafeAnchorProtection.hasItem(Items.GLOWSTONE)) {
                     if (!mc.player.getMainHandItem().is(Items.GLOWSTONE)) {
-                        if (manualStepDelay < parent.getSwitchDelay().getValue().intValue()) {
+                        if (manualStepDelay < parent.getShieldDelay().getValue().intValue()) {
                             manualStepDelay++;
                             return;
                         }
@@ -174,7 +174,7 @@ public class ManualAssistMode {
 
                     BlockHitResult shieldHit = SafeAnchorProtection.findPlacementSide(protectionBlockPos, anchorPos);
                     if (shieldHit != null) {
-                        if (manualStepDelay < parent.getSwitchDelay().getValue().intValue()) {
+                        if (manualStepDelay < parent.getShieldDelay().getValue().intValue()) {
                             manualStepDelay++;
                             return;
                         }
@@ -204,7 +204,7 @@ public class ManualAssistMode {
         int safeSlot = SafeAnchorProtection.findSafeSlotForExplode(parent.getTotemSlot().getValue().intValue() - 1);
         ItemStack held = mc.player.getMainHandItem();
         if (held.is(Items.GLOWSTONE) || held.is(Items.RESPAWN_ANCHOR) || PacketUtils.getSelectedSlot() != safeSlot) {
-            if (manualStepDelay < parent.getSwitchDelay().getValue().intValue()) {
+            if (manualStepDelay < parent.getTotemDelay().getValue().intValue()) {
                 manualStepDelay++;
                 return;
             }
@@ -216,7 +216,7 @@ public class ManualAssistMode {
         }
 
         if (parent.getManualClick().getValue()) {
-            if (manualStepDelay < parent.getSwitchDelay().getValue().intValue()) {
+            if (manualStepDelay < parent.getExplodeDelay().getValue().intValue()) {
                 manualStepDelay++;
                 return;
             }
@@ -227,7 +227,7 @@ public class ManualAssistMode {
             if (mc.level != null) {
                 mc.level.setBlock(anchorPos, mc.level.getFluidState(anchorPos).createLegacyBlock(), 0);
             }
-            parent.setFinishCooldown(parent.getSwitchDelay().getValue().intValue() + 1);
+            parent.setFinishCooldown(parent.getExplodeDelay().getValue().intValue() + 1);
             manualTargetAnchor = null;
             parent.setTargetAnchorPos(null);
         }

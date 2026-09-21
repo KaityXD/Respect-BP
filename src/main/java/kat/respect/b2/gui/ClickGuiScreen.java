@@ -61,6 +61,17 @@ public class ClickGuiScreen extends Screen {
         initPanels();
     }
 
+    @Override
+    protected void init() {
+        super.init();
+        resetOpenProgress();
+    }
+
+    public void resetOpenProgress() {
+        this.openProgress = 0f;
+        this.lastFrameTime = 0L;
+    }
+
     public static ClickGuiScreen getInstance() {
         if (instance == null) {
             instance = new ClickGuiScreen();
@@ -155,8 +166,13 @@ public class ClickGuiScreen extends Screen {
         return Math.max(0.7f, Math.min(1.3f, rawScale));
     }
 
+    private static float easeOutCubic(float x) {
+        return 1f - (float) Math.pow(1f - x, 3);
+    }
+
     public float getTotalScale() {
-        return getScale() * (0.95f + 0.05f * openProgress);
+        float eased = easeOutCubic(openProgress);
+        return getScale() * (0.88f + 0.12f * eased);
     }
 
     private int sx(double screenX) {
@@ -179,7 +195,7 @@ public class ClickGuiScreen extends Screen {
         lastFrameTime = now;
         lastDt = Math.min(0.05f, dt);
         if (openProgress < 1f) {
-            openProgress += (1f - openProgress) * (1f - (float) Math.exp(-8.0 * dt));
+            openProgress += (1f - openProgress) * (1f - (float) Math.exp(-12.0 * dt));
             if (openProgress > 0.995f) openProgress = 1f;
         }
 
@@ -194,6 +210,15 @@ public class ClickGuiScreen extends Screen {
         if (mc.getWindow() == null) return;
         float screenW = mc.getWindow().getGuiScaledWidth();
         float screenH = mc.getWindow().getGuiScaledHeight();
+
+        long now = System.currentTimeMillis();
+        float dt = (lastFrameTime == 0L) ? 0.016f : (now - lastFrameTime) / 1000f;
+        lastFrameTime = now;
+        lastDt = Math.min(0.05f, dt);
+        if (openProgress < 1f) {
+            openProgress += (1f - openProgress) * (1f - (float) Math.exp(-12.0 * dt));
+            if (openProgress > 0.995f) openProgress = 1f;
+        }
 
         if (mc.mouseHandler != null && mc.getWindow().getScreenWidth() > 0 && mc.getWindow().getScreenHeight() > 0) {
             lastMouseX = (int) (mc.mouseHandler.xpos() * (double) screenW / (double) mc.getWindow().getScreenWidth());
