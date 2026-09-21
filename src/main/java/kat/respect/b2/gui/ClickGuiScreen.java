@@ -249,6 +249,7 @@ public class ClickGuiScreen extends Screen {
         lastScaleW = w;
 
         renderBackground(w, h);
+        renderCornerImages(w, h);
 
         String[] descOut = new String[] { "" };
         int headerColor = getHeaderColor();
@@ -278,6 +279,45 @@ public class ClickGuiScreen extends Screen {
         renderTooltip(mX, mY, headerColor, fontColor, w, h);
 
         r2d.end();
+    }
+
+    private int leftTexId = -1;
+    private int rightTexId = -1;
+    private boolean lastUsedBg = false;
+
+    private void renderCornerImages(float w, float h) {
+        if (!kat.respect.b2.bridge.ClickGuiSettings.renderImages.getValue()) return;
+
+        float alpha = kat.respect.b2.bridge.ClickGuiSettings.imageOpacity.getValue().floatValue() * openProgress;
+        if (alpha <= 0.001f) return;
+
+        boolean useBg = kat.respect.b2.bridge.ClickGuiSettings.imageBackground.getValue();
+        if (useBg != lastUsedBg) {
+            leftTexId = -1;
+            rightTexId = -1;
+            lastUsedBg = useBg;
+        }
+
+        if (leftTexId <= 0) {
+            String leftPath = useBg ? "/assets/respect/textures/left.jpg" : "/assets/respect/textures/left.png";
+            leftTexId = NvgUtil.loadTexture(leftPath);
+            if (leftTexId <= 0) leftTexId = NvgUtil.loadTexture("/assets/respect/textures/corner_left.jpeg");
+        }
+        if (rightTexId <= 0) {
+            String rightPath = useBg ? "/assets/respect/textures/right.jpg" : "/assets/respect/textures/right.png";
+            rightTexId = NvgUtil.loadTexture(rightPath);
+            if (rightTexId <= 0) rightTexId = NvgUtil.loadTexture("/assets/respect/textures/corner_right.jpeg");
+        }
+
+        float drawH = Math.min(240f, h * 0.48f);
+        float drawW = drawH * 0.72f;
+
+        if (leftTexId > 0) {
+            NvgUtil.drawImage(leftTexId, 0f, h - drawH, drawW, drawH, alpha);
+        }
+        if (rightTexId > 0) {
+            NvgUtil.drawImage(rightTexId, w - drawW, h - drawH, drawW, drawH, alpha);
+        }
     }
 
     private void renderBackground(float w, float h) {

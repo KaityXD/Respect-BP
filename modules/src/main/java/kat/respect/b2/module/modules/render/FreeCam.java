@@ -452,42 +452,55 @@ public class FreeCam extends Module implements FreeLookBridge.Hook {
             freeLook.abortCameraReturn();
         }
 
-        yaw = anchorYaw();
-        pitch = anchorPitch();
-        Vec3 eye = eyeAnchor();
-        x = eye.x;
-        y = eye.y;
-        z = eye.z;
+        boolean wasThirdPerson = mc.options != null && !mc.options.getCameraType().isFirstPerson();
+        if (wasThirdPerson && mc.gameRenderer != null && mc.gameRenderer.getMainCamera() != null) {
+            var cam = mc.gameRenderer.getMainCamera();
+            yaw = cam.yRot();
+            pitch = cam.xRot();
+            Vec3 camPos = cam.position();
+            x = camPos.x;
+            y = camPos.y;
+            z = camPos.z;
+            transferring = false;
+            flyVector = null;
+        } else {
+            yaw = anchorYaw();
+            pitch = anchorPitch();
+            Vec3 eye = eyeAnchor();
+            x = eye.x;
+            y = eye.y;
+            z = eye.z;
+
+            if (smoothTransfer.getValue()) {
+                transferring = true;
+                transferStartMs = System.currentTimeMillis();
+                transferPrevEase = 0.0f;
+                double dist = transferDistance.getValue();
+                if (transferMode.isMode("Forward")) {
+                    Vec3 look = Vec3.directionFromRotation(pitch, yaw);
+                    flyVector = look.scale(dist);
+                } else if (transferMode.isMode("Backward")) {
+                    Vec3 look = Vec3.directionFromRotation(pitch, yaw);
+                    flyVector = look.scale(-dist);
+                } else if (transferMode.isMode("Momentum")) {
+                    Vec3 vel = mc.player.getDeltaMovement();
+                    if (vel.lengthSqr() > 0.002) {
+                        flyVector = vel.normalize().scale(Math.max(dist, vel.length() * 15.0));
+                    } else {
+                        Vec3 look = Vec3.directionFromRotation(pitch, yaw);
+                        flyVector = look.scale(-dist);
+                    }
+                }
+            } else {
+                transferring = false;
+                flyVector = null;
+            }
+        }
         velX = 0;
         velY = 0;
         velZ = 0;
         lastFrameMs = System.currentTimeMillis();
         sneakOnEnable = mc.player.isShiftKeyDown();
-
-        if (smoothTransfer.getValue()) {
-            transferring = true;
-            transferStartMs = System.currentTimeMillis();
-            transferPrevEase = 0.0f;
-            double dist = transferDistance.getValue();
-            if (transferMode.isMode("Forward")) {
-                Vec3 look = Vec3.directionFromRotation(pitch, yaw);
-                flyVector = look.scale(dist);
-            } else if (transferMode.isMode("Backward")) {
-                Vec3 look = Vec3.directionFromRotation(pitch, yaw);
-                flyVector = look.scale(-dist);
-            } else if (transferMode.isMode("Momentum")) {
-                Vec3 vel = mc.player.getDeltaMovement();
-                if (vel.lengthSqr() > 0.002) {
-                    flyVector = vel.normalize().scale(Math.max(dist, vel.length() * 15.0));
-                } else {
-                    Vec3 look = Vec3.directionFromRotation(pitch, yaw);
-                    flyVector = look.scale(-dist);
-                }
-            }
-        } else {
-            transferring = false;
-            flyVector = null;
-        }
 
         applyCameraType();
     }

@@ -204,19 +204,36 @@ public class FreeLook extends Module implements FreeLookBridge.Hook {
             freeCam.abortCameraReturn();
         }
 
+        boolean wasThirdPerson = mc.options != null && !mc.options.getCameraType().isFirstPerson();
+
         freeLooking = true;
         lastFollowMs = -1L;
         lastFrameMs = System.currentTimeMillis();
         cameraInitialized = false;
-        ensureCamera();
 
-        if (smoothTransfer.getValue()) {
-            transferring = true;
-            transferStartMs = System.currentTimeMillis();
-            currentDistance = 0.0;
-        } else {
+        if (wasThirdPerson && mc.gameRenderer != null && mc.gameRenderer.getMainCamera() != null) {
+            var cam = mc.gameRenderer.getMainCamera();
+            cameraYaw = cam.yRot();
+            cameraPitch = cam.xRot();
+            targetYaw = cameraYaw;
+            targetPitch = cameraPitch;
+            cameraInitialized = true;
+
+            Vec3 eye = eyeAnchor();
+            double existingDist = cam.position().distanceTo(eye);
+            currentDistance = Math.max(1.0, existingDist);
             transferring = false;
-            currentDistance = transferDistance.getValue();
+        } else {
+            ensureCamera();
+
+            if (smoothTransfer.getValue()) {
+                transferring = true;
+                transferStartMs = System.currentTimeMillis();
+                currentDistance = 0.0;
+            } else {
+                transferring = false;
+                currentDistance = transferDistance.getValue();
+            }
         }
 
         computeCameraPosition();

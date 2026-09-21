@@ -9,6 +9,11 @@ import org.joml.Matrix4f;
 import java.util.ArrayDeque;
 import java.util.Deque;
 
+import static org.lwjgl.opengl.GL11.*;
+import static org.lwjgl.opengl.GL12.GL_CLAMP_TO_EDGE;
+import static org.lwjgl.opengl.GL30.*;
+import static org.lwjgl.opengl.GL33.*;
+
 public class MobileRenderer2D implements IRenderer2D {
 
     private final MobileDraw2D draw2D = MobileDraw2D.getInstance();
@@ -199,12 +204,75 @@ public class MobileRenderer2D implements IRenderer2D {
         drawLine(cx + width, cy, cx - width, cy + half, 1.5f, c);
     }
 
+    private static final java.util.Map<String, Integer> textureCache = new java.util.concurrent.ConcurrentHashMap<>();
+
     @Override
     public int loadTexture(String resourcePath) {
-        return 0;
+        if (resourcePath == null || resourcePath.isEmpty()) return 0;
+        Integer cached = textureCache.get(resourcePath);
+        if (cached != null) return cached;
+
+        try {
+            java.io.InputStream is = MobileRenderer2D.class.getResourceAsStream(resourcePath);
+            if (is == null && !resourcePath.startsWith("/")) {
+                is = MobileRenderer2D.class.getResourceAsStream("/" + resourcePath);
+            }
+            if (is == null) return 0;
+
+            java.awt.image.BufferedImage img = javax.imageio.ImageIO.read(is);
+            is.close();
+            if (img == null) return 0;
+
+            int w = img.getWidth();
+            int h = img.getHeight();
+            int[] pixels = new int[w * h];
+            img.getRGB(0, 0, w, h, pixels, 0, w);
+
+            java.nio.ByteBuffer buffer = org.lwjgl.system.MemoryUtil.memAlloc(w * h * 4);
+            for (int y = 0; y < h; y++) {
+                for (int x = 0; x < w; x++) {
+                    int pixel = pixels[y * w + x];
+                    buffer.put((byte) ((pixel >> 16) & 0xFF));
+                    buffer.put((byte) ((pixel >> 8) & 0xFF));
+                    buffer.put((byte) (pixel & 0xFF));
+                    buffer.put((byte) ((pixel >> 24) & 0xFF));
+                }
+            }
+            buffer.flip();
+
+            int texId = glGenTextures();
+            glBindTexture(GL_TEXTURE_2D, texId);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+
+            int prevSkipRows = glGetInteger(GL_UNPACK_SKIP_ROWS);
+            int prevSkipPixels = glGetInteger(GL_UNPACK_SKIP_PIXELS);
+            int prevAlignment = glGetInteger(GL_UNPACK_ALIGNMENT);
+            glPixelStorei(GL_UNPACK_SKIP_ROWS, 0);
+            glPixelStorei(GL_UNPACK_SKIP_PIXELS, 0);
+            glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, buffer);
+
+            glPixelStorei(GL_UNPACK_SKIP_ROWS, prevSkipRows);
+            glPixelStorei(GL_UNPACK_SKIP_PIXELS, prevSkipPixels);
+            glPixelStorei(GL_UNPACK_ALIGNMENT, prevAlignment);
+
+            glBindTexture(GL_TEXTURE_2D, 0);
+            org.lwjgl.system.MemoryUtil.memFree(buffer);
+
+            textureCache.put(resourcePath, texId);
+            return texId;
+        } catch (Throwable t) {
+            return 0;
+        }
     }
 
     @Override
     public void drawImage(int imgId, float x, float y, float w, float h, float alpha) {
+        if (imgId <= 0 || alpha <= 0.001f) return;
+        draw2D.image(currentModel, imgId, x, y, w, h, 0f, alpha);
     }
 }

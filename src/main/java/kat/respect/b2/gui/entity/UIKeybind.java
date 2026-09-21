@@ -51,21 +51,7 @@ public class UIKeybind extends UIEntity {
     }
 
     public static String getKeyName(int keyCode) {
-        if (keyCode == GLFW.GLFW_KEY_UNKNOWN || keyCode == 0) return "None";
-        String name = GLFW.glfwGetKeyName(keyCode, 0);
-        if (name != null && !name.isEmpty()) return name.toUpperCase();
-        return switch (keyCode) {
-            case GLFW.GLFW_KEY_SPACE -> "SPACE";
-            case GLFW.GLFW_KEY_LEFT_SHIFT -> "LSHIFT";
-            case GLFW.GLFW_KEY_RIGHT_SHIFT -> "RSHIFT";
-            case GLFW.GLFW_KEY_LEFT_CONTROL -> "LCTRL";
-            case GLFW.GLFW_KEY_RIGHT_CONTROL -> "RCTRL";
-            case GLFW.GLFW_KEY_LEFT_ALT -> "LALT";
-            case GLFW.GLFW_KEY_RIGHT_ALT -> "RALT";
-            case GLFW.GLFW_KEY_TAB -> "TAB";
-            case GLFW.GLFW_KEY_CAPS_LOCK -> "CAPS";
-            default -> "KEY_" + keyCode;
-        };
+        return KeySetting.keyName(keyCode);
     }
 
     @Override
@@ -97,6 +83,8 @@ public class UIKeybind extends UIEntity {
         NvgUtil.drawText(text, pillX + pillW * 0.5f, pillY + 3.5f, 9.0f, textColor, NvgUtil.ALIGN_CENTER_TOP);
     }
 
+    private long listenStartTime = 0L;
+
     private void stopListening() {
         if (activeListening == this) activeListening = null;
         listening = false;
@@ -106,20 +94,19 @@ public class UIKeybind extends UIEntity {
     public boolean mouseClicked(MouseButtonEvent event) {
         if (!visible || !enabled) return false;
         if (listening) {
-            int btn = event.buttonInfo().button();
-            if (btn == 0) {
-                stopListening();
-                return true;
-            } else {
-                keyCode = btn;
-                stopListening();
-                if (bindListener != null) bindListener.accept(keyCode);
+            if (System.currentTimeMillis() - listenStartTime < 60L) {
                 return true;
             }
-        } else if (contains((float) event.x(), (float) event.y()) && event.buttonInfo().button() == 0) {
+            int btn = event.buttonInfo().button();
+            keyCode = btn;
+            stopListening();
+            if (bindListener != null) bindListener.accept(keyCode);
+            return true;
+        } else if (contains((float) event.x(), (float) event.y())) {
             if (activeListening != null) activeListening.stopListening();
             activeListening = this;
             listening = true;
+            listenStartTime = System.currentTimeMillis();
             return true;
         }
         return false;

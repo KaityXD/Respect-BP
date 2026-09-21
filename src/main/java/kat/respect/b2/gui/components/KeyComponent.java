@@ -61,6 +61,8 @@ public class KeyComponent extends SettingComponent {
         }
     }
 
+    private long listenStartTime = 0L;
+
     private void beginListening() {
         if (activeListener != null && activeListener != this) {
             activeListener.listening = false;
@@ -68,6 +70,7 @@ public class KeyComponent extends SettingComponent {
         }
         activeListener = this;
         listening = true;
+        listenStartTime = System.currentTimeMillis();
         getSetting().setListening(true);
     }
 
@@ -80,16 +83,14 @@ public class KeyComponent extends SettingComponent {
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         if (listening) {
-            int button = event.buttonInfo().button();
-            if (button == 0) {
-                endListening();
-                return false;
-            } else {
-                getSetting().setValue(button);
-                endListening();
+            if (System.currentTimeMillis() - listenStartTime < 60L) {
                 return true;
             }
-        } else if (isHovered((float) event.x(), (float) event.y()) && event.buttonInfo().button() == 0) {
+            int button = event.buttonInfo().button();
+            getSetting().setValue(button);
+            endListening();
+            return true;
+        } else if (isHovered((float) event.x(), (float) event.y())) {
             beginListening();
             return true;
         }

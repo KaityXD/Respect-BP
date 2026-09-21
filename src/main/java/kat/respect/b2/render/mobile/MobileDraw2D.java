@@ -32,6 +32,7 @@ public class MobileDraw2D {
     private final MobileHueSlider hueSlider;
     private final MobileAlphaSlider alphaSlider;
     private final MobileBlur mobileBlur;
+    private final MobileRoundedImage roundedImage;
     private final MobileCrossTexture blurResult = new MobileCrossTexture();
     private final Stack<Vector4i> scissorStack = new Stack<>();
 
@@ -49,6 +50,7 @@ public class MobileDraw2D {
         hueSlider = new MobileHueSlider();
         alphaSlider = new MobileAlphaSlider();
         mobileBlur = new MobileBlur();
+        roundedImage = new MobileRoundedImage();
 
         ubo = glGenBuffers();
         glBindBuffer(GL_UNIFORM_BUFFER, ubo);
@@ -78,6 +80,7 @@ public class MobileDraw2D {
         hueSlider.cleanup();
         alphaSlider.cleanup();
         mobileBlur.cleanup();
+        roundedImage.cleanup();
         if (ubo != 0) glDeleteBuffers(ubo);
     }
 
@@ -213,6 +216,11 @@ public class MobileDraw2D {
 
     public void shadow(Matrix4f model, float x, float y, float w, float h, float radius, float shadowRadius, int color) {
         roundedShadow.addShadow(model, x, y, w, h, radius, shadowRadius, color, nextZ());
+    }
+
+    public void image(Matrix4f model, int textureId, float x, float y, float w, float h, float radius, float alpha) {
+        flush();
+        roundedImage.draw(model, textureId, x, y, w, h, radius, alpha, nextZ());
     }
 
     public void text(Matrix4f model, String text, float x, float y, float size, int color, int align) {
