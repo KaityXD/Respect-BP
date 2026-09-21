@@ -13,8 +13,6 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class ConfigPanel {
-    private static final int ROW_HEIGHT = 18;
-    private static final int ICON_BTN = 18;
     private static final int MAX_NAME_LEN = 24;
 
     private int x;
@@ -123,13 +121,28 @@ public class ConfigPanel {
         return 15;
     }
 
+    public int getRowHeight() {
+        if (ClickGuiSettings.moduleHeight != null) {
+            String mMode = ClickGuiSettings.moduleHeight.getValue();
+            if ("Slim (14px)".equals(mMode)) return 14;
+            if ("Tall (18px)".equals(mMode)) return 18;
+            return 16;
+        }
+        return 16;
+    }
+
+    private int getIconBtnSize() {
+        return getRowHeight();
+    }
+
     private boolean isHeaderHovered(int mouseX, int mouseY) {
         return mouseX >= x && mouseX <= x + width && mouseY >= y && mouseY <= y + getHeaderHeight();
     }
 
     public int getTotalContentHeight() {
         if (collapsed && !embedded) return 0;
-        return 4 + ROW_HEIGHT + 2 + configs.size() * ROW_HEIGHT + 4;
+        int rowH = getRowHeight();
+        return 4 + rowH + 2 + configs.size() * rowH + 4;
     }
 
     public void clampPosition(float screenW, float screenH) {
@@ -154,7 +167,7 @@ public class ConfigPanel {
     }
 
     private float textboxW() {
-        return width - 8 - ICON_BTN - 4;
+        return width - 8 - getIconBtnSize() - 4;
     }
 
     private float newSaveBtnX() {
@@ -162,15 +175,17 @@ public class ConfigPanel {
     }
 
     private float rowY(int index) {
-        return contentTop() + scrollOffset + 4 + ROW_HEIGHT + 2 + index * ROW_HEIGHT;
+        int rowH = getRowHeight();
+        return contentTop() + scrollOffset + 4 + rowH + 2 + index * rowH;
     }
 
     private float iconsStartX() {
-        return x + width - 4 - ICON_BTN * 3;
+        return x + width - 4 - getIconBtnSize() * 3;
     }
 
     private float iconCenterX(int iconIndex) {
-        return iconsStartX() + iconIndex * ICON_BTN + ICON_BTN / 2f;
+        int iconBtn = getIconBtnSize();
+        return iconsStartX() + iconIndex * iconBtn + iconBtn / 2f;
     }
 
     private void saveNewConfig() {
@@ -232,7 +247,7 @@ public class ConfigPanel {
         }
 
         float contentH = getTotalContentHeight();
-        float visibleContentH = Math.max(0f, screenH - y - headerH - 4f);
+        float visibleContentH = collapsed ? 0f : Math.max(0f, screenH - y - headerH - 4f);
         float panelH = headerH + Math.min(contentH, visibleContentH);
 
         NvgUtil.save();
@@ -240,7 +255,6 @@ public class ConfigPanel {
         GuiTheme theme = GuiTheme.current();
         float radius = GuiTheme.radius();
 
-        NvgUtil.drawShadow(x, y, width, panelH, radius, 0x80000000);
         float trans = Math.max(0.1f, Math.min(1.0f, ClickGuiSettings.transparency.getValueFloat()));
         if (ClickGuiSettings.mode.isMode("Glass") || ClickGuiSettings.background.isMode("Liquid Glass")) {
             int baseTint = (theme.panelBg & 0x00FFFFFF);
@@ -260,6 +274,12 @@ public class ConfigPanel {
         float textOffsetY = (headerH - fontSize) / 2f - 0.5f;
 
         NvgUtil.drawText(titleText, x + 7f, y + textOffsetY, fontSize, fontColor | 0xFF000000, NvgUtil.ALIGN_LEFT_TOP);
+
+        if (collapsed) {
+            NvgUtil.drawChevronRight(x + width - 7f, y + headerH / 2f, 3f, theme.dimText);
+        } else {
+            NvgUtil.drawChevronDown(x + width - 7f, y + headerH / 2f, 3f, theme.dimText);
+        }
 
         if (!collapsed && panelH > headerH) {
             float maxVisibleH = Math.min(contentH, visibleContentH);
@@ -290,15 +310,17 @@ public class ConfigPanel {
                                     int fontColor, int accentColor, String[] hoveredDescriptionOut) {
         float ry = newRowY();
         float radius = GuiTheme.radius();
-        boolean hovered = mouseX >= textboxX() && mouseX <= newSaveBtnX() + ICON_BTN && mouseY >= ry && mouseY <= ry + ROW_HEIGHT;
+        int rowH = getRowHeight();
+        int iconBtn = getIconBtnSize();
+        boolean hovered = mouseX >= textboxX() && mouseX <= newSaveBtnX() + iconBtn && mouseY >= ry && mouseY <= ry + rowH;
 
         GuiTheme theme = GuiTheme.current();
         int boxBg = textboxFocused ? theme.textboxFocusBg : theme.textboxBg;
-        NvgUtil.fillRounded(textboxX(), ry, textboxW(), ROW_HEIGHT, radius, boxBg);
+        NvgUtil.fillRounded(textboxX(), ry, textboxW(), rowH, radius, boxBg);
         int borderCol = textboxFocused ? (accentColor | 0xFF000000) : theme.textboxBorder;
-        NvgUtil.strokeRounded(textboxX() - 0.5f, ry - 0.5f, textboxW() + 1f, ROW_HEIGHT + 1f, radius, 1f, borderCol);
+        NvgUtil.strokeRounded(textboxX() - 0.5f, ry - 0.5f, textboxW() + 1f, rowH + 1f, radius, 1f, borderCol);
 
-        float textY = ry + (ROW_HEIGHT - 10f) / 2f - 0.5f;
+        float textY = ry + (rowH - 10f) / 2f - 0.5f;
         String shown = textboxFocused ? newConfigName + "_" : newConfigName;
         if (shown.isEmpty()) shown = "name...";
         int textColor = textboxFocused ? 0xFFFFDD55 : (newConfigName.isEmpty() ? NvgUtil.darken(theme.dimText, 0.45f) : (fontColor | 0xFF000000));
@@ -306,9 +328,9 @@ public class ConfigPanel {
 
         boolean saveHovered = isIconHovered(mouseX, mouseY, newSaveBtnX(), ry);
         if (saveHovered) {
-            NvgUtil.fillRounded(newSaveBtnX(), ry, ICON_BTN, ROW_HEIGHT, radius, theme.rowHover);
+            NvgUtil.fillRounded(newSaveBtnX(), ry, iconBtn, rowH, radius, theme.rowHover);
         }
-        drawIconSave(newSaveBtnX() + ICON_BTN / 2f, ry + ROW_HEIGHT / 2f,
+        drawIconSave(newSaveBtnX() + iconBtn / 2f, ry + rowH / 2f,
                 saveHovered ? (accentColor | 0xFF000000) : theme.dimText);
 
         if (hovered) {
@@ -320,12 +342,18 @@ public class ConfigPanel {
                                  String name, int index, int fontColor, int accentColor, String[] hoveredDescriptionOut) {
         float ry = rowY(index);
         float radius = GuiTheme.radius();
-        boolean rowHovered = mouseX >= x && mouseX <= x + width && mouseY >= ry && mouseY <= ry + ROW_HEIGHT;
+        int rowH = getRowHeight();
+        int iconBtn = getIconBtnSize();
+        boolean rowHovered = mouseX >= x && mouseX <= x + width && mouseY >= ry && mouseY <= ry + rowH;
 
         GuiTheme theme = GuiTheme.current();
-        NvgUtil.fillRounded(x, ry, width, ROW_HEIGHT, radius, rowHovered ? theme.rowHover : theme.rowBg);
+        if (rowHovered) {
+            NvgUtil.fillRounded(x + 3f, ry + 0.5f, width - 6f, rowH - 1f, radius, theme.rowHover);
+        } else if ((theme.rowBg & 0xFF000000) != 0) {
+            NvgUtil.fillRounded(x + 3f, ry + 0.5f, width - 6f, rowH - 1f, radius, theme.rowBg);
+        }
 
-        float textY = ry + (ROW_HEIGHT - 10f) / 2f - 0.5f;
+        float textY = ry + (rowH - 10f) / 2f - 0.5f;
 
         boolean nameHovered = mouseX >= x + 4 && mouseX <= iconsStartX() && rowHovered;
         int nameColor = nameHovered ? (accentColor | 0xFF000000) : (fontColor | 0xFF000000);
@@ -336,18 +364,22 @@ public class ConfigPanel {
         }
 
         float iconY = ry;
-        boolean saveHovered = isIconHovered(mouseX, mouseY, iconsStartX() + 0 * ICON_BTN, iconY);
-        boolean loadHovered = isIconHovered(mouseX, mouseY, iconsStartX() + 1 * ICON_BTN, iconY);
-        boolean deleteHovered = isIconHovered(mouseX, mouseY, iconsStartX() + 2 * ICON_BTN, iconY);
+        boolean saveHovered = isIconHovered(mouseX, mouseY, iconsStartX() + 0 * iconBtn, iconY);
+        boolean loadHovered = isIconHovered(mouseX, mouseY, iconsStartX() + 1 * iconBtn, iconY);
+        boolean deleteHovered = isIconHovered(mouseX, mouseY, iconsStartX() + 2 * iconBtn, iconY);
 
-        if (saveHovered || loadHovered || deleteHovered) {
-            NvgUtil.fillRounded(iconsStartX(), ry, ICON_BTN * 3, ROW_HEIGHT, radius, theme.rowHover);
+        if (saveHovered) {
+            NvgUtil.fillRounded(iconsStartX() + 0 * iconBtn, ry, iconBtn, rowH, radius, theme.rowHover);
+        } else if (loadHovered) {
+            NvgUtil.fillRounded(iconsStartX() + 1 * iconBtn, ry, iconBtn, rowH, radius, theme.rowHover);
+        } else if (deleteHovered) {
+            NvgUtil.fillRounded(iconsStartX() + 2 * iconBtn, ry, iconBtn, rowH, radius, theme.rowHover);
         }
 
         int dim = theme.dimText;
-        drawIconSave(iconCenterX(0), ry + ROW_HEIGHT / 2f, saveHovered ? (accentColor | 0xFF000000) : dim);
-        drawIconLoad(iconCenterX(1), ry + ROW_HEIGHT / 2f, loadHovered ? (accentColor | 0xFF000000) : dim);
-        drawIconDelete(iconCenterX(2), ry + ROW_HEIGHT / 2f, deleteHovered ? (accentColor | 0xFF000000) : dim);
+        drawIconSave(iconCenterX(0), ry + rowH / 2f, saveHovered ? (accentColor | 0xFF000000) : dim);
+        drawIconLoad(iconCenterX(1), ry + rowH / 2f, loadHovered ? (accentColor | 0xFF000000) : dim);
+        drawIconDelete(iconCenterX(2), ry + rowH / 2f, deleteHovered ? (accentColor | 0xFF000000) : dim);
 
         if (saveHovered) {
             hoveredDescriptionOut[0] = "Save current settings as '" + name + "'";
@@ -359,7 +391,9 @@ public class ConfigPanel {
     }
 
     private boolean isIconHovered(float mouseX, float mouseY, float ix, float iy) {
-        return mouseX >= ix && mouseX <= ix + ICON_BTN && mouseY >= iy && mouseY <= iy + ROW_HEIGHT;
+        int iconBtn = getIconBtnSize();
+        int rowH = getRowHeight();
+        return mouseX >= ix && mouseX <= ix + iconBtn && mouseY >= iy && mouseY <= iy + rowH;
     }
 
     private String clipText(String text, float maxWidth) {
@@ -412,7 +446,7 @@ public class ConfigPanel {
 
         int headerH = embedded ? 0 : getHeaderHeight();
         int contentH = getTotalContentHeight();
-        float visibleContentH = embedded ? embeddedVisibleH : Math.max(0f, lastScreenH - y - headerH - 4f);
+        float visibleContentH = embedded ? embeddedVisibleH : (collapsed ? 0f : Math.max(0f, lastScreenH - y - headerH - 4f));
         float panelH = headerH + Math.min(contentH, visibleContentH);
         float bottom = y + panelH;
         float top = contentTop();
@@ -422,13 +456,15 @@ public class ConfigPanel {
         }
 
         float ry = newRowY();
+        int rowH = getRowHeight();
+        int iconBtn = getIconBtnSize();
         if (btn == 0) {
             if (isIconHovered(mouseX, mouseY, newSaveBtnX(), ry)) {
                 saveNewConfig();
                 return true;
             }
 
-            if (mouseX >= textboxX() && mouseX <= textboxX() + textboxW() && mouseY >= ry && mouseY <= ry + ROW_HEIGHT) {
+            if (mouseX >= textboxX() && mouseX <= textboxX() + textboxW() && mouseY >= ry && mouseY <= ry + rowH) {
                 textboxFocused = true;
                 return true;
             }
@@ -437,16 +473,16 @@ public class ConfigPanel {
             int rowCount = configs.size();
             for (int i = 0; i < rowCount; i++) {
                 float rowY = rowY(i);
-                if (rowY + ROW_HEIGHT < top) continue;
+                if (rowY + rowH < top) continue;
                 if (rowY > bottom) break;
-                if (mouseY < rowY || mouseY > rowY + ROW_HEIGHT) continue;
+                if (mouseY < rowY || mouseY > rowY + rowH) continue;
                 String name = configs.get(i);
 
-                if (mouseX >= iconsStartX() && mouseX <= iconsStartX() + ICON_BTN) {
+                if (mouseX >= iconsStartX() && mouseX <= iconsStartX() + iconBtn) {
                     saveConfig(name);
-                } else if (mouseX >= iconsStartX() + ICON_BTN && mouseX <= iconsStartX() + ICON_BTN * 2) {
+                } else if (mouseX >= iconsStartX() + iconBtn && mouseX <= iconsStartX() + iconBtn * 2) {
                     loadConfig(name);
-                } else if (mouseX >= iconsStartX() + ICON_BTN * 2 && mouseX <= x + width - 4) {
+                } else if (mouseX >= iconsStartX() + iconBtn * 2 && mouseX <= x + width - 4) {
                     deleteConfig(name);
                 } else if (mouseX >= x && mouseX <= iconsStartX()) {
                     loadConfig(name);
@@ -478,7 +514,7 @@ public class ConfigPanel {
     public boolean mouseScrolled(int mouseX, int mouseY, double scrollAmount, double speedMultiplier) {
         int headerH = embedded ? 0 : getHeaderHeight();
         int contentH = getTotalContentHeight();
-        float visibleContentH = embedded ? embeddedVisibleH : Math.max(0f, lastScreenH - y - headerH - 4f);
+        float visibleContentH = embedded ? embeddedVisibleH : (collapsed ? 0f : Math.max(0f, lastScreenH - y - headerH - 4f));
         float panelH = headerH + Math.min(contentH, visibleContentH);
 
         if (mouseX >= x && mouseX <= x + width && mouseY >= y && mouseY <= y + panelH) {

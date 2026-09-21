@@ -66,6 +66,7 @@ public final class AuthTerminal {
                 System.out.println(RED + "  [!] no input available, exiting" + RESET);
                 return;
             }
+            password = password.trim();
             if (password.isEmpty()) continue;
 
             System.out.println(CYAN + "  [..] authenticating…" + RESET);
@@ -88,6 +89,7 @@ public final class AuthTerminal {
 
             System.out.println();
             System.out.println(RED + "  [✗] " + result.error + RESET);
+            System.out.println(YELLOW + "  [i] Hint: password is hidden while typing. Make sure your keyboard layout is English (not Thai) and caps lock is off." + RESET);
             System.out.println("  re-enter your credentials, or type \"exit\"");
             System.out.println();
         }

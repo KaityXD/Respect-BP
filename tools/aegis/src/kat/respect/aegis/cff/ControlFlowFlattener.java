@@ -18,7 +18,8 @@ public final class ControlFlowFlattener {
         int flattened = 0;
         for (MethodNode mn : cn.methods) {
             if ((mn.access & Opcodes.ACC_ABSTRACT) != 0 || mn.instructions == null || mn.instructions.size() < 12) continue;
-            if (mn.name.equals("<init>") || mn.name.equals("<clinit>") || mn.name.equals("$d")) continue;
+            if (mn.name.equals("<init>") || mn.name.equals("<clinit>") || mn.name.equals("$d")
+                    || mn.name.equals("onEnable") || mn.name.equals("onDisable")) continue;
             if (mn.tryCatchBlocks != null && !mn.tryCatchBlocks.isEmpty()) continue; // Preserve exception handler tables
 
             if (flattenMethod(cn.name, mn, seed + mn.name.hashCode())) {
@@ -65,16 +66,16 @@ public final class ControlFlowFlattener {
 
         // Check local variable slots consistency across basic blocks
         // Restrict local variables beyond parameters to primitive types to guarantee zero type decay in JVM verifier
-        int paramCount = (Type.getArgumentsAndReturnSizes(mn.desc) >> 2) - 1;
-        if ((mn.access & Opcodes.ACC_STATIC) != 0) {
-            paramCount--;
+        int firstLocalSlot = ((mn.access & Opcodes.ACC_STATIC) != 0) ? 0 : 1;
+        for (Type arg : Type.getArgumentTypes(mn.desc)) {
+            firstLocalSlot += arg.getSize();
         }
         int maxLocals = mn.maxLocals;
         BasicValue[] slotTypes = new BasicValue[maxLocals];
 
         for (Frame<BasicValue> f : frames) {
             if (f == null) continue;
-            for (int slot = Math.max(0, paramCount); slot < maxLocals; slot++) {
+            for (int slot = firstLocalSlot; slot < maxLocals; slot++) {
                 if (slot >= f.getLocals()) break;
                 BasicValue v = f.getLocal(slot);
                 if (v != null && v != BasicValue.UNINITIALIZED_VALUE) {
@@ -136,7 +137,7 @@ public final class ControlFlowFlattener {
         InsnList newInsns = new InsnList();
 
         // 1. Initialize local variable slots with default values for definite assignment
-        for (int slot = Math.max(0, paramCount); slot < maxLocals; slot++) {
+        for (int slot = firstLocalSlot; slot < maxLocals; slot++) {
             BasicValue v = slotTypes[slot];
             if (v != null && v.getType() != null) {
                 switch (v.getType().getSort()) {

@@ -48,7 +48,10 @@ public final class ProjectionUtil {
         double cx = dx * rx + dz * rz;
         double cy = dx * ux + dy * uy + dz * uz;
 
-        float fov = mc.options.fov().get().floatValue();
+        float fov = camera.getFov();
+        if (fov <= 0.0f) {
+            fov = mc.options.fov().get().floatValue();
+        }
         double screenW = mc.getWindow().getGuiScaledWidth();
         double screenH = mc.getWindow().getGuiScaledHeight();
         double focal = (screenH * 0.5) / Math.tan(Math.toRadians(fov) * 0.5);

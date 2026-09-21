@@ -22,6 +22,9 @@ DEPLOY="false"
 SEND_DISCORD="true"
 RELEASE_NOTES=""
 
+OVERRIDE_URL=""
+OVERRIDE_PIN=""
+
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --deploy) DEPLOY="true"; shift ;;
@@ -31,6 +34,8 @@ while [[ $# -gt 0 ]]; do
         --no-drm) ENABLE_DRM="false"; shift ;;
         --obf) ENABLE_OBF="true"; shift ;;
         --no-obf) ENABLE_OBF="false"; shift ;;
+        --url) OVERRIDE_URL="$2"; shift 2 ;;
+        --pin|--spki-pin) OVERRIDE_PIN="$2"; shift 2 ;;
         --no-send|--no-webhook) SEND_DISCORD="false"; shift ;;
         --send|--webhook) SEND_DISCORD="true"; shift ;;
         --notes|--changelog) RELEASE_NOTES="$2"; shift 2 ;;
@@ -94,12 +99,29 @@ SERVER_PUBKEY="$(read_js "['ed25519']['publicKey']")"
 MODULE_MASTER_KEY="$(read_js "['moduleMasterKey']")"
 TLS_PIN="$(read_js "['tlsPin']")"
 
-if [[ -z "$SERVER_URL" || -z "$SERVER_PUBKEY" || -z "$MODULE_MASTER_KEY" ]]; then
-    echo "error: missing publicUrl / ed25519.publicKey / moduleMasterKey in config.json" >&2
+if [[ -n "$OVERRIDE_URL" ]]; then
+    SERVER_URL="$OVERRIDE_URL"
+    python3 -c "import json; p='${CONFIG}'; d=json.load(open(p)); d['publicUrl']='${SERVER_URL}'; json.dump(d,open(p,'w'),indent=2)"
+elif [[ -z "$SERVER_URL" || "$SERVER_URL" == *"127.0.0.1"* || "$SERVER_URL" == *"localhost"* ]]; then
+    echo "==> local URL in config.json; querying remote server direct.tha.pp.ua for active Cloudflare tunnel URL..."
+    REMOTE_URL=$(ssh -o BatchMode=yes -o ConnectTimeout=5 -p 2239 root@direct.tha.pp.ua "/root/respect/auth.sh url 2>/dev/null || cat /root/respect/server/tunnel-url.txt 2>/dev/null || grep -o 'https://[a-zA-Z0-9.-]*\.trycloudflare\.com' /root/respect/server/logs/tunnel.log 2>/dev/null | tail -n 1 || true" || true)
+    if [[ -n "$REMOTE_URL" && "$REMOTE_URL" != "error:"* ]]; then
+        SERVER_URL="$REMOTE_URL"
+        echo "==> detected active remote tunnel: ${SERVER_URL}"
+        python3 -c "import json; p='${CONFIG}'; d=json.load(open(p)); d['publicUrl']='${SERVER_URL}'; json.dump(d,open(p,'w'),indent=2)"
+    fi
+fi
+
+if [[ -n "$OVERRIDE_PIN" ]]; then
+    TLS_PIN="$OVERRIDE_PIN"
+fi
+
+if [[ -z "$SERVER_URL" || "$SERVER_URL" == *"127.0.0.1"* || "$SERVER_URL" == *"localhost"* ]]; then
+    echo "error: publicUrl is set to local/empty ($SERVER_URL). Start the cloudflared tunnel or pass --url <URL>" >&2
     exit 1
 fi
-if [[ -z "$TLS_PIN" ]]; then
-    echo "error: missing tlsPin in config.json — set it to the sha256 SPKI pin of your TLS intermediate" >&2
+if [[ -z "$SERVER_PUBKEY" || -z "$MODULE_MASTER_KEY" ]]; then
+    echo "error: missing ed25519.publicKey or moduleMasterKey in config.json" >&2
     exit 1
 fi
 
@@ -111,12 +133,23 @@ cd "$ROOT"
     --console=plain
 
 ADMIN_TOKEN="$(read_js "['adminToken']")"
-if curl -s -m 5 -o /dev/null -X POST \
+
+# Sync modules to remote server if accessible
+if ssh -o BatchMode=yes -o ConnectTimeout=4 -p 2239 root@direct.tha.pp.ua "true" 2>/dev/null; then
+    echo "==> syncing built modules to remote server direct.tha.pp.ua..."
+    rsync -az -e "ssh -p 2239" "${ROOT}/server/modules/" "root@direct.tha.pp.ua:/root/respect/server/modules/"
+    ssh -p 2239 root@direct.tha.pp.ua "curl -s -m 5 -X POST -H 'Authorization: Bearer ${ADMIN_TOKEN}' http://127.0.0.1:18443/api/admin/reload-modules" || true
+    echo "==> remote server module cache reloaded"
+fi
+
+if curl -s -m 3 -o /dev/null -X POST \
     -H "Authorization: Bearer ${ADMIN_TOKEN}" \
-    http://127.0.0.1:18443/api/admin/reload-modules; then
-    echo "==> server module cache reloaded"
-else
-    echo "warning: server not reachable — restart it or reload modules from the admin panel" >&2
+    http://127.0.0.1:18443/api/admin/reload-modules 2>/dev/null; then
+    echo "==> local server module cache reloaded"
+elif curl -s -m 5 -o /dev/null -X POST \
+    -H "Authorization: Bearer ${ADMIN_TOKEN}" \
+    "${SERVER_URL}/api/admin/reload-modules" 2>/dev/null; then
+    echo "==> public server module cache reloaded (${SERVER_URL})"
 fi
 
 echo "==> building client jar (server: ${SERVER_URL}, tls pin: ${TLS_PIN:0:12}…, DRM=${ENABLE_DRM}, OBF=${ENABLE_OBF})"
@@ -156,6 +189,14 @@ if [[ "$DEPLOY" == "true" ]]; then
 fi
 
 md5sum "$JAR"
+
+# Sync latest jar to remote server
+if ssh -o BatchMode=yes -o ConnectTimeout=4 -p 2239 root@direct.tha.pp.ua "true" 2>/dev/null; then
+    echo "==> copying latest client jar to remote server..."
+    ssh -p 2239 root@direct.tha.pp.ua "mkdir -p /root/respect/build/libs"
+    rsync -az -e "ssh -p 2239" "$JAR" "root@direct.tha.pp.ua:/root/respect/build/libs/$(basename "$JAR")"
+    echo "==> copied $(basename "$JAR") to remote server"
+fi
 
 if [[ "$SEND_DISCORD" == "true" && -f "${ROOT}/server/scripts/send_build.py" ]]; then
     echo "==> uploading latest build to Discord"

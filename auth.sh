@@ -140,7 +140,7 @@ is_bot_running() {
 }
 
 is_tunnel_running() {
-    pgrep -f "cloudflared.*respect-auth" >/dev/null 2>&1
+    pgrep -f "cloudflared.*(respect-auth|--url)" >/dev/null 2>&1
 }
 
 get_python_bin() {
@@ -156,10 +156,31 @@ get_python_bin() {
 get_cloudflared_bin() {
     if [[ -x "$HOME/.local/bin/cloudflared" ]]; then
         echo "$HOME/.local/bin/cloudflared"
+    elif [[ -x "/usr/local/bin/cloudflared" ]]; then
+        echo "/usr/local/bin/cloudflared"
     elif command -v cloudflared >/dev/null 2>&1; then
         command -v cloudflared
     else
         echo ""
+    fi
+}
+
+update_config_public_url() {
+    local url="$1"
+    if [[ -f "$CONFIG_FILE" && -n "$url" ]]; then
+        python3 -c "
+import json
+p = '${CONFIG_FILE}'
+try:
+    with open(p, 'r') as f:
+        d = json.load(f)
+    if d.get('publicUrl') != '${url}':
+        d['publicUrl'] = '${url}'
+        with open(p, 'w') as f:
+            json.dump(d, f, indent=2)
+except Exception:
+    pass
+" 2>/dev/null || true
     fi
 }
 
@@ -203,7 +224,7 @@ start_server_window() {
             ready=1
             break
         fi
-        ((attempts++))
+        attempts=$((attempts + 1))
     done
 
     if [[ $ready -eq 1 ]]; then
@@ -225,7 +246,7 @@ start_bot_window() {
 
     log_step "Starting Discord Bot..."
 
-    local start_cmd="\"${python_bin}\" bot.py 2>&1 | tee -a \"${log_file}\""
+    local start_cmd="PYTHONUNBUFFERED=1 \"${python_bin}\" -u bot.py 2>&1 | tee -a \"${log_file}\""
 
     if ! session_exists; then
         tmux new-session -d -s "$TMUX_SESSION" -n "bot" -c "$SERVER_DIR"
@@ -253,6 +274,8 @@ start_tunnel_window() {
     local cf_bin
     cf_bin="$(get_cloudflared_bin)"
     local log_file="${LOG_DIR}/tunnel.log"
+    local port
+    port="$(get_config_port)"
 
     if [[ -z "$cf_bin" ]]; then
         log_error "cloudflared binary not found in PATH or ~/.local/bin/cloudflared"
@@ -261,12 +284,34 @@ start_tunnel_window() {
 
     if is_tunnel_running; then
         log_warn "Cloudflare tunnel is already running."
+        local cur_url=""
+        if [[ -f "${SERVER_DIR}/tunnel-url.txt" ]]; then
+            cur_url=$(head -n 1 "${SERVER_DIR}/tunnel-url.txt" | tr -d '\r\n')
+        elif [[ -f "$log_file" ]]; then
+            cur_url=$(grep -o 'https://[a-zA-Z0-9.-]*\.trycloudflare\.com' "$log_file" 2>/dev/null | tail -n 1 || true)
+        fi
+        if [[ -n "$cur_url" ]]; then
+            echo "$cur_url" > "${SERVER_DIR}/tunnel-url.txt"
+            update_config_public_url "$cur_url"
+            log_info "Active tunnel URL: ${C_BOLD}${cur_url}${C_RESET}"
+        fi
         return 0
     fi
 
-    log_step "Starting Cloudflare Tunnel (respect-auth)..."
+    log_step "Starting Cloudflare Tunnel..."
 
-    local start_cmd="\"${cf_bin}\" tunnel run respect-auth 2>&1 | tee -a \"${log_file}\""
+    if [[ -f "$log_file" ]]; then
+        cp "$log_file" "${log_file}.old" 2>/dev/null || true
+        > "$log_file"
+    fi
+    rm -f "${SERVER_DIR}/tunnel-url.txt"
+
+    local start_cmd
+    if [[ -f "$HOME/.cloudflared/config.yml" || -f "/etc/cloudflared/config.yml" ]]; then
+        start_cmd="\"${cf_bin}\" tunnel run respect-auth 2>&1 | tee -a \"${log_file}\""
+    else
+        start_cmd="\"${cf_bin}\" tunnel --url \"http://127.0.0.1:${port}\" --protocol http2 --no-autoupdate 2>&1 | tee -a \"${log_file}\""
+    fi
 
     if ! session_exists; then
         tmux new-session -d -s "$TMUX_SESSION" -n "tunnel" -c "$SERVER_DIR"
@@ -282,11 +327,31 @@ start_tunnel_window() {
         fi
     fi
 
-    sleep 1
-    if is_tunnel_running; then
+    local attempts=0
+    local max_attempts=30
+    local tunnel_url=""
+
+    log_info "Waiting for Cloudflare tunnel URL..."
+    while [[ $attempts -lt $max_attempts ]]; do
+        sleep 1
+        if [[ -f "$log_file" ]]; then
+            tunnel_url=$(grep -o 'https://[a-zA-Z0-9.-]*\.trycloudflare\.com' "$log_file" 2>/dev/null | tail -n 1 || true)
+            if [[ -n "$tunnel_url" ]]; then
+                break
+            fi
+        fi
+        attempts=$((attempts + 1))
+    done
+
+    if [[ -n "$tunnel_url" ]]; then
+        echo "$tunnel_url" > "${SERVER_DIR}/tunnel-url.txt"
+        update_config_public_url "$tunnel_url"
+        log_success "Cloudflare tunnel is live at: ${C_BOLD}${C_GREEN}${tunnel_url}${C_RESET}"
+        log_info "Updated publicUrl in ${CONFIG_FILE} to ${tunnel_url}"
+    elif is_tunnel_running; then
         log_success "Cloudflare tunnel is running (tmux window: ${C_BOLD}${TMUX_SESSION}:tunnel${C_RESET})"
     else
-        log_warn "Cloudflare tunnel started. Check logs with: ${C_CYAN}./auth.sh logs -t${C_RESET}"
+        log_warn "Cloudflare tunnel started in tmux. Check logs with: ${C_CYAN}./auth.sh logs -t${C_RESET}"
     fi
 }
 
@@ -370,12 +435,14 @@ stop_tunnel_window() {
     fi
 
     local pids
-    pids=$(pgrep -f "cloudflared.*respect-auth" || true)
+    pids=$(pgrep -f "cloudflared.*(respect-auth|--url)" || true)
     if [[ -n "$pids" ]]; then
         kill $pids 2>/dev/null || true
         sleep 0.5
         kill -9 $pids 2>/dev/null || true
     fi
+
+    rm -f "${SERVER_DIR}/tunnel-url.txt"
 
     if ! is_tunnel_running; then
         log_success "Cloudflare tunnel stopped."
@@ -407,7 +474,8 @@ stop_all() {
 
     pkill -f "deno.*src/main.ts" 2>/dev/null || true
     pkill -f "python.*bot.py" 2>/dev/null || true
-    pkill -f "cloudflared.*respect-auth" 2>/dev/null || true
+    pkill -f "cloudflared.*(respect-auth|--url)" 2>/dev/null || true
+    rm -f "${SERVER_DIR}/tunnel-url.txt"
 
     log_success "All services stopped."
 }
@@ -468,11 +536,28 @@ show_status() {
 
     echo -e " ${C_BOLD}[Cloudflare Tunnel (cloudflared)]${C_RESET}"
     local tun_pids
-    tun_pids=$(pgrep -f "cloudflared.*respect-auth" | tr '\n' ' ' || true)
+    tun_pids=$(pgrep -f "cloudflared.*(respect-auth|--url)" | tr '\n' ' ' || true)
     if is_tunnel_running; then
-        echo -e "  Status:         ${C_GREEN}● RUNNING${C_RESET} (respect-auth)"
+        echo -e "  Status:         ${C_GREEN}● RUNNING${C_RESET}"
         if [[ -n "$tun_pids" ]]; then
             echo -e "  PID:            ${tun_pids}"
+        fi
+        local cur_url=""
+        if [[ -f "${SERVER_DIR}/tunnel-url.txt" ]]; then
+            cur_url=$(head -n 1 "${SERVER_DIR}/tunnel-url.txt" | tr -d '\r\n')
+        fi
+        if [[ -z "$cur_url" && -f "$CONFIG_FILE" ]]; then
+            cur_url=$(python3 -c "import json; print(json.load(open('$CONFIG_FILE')).get('publicUrl', ''))" 2>/dev/null || true)
+        fi
+        if [[ -n "$cur_url" ]]; then
+            echo -e "  Public URL:     ${C_CYAN}${cur_url}${C_RESET}"
+            local health
+            health=$(curl -s -m 3 "${cur_url}/api/health" 2>/dev/null || true)
+            if echo "$health" | grep -q '"ok":true'; then
+                echo -e "  Public Check:   ${C_GREEN}✔ Reachable via Tunnel (HTTP 200 OK)${C_RESET}"
+            else
+                echo -e "  Public Check:   ${C_YELLOW}⚠ Not responding at public URL yet${C_RESET}"
+            fi
         fi
     else
         echo -e "  Status:         ${C_RED}○ STOPPED${C_RESET}"
@@ -659,6 +744,10 @@ main() {
                 command="attach"
                 shift
                 ;;
+            url|--url|tunnel-url)
+                command="url"
+                shift
+                ;;
             logs|--logs|log)
                 command="logs"
                 shift
@@ -726,17 +815,10 @@ main() {
                 tunnel)
                     start_tunnel_window
                     ;;
-                all)
+                all|*)
                     start_server_window
                     start_bot_window
                     start_tunnel_window
-                    ;;
-                *)
-                    start_server_window
-                    start_bot_window
-                    if [[ "$with_tunnel" == "true" ]]; then
-                        start_tunnel_window
-                    fi
                     ;;
             esac
             ;;
@@ -775,27 +857,35 @@ main() {
                     sleep 0.5
                     start_tunnel_window
                     ;;
-                all)
+                all|*)
                     stop_all
                     sleep 1
                     start_server_window
                     start_bot_window
                     start_tunnel_window
                     ;;
-                *)
-                    stop_all
-                    sleep 1
-                    start_server_window
-                    start_bot_window
-                    if [[ "$with_tunnel" == "true" ]]; then
-                        start_tunnel_window
-                    fi
-                    ;;
             esac
             ;;
 
         status)
             show_status
+            ;;
+
+        url)
+            local cur_url=""
+            if [[ -f "${SERVER_DIR}/tunnel-url.txt" ]]; then
+                cur_url=$(head -n 1 "${SERVER_DIR}/tunnel-url.txt" | tr -d '\r\n')
+            fi
+            if [[ -z "$cur_url" && -f "$CONFIG_FILE" ]]; then
+                cur_url=$(python3 -c "import json; print(json.load(open('$CONFIG_FILE')).get('publicUrl', ''))" 2>/dev/null || true)
+            fi
+            if [[ -n "$cur_url" && "$cur_url" != *"127.0.0.1"* && "$cur_url" != *"localhost"* ]]; then
+                echo "$cur_url"
+                exit 0
+            else
+                echo "error: no active public tunnel url" >&2
+                exit 1
+            fi
             ;;
 
         attach)

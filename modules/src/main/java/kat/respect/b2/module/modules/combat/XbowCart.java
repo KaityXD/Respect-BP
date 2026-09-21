@@ -75,6 +75,7 @@ public final class XbowCart extends Module {
     private BlockPos supportPos = null;
     private BlockPos railPos = null;
     private BlockPos firePos = null;
+    private int rotationWaitTicks = 0;
 
     public XbowCart() {
         super("XbowCart", "Shoots minecarts with a crossbow for huge damage", Category.COMBAT);
@@ -109,6 +110,12 @@ public final class XbowCart extends Module {
             return;
         }
         triggerWasDown = down;
+
+        // Vape-style input claim: prevent user from placing blocks or using items the other way while sequence runs
+        if (step != Step.LOAD) {
+            mc.options.keyUse.setDown(false);
+            mc.options.keyUse.consumeClick();
+        }
 
         tickSequence();
     }
@@ -214,13 +221,23 @@ public final class XbowCart extends Module {
         if (!timer.delay(delay.getValue().floatValue() * 50f)) return;
         if (mc.level.getBlockState(railPos).getBlock() == net.minecraft.world.level.block.Blocks.RAIL) {
             timer.reset();
+            rotationWaitTicks = 0;
             step = Step.PLACE_CART;
             return;
         }
-        if (!aimReady(Vec3.atCenterOf(supportPos).add(0, 0.5, 0))) return;
+
+        Vec3 targetAim = getPlacementAimPoint(supportPos, Direction.UP);
+        aimTowards(targetAim);
+
+        BlockHitResult hit = rayTracePlacement(supportPos, Direction.UP);
+        if (hit == null) {
+            if (rotationWaitTicks++ < 4) return;
+            hit = new BlockHitResult(targetAim, Direction.UP, supportPos, false);
+        }
+        rotationWaitTicks = 0;
+
         PacketUtils.setSelectedSlot(railSlot);
-        PacketUtils.placeBlock(new BlockHitResult(
-                Vec3.atCenterOf(supportPos).add(0, 0.5, 0), Direction.UP, supportPos, false));
+        PacketUtils.placeBlock(hit);
         timer.reset();
         step = Step.PLACE_CART;
     }
@@ -230,6 +247,7 @@ public final class XbowCart extends Module {
         int needed = doubleCart.getValue() ? 2 : 1;
         if (countCartEntities() >= needed) {
             timer.reset();
+            rotationWaitTicks = 0;
             step = Step.IGNITE;
             return;
         }
@@ -239,19 +257,28 @@ public final class XbowCart extends Module {
             abortSequence();
             return;
         }
-        if (!aimReady(Vec3.atCenterOf(railPos).add(0, 0.3, 0))) return;
+
+        Vec3 targetAim = Vec3.atCenterOf(railPos).add(0, 0.1, 0);
+        aimTowards(targetAim);
+
+        BlockHitResult hit = rayTracePlacement(railPos, null);
+        if (hit == null) {
+            if (rotationWaitTicks++ < 4) return;
+            hit = new BlockHitResult(targetAim, Direction.UP, railPos, false);
+        }
+        rotationWaitTicks = 0;
+
         PacketUtils.setSelectedSlot(cartSlot);
-        PacketUtils.sendUseItemOn(new BlockHitResult(
-                Vec3.atCenterOf(railPos), Direction.UP, railPos, false), InteractionHand.MAIN_HAND);
+        PacketUtils.sendUseItemOn(hit, InteractionHand.MAIN_HAND);
         cartPlaceAttempts++;
         timer.reset();
-
     }
 
     private void tickIgnite() {
         if (firePos == null) {
             if (timer.delay(delay.getValue().floatValue() * 50f)) {
                 timer.reset();
+                rotationWaitTicks = 0;
                 step = Step.FIRE;
             }
             return;
@@ -259,13 +286,23 @@ public final class XbowCart extends Module {
         if (!timer.delay(delay.getValue().floatValue() * 50f)) return;
         if (mc.level.getBlockState(firePos.above()).getBlock() instanceof net.minecraft.world.level.block.FireBlock) {
             timer.reset();
+            rotationWaitTicks = 0;
             step = Step.FIRE;
             return;
         }
-        if (!aimReady(Vec3.atCenterOf(firePos).add(0, 0.5, 0))) return;
+
+        Vec3 targetAim = getPlacementAimPoint(firePos, Direction.UP);
+        aimTowards(targetAim);
+
+        BlockHitResult hit = rayTracePlacement(firePos, Direction.UP);
+        if (hit == null) {
+            if (rotationWaitTicks++ < 4) return;
+            hit = new BlockHitResult(targetAim, Direction.UP, firePos, false);
+        }
+        rotationWaitTicks = 0;
+
         PacketUtils.setSelectedSlot(fnSlot);
-        PacketUtils.placeBlock(new BlockHitResult(
-                Vec3.atCenterOf(firePos).add(0, 0.5, 0), Direction.UP, firePos, false));
+        PacketUtils.placeBlock(hit);
         timer.reset();
         step = Step.FIRE;
     }
@@ -347,6 +384,69 @@ public final class XbowCart extends Module {
         RotationHandler.clearSilent();
         rotationEngine.reset();
         AutoInventoryTotem.blocked = false;
+        rotationWaitTicks = 0;
+    }
+
+    private Vec3 getPlacementAimPoint(BlockPos pos, Direction face) {
+        Vec3 center = Vec3.atCenterOf(pos);
+        if (face == null) return center;
+        return center.add(face.getStepX() * 0.5, face.getStepY() * 0.5, face.getStepZ() * 0.5);
+    }
+
+    private BlockHitResult rayTracePlacement(BlockPos targetPos, Direction expectedFace) {
+        if (mc.player == null || mc.level == null || targetPos == null) return null;
+
+        Vec3 eyes = mc.player.getEyePosition();
+        Vec3 lookVec;
+        if (mode.getValue() == Mode.SILENT && RotationHandler.isSilentActive()) {
+            float yaw = RotationHandler.getSilentYaw();
+            float pitch = RotationHandler.getSilentPitch();
+            float f = -Mth.cos(-pitch * Mth.DEG_TO_RAD);
+            float f1 = Mth.sin(-pitch * Mth.DEG_TO_RAD);
+            float f2 = -Mth.sin(-yaw * Mth.DEG_TO_RAD);
+            float f3 = Mth.cos(-yaw * Mth.DEG_TO_RAD);
+            lookVec = new Vec3(f2 * f, f1, f3 * f);
+        } else {
+            lookVec = mc.player.getLookAngle();
+        }
+
+        double reach = mc.player.blockInteractionRange() + 0.5;
+        Vec3 end = eyes.add(lookVec.scale(reach));
+        BlockHitResult hit = mc.level.clip(new ClipContext(
+                eyes, end, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, mc.player));
+
+        if (hit.getType() != HitResult.Type.BLOCK) return null;
+        if (!hit.getBlockPos().equals(targetPos)) return null;
+        if (expectedFace != null && hit.getDirection() != expectedFace) return null;
+
+        return hit;
+    }
+
+    private void aimTowards(Vec3 point) {
+        if (point == null) return;
+        if (mode.getValue() == Mode.SILENT) {
+            float[] rots = rotationsTo(point);
+            RotationHandler.setSilent(rots[0], rots[1], 15.0f, RotationHandler.PRIORITY_HIGHEST);
+            return;
+        }
+
+        float engineSpeed = Mth.clamp((float) (rotationSpeed.getValue() / 36.0 * 9.5), 0.1f, 9.5f);
+        rotationEngine
+                .setSpeed(engineSpeed)
+                .setTolerance(1.0f)
+                .setClampStepToRemaining(true)
+                .setScaleAxesProportionally(true)
+                .setAccelerationMode(AdaptiveRotationEngine.AccelerationMode.CUBIC)
+                .setJitterEnabled(false);
+        rotationEngine.setWorldTarget(point.x, point.y, point.z);
+
+        int iterations = Math.max(10, Math.round(rotationSpeed.getValue().floatValue() * 6.0f));
+        rotationEngine.update(iterations);
+
+        mc.player.setYRot(rotationEngine.getCurrentYaw());
+        mc.player.yRotO = rotationEngine.getPreviousYaw();
+        mc.player.setXRot(rotationEngine.getCurrentPitch());
+        mc.player.xRotO = rotationEngine.getPreviousPitch();
     }
 
     private boolean aimReady(Vec3 point) {

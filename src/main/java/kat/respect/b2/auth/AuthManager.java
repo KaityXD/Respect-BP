@@ -24,8 +24,9 @@ public final class AuthManager {
     }
 
     public Path sessionFile() {
-        Path base = Minecraft.getInstance().gameDirectory != null
-                ? Minecraft.getInstance().gameDirectory.toPath().resolve("respect")
+        Minecraft mc = Minecraft.getInstance();
+        Path base = (mc != null && mc.gameDirectory != null)
+                ? mc.gameDirectory.toPath().resolve("respect")
                 : Path.of("respect");
         return base.resolve("session.bin");
     }
@@ -60,7 +61,9 @@ public final class AuthManager {
         }
 
         AuthGate.setState(AuthGate.State.WAITING);
-        gate("boot");
+        Thread t = new Thread(() -> gate("boot"), "respect-auth-gate");
+        t.setDaemon(true);
+        t.start();
     }
 
     private void gate(String reason) {
@@ -79,61 +82,51 @@ public final class AuthManager {
         System.err.println("[respect] to unlock: run /login in the discord server and paste this hwid");
         Process terminal = openAuthTerminal();
 
-        if (terminal == null) {
-            System.err.println("[respect] no terminal emulator — polling for discord authorization…");
-        }
-
         Path file = sessionFile();
         long lastHint = 0;
         long lastPoll = 0;
         while (true) {
             try {
-                Thread.sleep(300);
+                Thread.sleep(400);
 
-                if (terminal != null) {
-                    SessionStore.Session s = SessionStore.load(file);
-                    if (s != null && s.expiresAt > System.currentTimeMillis()) {
-                        if (applySession(s)) {
-                            terminal.destroy();
-                            return;
+                // 1. Check for session file written by auth terminal
+                SessionStore.Session s = SessionStore.load(file);
+                if (s != null && s.expiresAt > System.currentTimeMillis()) {
+                    if (applySession(s)) {
+                        if (terminal != null && terminal.isAlive()) {
+                            try { terminal.destroy(); } catch (Throwable ignored) {}
                         }
-                        SessionStore.clear(file);
-                        continue;
+                        return;
                     }
-                    long now = System.currentTimeMillis();
-                    if (now - lastHint > 15_000) {
-                        lastHint = now;
-                        System.err.println("[respect] waiting for authentication in the terminal window…");
-                    }
-                    if (!terminal.isAlive()) {
-                        System.err.println("[respect] auth terminal closed without a session — exiting");
-                        ChatUtils.error("Respect: auth terminal closed — client will not run without auth");
-                        System.exit(1);
-                    }
+                    SessionStore.clear(file);
+                    continue;
                 }
 
-                if (terminal == null) {
-                    long now = System.currentTimeMillis();
-                    if (now - lastPoll > 2_000) {
-                        lastPoll = now;
+                // 2. Poll server for Discord /login authorization
+                long now = System.currentTimeMillis();
+                if (now - lastPoll > 2_000) {
+                    lastPoll = now;
+                    try {
                         AuthClient.LoginResult r = AuthClient.pending(Hwid.get());
                         if (r.session != null) {
                             SessionStore.save(file, r.session);
-                            if (applySession(r.session)) return;
+                            if (applySession(r.session)) {
+                                if (terminal != null && terminal.isAlive()) {
+                                    try { terminal.destroy(); } catch (Throwable ignored) {}
+                                }
+                                return;
+                            }
                             continue;
                         }
-                        if (now - lastHint > 15_000) {
-                            lastHint = now;
-                            System.err.println("[respect] waiting for discord authorization… (run /login, hwid: " + Hwid.get() + ")");
-                        }
-                        if (!AuthClient.PENDING_WAIT.equals(r.error)) {
-                            System.err.println("[respect] authorization check: " + r.error);
-                        }
-                    }
+                    } catch (Throwable ignored) {}
+                }
+
+                if (now - lastHint > 15_000) {
+                    lastHint = now;
+                    System.err.println("[respect] waiting for authorization… (run /login, hwid: " + Hwid.get() + ")");
                 }
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
-                System.exit(1);
                 return;
             } catch (Exception e) {
                 System.err.println("[respect] gate error: " + e);

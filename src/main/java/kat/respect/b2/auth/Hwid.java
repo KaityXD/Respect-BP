@@ -21,9 +21,19 @@ public final class Hwid {
 
         try {
             if (os.contains("win")) {
-                parts.add(run(new String[]{"cmd", "/c", "wmic diskdrive get serialnumber"}));
-                parts.add(run(new String[]{"cmd", "/c", "wmic csproduct get uuid"}));
-                parts.add(run(new String[]{"cmd", "/c", "wmic baseboard get serialnumber"}));
+                String guid = run(new String[]{"reg", "query", "HKLM\\SOFTWARE\\Microsoft\\Cryptography", "/v", "MachineGuid"});
+                if (guid != null && !guid.isBlank()) parts.add(guid);
+
+                String bios = run(new String[]{"reg", "query", "HKLM\\HARDWARE\\DESCRIPTION\\System\\BIOS", "/v", "BaseBoardSerialNumber"});
+                if (bios != null && !bios.isBlank()) parts.add(bios);
+
+                if (parts.isEmpty()) {
+                    parts.add(run(new String[]{"powershell", "-NoProfile", "-NonInteractive", "-Command", "(Get-CimInstance Win32_ComputerSystemProduct).UUID"}));
+                }
+                if (parts.isEmpty()) {
+                    parts.add(run(new String[]{"cmd", "/c", "wmic csproduct get uuid"}));
+                    parts.add(run(new String[]{"cmd", "/c", "wmic diskdrive get serialnumber"}));
+                }
             } else if (os.contains("mac")) {
                 parts.add(run(new String[]{"sh", "-c", "ioreg -rd1 -c IOPlatformExpertDevice | awk '/IOPlatformUUID/ {print $3}'"}));
                 parts.add(run(new String[]{"sh", "-c", "system_profiler SPHardwareDataType | awk '/Serial Number/ {print $4}'"}));
@@ -76,7 +86,7 @@ public final class Hwid {
                 String line;
                 while ((line = reader.readLine()) != null) {
                     line = line.trim();
-                    if (!line.isEmpty() && !line.toLowerCase(Locale.ROOT).contains("serialnumber")) {
+                    if (!line.isEmpty() && !line.toLowerCase(Locale.ROOT).contains("serialnumber") && !line.startsWith("HKEY_")) {
                         out.append(line).append(' ');
                     }
                 }

@@ -59,8 +59,11 @@ public class ArrayLists extends Module {
 
     // Panels, Outline & Bars
     private final BooleanSetting background = new BooleanSetting("Background", "Translucent entry background plate", true);
+    private final BooleanSetting blur = new BooleanSetting("Blur", "Liquid glass backdrop blur behind entries", true);
     private final ColorSetting bgColor = new ColorSetting("Background Colour", "Entry panel colour (alpha = opacity)", 0x48090812);
     private final BooleanSetting outline = new BooleanSetting("Outline", "Subtle outline around entries", false);
+    private final ModeSetting outlineMode = new ModeSetting("Outline Mode", "Outline style in connected mode",
+            "No Overlap", List.of("No Overlap", "Connect"));
     private final ModeSetting outlineColor = new ModeSetting("Outline Color", "Color mode for outline",
             "Subtle White", List.of("Subtle White", "Accent", "Custom"));
     private final ColorSetting customOutlineColor = new ColorSetting("Custom Outline Color", "Outline colour when Custom", 0x22FFFFFF);
@@ -109,13 +112,35 @@ public class ArrayLists extends Module {
         }
     }
 
+    private static final class LayoutEntry {
+        final Entry entry;
+        final float x;
+        final float y;
+        final float w;
+        final float h;
+        final float anim;
+        final int index;
+
+        LayoutEntry(Entry entry, float x, float y, float w, float h, float anim, int index) {
+            this.entry = entry;
+            this.x = x;
+            this.y = y;
+            this.w = w;
+            this.h = h;
+            this.anim = anim;
+            this.index = index;
+        }
+    }
+
     public ArrayLists() {
         super("ArrayLists", "Clean HUD listing enabled modules", Category.INTERFACE);
+        blur.setVisibility(background::getValue);
+        outlineMode.setVisibility(outline::getValue);
         addSettings(
                 design, position, sorting,
                 colors, color, color2, waveSpeed, colorText, customTextColor,
                 info, infoBracket, infoColorMode, infoColor, infoSize, textCase,
-                background, bgColor, outline, outlineColor, customOutlineColor,
+                background, blur, bgColor, outline, outlineMode, outlineColor, customOutlineColor,
                 accentBar, accentBarWidth, accentGlow, textShadow,
                 entryHeight, textSize, radius, padding, spacing, marginX, marginY, scale,
                 animate, animSpeed,
@@ -150,6 +175,10 @@ public class ArrayLists extends Module {
         boolean bottom = position.getValue().startsWith("Bottom");
         float anchorX = right ? screenW - margin : margin;
 
+        if ((background.getValue() || watermarkBg.getValue()) && blur.getValue()) {
+            kat.respect.b2.render.mobile.MobileDraw2D.getInstance().requestBlur();
+        }
+
         List<Entry> entries = collectEntries(s, infoScale, dt);
         boolean showWatermark = watermark.getValue() && !watermarkStyle.isMode("Off");
         if (entries.isEmpty() && !showWatermark) return;
@@ -167,6 +196,7 @@ public class ArrayLists extends Module {
             }
         }
 
+        List<LayoutEntry> layout = new ArrayList<>(entries.size());
         int index = 0;
         for (Entry entry : entries) {
             float anim = entry.anim;
@@ -175,9 +205,17 @@ public class ArrayLists extends Module {
             if (slotH < 0.4f) continue;
 
             float drawY = bottom ? (y - baseH) : y;
-            drawEntry(anchorX, drawY, baseH, entry, anim, right, s, infoScale, index, now);
+            float w = entry.width;
+            float slide = animate.getValue() ? (1.0f - ease) * (w + 25.0f * s) : 0.0f;
+            float x = right ? (anchorX - w + slide) : (anchorX - slide);
+
+            layout.add(new LayoutEntry(entry, x, drawY, w, baseH, anim, index));
             y += bottom ? -slotH : slotH;
             index++;
+        }
+
+        for (LayoutEntry le : layout) {
+            drawEntry(le, layout, right, s, infoScale, now);
         }
     }
 
@@ -235,18 +273,21 @@ public class ArrayLists extends Module {
         return pad + labelW + spaceW + infoW + pad + barW + pillExtra;
     }
 
-    private void drawEntry(float anchorX, float y, float h, Entry entry,
-                           float anim, boolean right, float s, float infoScale, int index, long now) {
-        float w = entry.width;
+    private void drawEntry(LayoutEntry le, List<LayoutEntry> layout,
+                           boolean right, float s, float infoScale, long now) {
+        Entry entry = le.entry;
+        float x = le.x;
+        float y = le.y;
+        float w = le.w;
+        float h = le.h;
+        float anim = le.anim;
+        int index = le.index;
+
         float r = radius.getValue().floatValue() * s;
         float pad = padding.getValue().floatValue() * s;
         boolean hasBar = accentBar.getValue() && !design.isMode("Minimal");
         float barW = hasBar ? (accentBarWidth.getValue().floatValue() * s) : 0f;
         float pillExtra = design.isMode("Pill") ? (3.0f * s) : 0f;
-
-        float ease = easeOut(anim);
-        float slide = animate.getValue() ? (1.0f - ease) * (w + 25.0f * s) : 0.0f;
-        float x = right ? (anchorX - w + slide) : (anchorX - slide);
 
         float labelSize = textSize.getValue().floatValue() * s;
         float infoSizePx = labelSize * infoScale;
@@ -258,21 +299,33 @@ public class ArrayLists extends Module {
 
         String style = design.getValue();
 
-        // 1. Background
+        // 1. Background (with liquid glass blur support)
         if (!style.equals("Minimal") && background.getValue()) {
             int bg = NvgUtil.withAlpha(bgColor.getValue(), entryAlpha);
-            if (style.equals("Pill")) {
-                float pillR = h * 0.5f;
-                NvgUtil.fillRounded(x, y, w, h, pillR, bg);
-            } else if (style.equals("Connected")) {
-                NvgUtil.fillRect(x, y, w, h, bg);
+            if (blur.getValue()) {
+                if (style.equals("Pill")) {
+                    float pillR = h * 0.5f;
+                    NvgUtil.liquidGlass(x, y, w, h, pillR, bg, 12.0f);
+                } else if (style.equals("Connected")) {
+                    NvgUtil.liquidGlass(x, y, w, h, 0f, bg, 12.0f);
+                } else {
+                    // "Bar"
+                    NvgUtil.liquidGlass(x, y, w, h, r, bg, 12.0f);
+                }
             } else {
-                // "Bar"
-                NvgUtil.fillRounded(x, y, w, h, r, bg);
+                if (style.equals("Pill")) {
+                    float pillR = h * 0.5f;
+                    NvgUtil.fillRounded(x, y, w, h, pillR, bg);
+                } else if (style.equals("Connected")) {
+                    NvgUtil.fillRect(x, y, w, h, bg);
+                } else {
+                    // "Bar"
+                    NvgUtil.fillRounded(x, y, w, h, r, bg);
+                }
             }
         }
 
-        // 2. Outline
+        // 2. Outline (with connected No Overlap mode support)
         if (!style.equals("Minimal") && outline.getValue()) {
             int outCol = switch (outlineColor.getValue()) {
                 case "Accent" -> accent;
@@ -280,8 +333,12 @@ public class ArrayLists extends Module {
                 default -> 0x22FFFFFF;
             };
             int strokeCol = NvgUtil.withAlpha(outCol, entryAlpha * 0.7f);
-            float outR = style.equals("Pill") ? (h * 0.5f) : (style.equals("Connected") ? 0f : r);
-            NvgUtil.strokeRounded(x - 0.5f, y - 0.5f, w + 1f, h + 1f, outR, 1.0f, strokeCol);
+            if (style.equals("Connected") && outlineMode.isMode("No Overlap")) {
+                drawConnectedNoOverlapOutline(le, layout, strokeCol);
+            } else {
+                float outR = style.equals("Pill") ? (h * 0.5f) : (style.equals("Connected") ? 0f : r);
+                NvgUtil.strokeRounded(x - 0.5f, y - 0.5f, w + 1f, h + 1f, outR, 1.0f, strokeCol);
+            }
         }
 
         // 3. Accent Bar & Glow
@@ -297,7 +354,6 @@ public class ArrayLists extends Module {
 
             int barCol = NvgUtil.withAlpha(accent, entryAlpha);
             if (style.equals("Pill")) {
-                // In Pill mode, draw an elegant capsule pill inset nicely inside
                 float inset = 2.5f * s;
                 float pBarX = right ? (x + w - barW - inset) : (x + inset);
                 float pBarH = h - inset * 2f;
@@ -305,7 +361,6 @@ public class ArrayLists extends Module {
             } else if (style.equals("Connected")) {
                 NvgUtil.fillRect(barX, barY, barW, barH, barCol);
             } else {
-                // "Bar" mode
                 float barR = Math.min(r, 1.5f);
                 NvgUtil.fillRounded(barX, barY, barW, barH, barR, barCol);
             }
@@ -331,6 +386,66 @@ public class ArrayLists extends Module {
 
         if (!entry.info.isEmpty()) {
             NvgUtil.drawText(entry.info, infoX, centerY, infoSizePx, NvgUtil.withAlpha(infColor, entryAlpha), NvgUtil.ALIGN_LEFT_MIDDLE);
+        }
+    }
+
+    private void drawConnectedNoOverlapOutline(LayoutEntry cur, List<LayoutEntry> layout, int strokeCol) {
+        float curLeft = cur.x;
+        float curRight = cur.x + cur.w;
+        float curTop = cur.y;
+        float curBottom = cur.y + cur.h;
+
+        // Find touching neighbors directly above and below
+        LayoutEntry above = null;
+        LayoutEntry below = null;
+        for (LayoutEntry other : layout) {
+            if (other == cur) continue;
+            if (Math.abs((other.y + other.h) - curTop) < 1.0f) {
+                above = other;
+            }
+            if (Math.abs(curBottom - other.y) < 1.0f) {
+                below = other;
+            }
+        }
+
+        // 1. Vertical edges (outer perimeter)
+        NvgUtil.drawLine(curLeft, curTop, curLeft, curBottom, 1.0f, strokeCol);
+        NvgUtil.drawLine(curRight, curTop, curRight, curBottom, 1.0f, strokeCol);
+
+        // 2. Top edge: omit overlapping touching segment with neighbor above
+        if (above == null) {
+            NvgUtil.drawLine(curLeft, curTop, curRight, curTop, 1.0f, strokeCol);
+        } else {
+            float overlapStart = Math.max(curLeft, above.x);
+            float overlapEnd = Math.min(curRight, above.x + above.w);
+            if (overlapStart < overlapEnd) {
+                if (curLeft < overlapStart - 0.5f) {
+                    NvgUtil.drawLine(curLeft, curTop, overlapStart, curTop, 1.0f, strokeCol);
+                }
+                if (curRight > overlapEnd + 0.5f) {
+                    NvgUtil.drawLine(overlapEnd, curTop, curRight, curTop, 1.0f, strokeCol);
+                }
+            } else {
+                NvgUtil.drawLine(curLeft, curTop, curRight, curTop, 1.0f, strokeCol);
+            }
+        }
+
+        // 3. Bottom edge: omit overlapping touching segment with neighbor below
+        if (below == null) {
+            NvgUtil.drawLine(curLeft, curBottom, curRight, curBottom, 1.0f, strokeCol);
+        } else {
+            float overlapStart = Math.max(curLeft, below.x);
+            float overlapEnd = Math.min(curRight, below.x + below.w);
+            if (overlapStart < overlapEnd) {
+                if (curLeft < overlapStart - 0.5f) {
+                    NvgUtil.drawLine(curLeft, curBottom, overlapStart, curBottom, 1.0f, strokeCol);
+                }
+                if (curRight > overlapEnd + 0.5f) {
+                    NvgUtil.drawLine(overlapEnd, curBottom, curRight, curBottom, 1.0f, strokeCol);
+                }
+            } else {
+                NvgUtil.drawLine(curLeft, curBottom, curRight, curBottom, 1.0f, strokeCol);
+            }
         }
     }
 
@@ -382,7 +497,11 @@ public class ArrayLists extends Module {
             float r = radius.getValue().floatValue() * s;
 
             if (watermarkBg.getValue()) {
-                NvgUtil.fillRounded(x, drawY, w, h, r, bgColor.getValue());
+                if (blur.getValue()) {
+                    NvgUtil.liquidGlass(x, drawY, w, h, r, bgColor.getValue(), 12.0f);
+                } else {
+                    NvgUtil.fillRounded(x, drawY, w, h, r, bgColor.getValue());
+                }
             }
 
             // Accent bar
@@ -423,7 +542,11 @@ public class ArrayLists extends Module {
         float x = right ? (anchorX - w) : anchorX;
 
         if (watermarkBg.getValue()) {
-            NvgUtil.fillRounded(x, drawY, w, h, r, bgColor.getValue());
+            if (blur.getValue()) {
+                NvgUtil.liquidGlass(x, drawY, w, h, r, bgColor.getValue(), 12.0f);
+            } else {
+                NvgUtil.fillRounded(x, drawY, w, h, r, bgColor.getValue());
+            }
             NvgUtil.strokeRounded(x - 0.5f, drawY - 0.5f, w + 1f, h + 1f, r, 1.0f, 0x20FFFFFF);
         }
 

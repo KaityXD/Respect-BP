@@ -7,7 +7,7 @@ public final class ClickGuiSettings {
     public static final kat.respect.b2.module.setting.ModeSetting renderEngine =
             new kat.respect.b2.module.setting.ModeSetting("Render Engine", "Controls whether ClickGUI renders with Mobile shaders or Blaze3D", "Auto", java.util.List.of("Auto", "Mobile (Shaders)", "Blaze3D (Vulkan)"));
     public static final kat.respect.b2.module.setting.ModeSetting theme =
-            new kat.respect.b2.module.setting.ModeSetting("Theme", "GUI color theme", "Purple", java.util.List.of("Purple", "Classic", "Midnight", "Crimson", "Cyan", "Custom"));
+            new kat.respect.b2.module.setting.ModeSetting("Theme", "GUI color theme", "Larp", java.util.List.of("Larp", "Purple", "Classic", "Midnight", "Emerald", "Crimson", "Cyan", "Sakura", "Cyberpunk", "Rainbow", "Custom"));
     public static final kat.respect.b2.module.setting.ModeSetting background =
             new kat.respect.b2.module.setting.ModeSetting("Background", "Background effect behind ClickGUI", "Dim", java.util.List.of("Dim", "Blur", "Liquid Glass", "None"));
     public static final kat.respect.b2.module.setting.ModeSetting corners =

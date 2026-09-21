@@ -13,9 +13,11 @@ public class MobileRenderer2D implements IRenderer2D {
 
     private final MobileDraw2D draw2D = MobileDraw2D.getInstance();
     private final Deque<Matrix4f> matrixStack = new ArrayDeque<>();
+    private final Deque<Integer> scissorSaveStack = new ArrayDeque<>();
     private Matrix4f currentModel = new Matrix4f();
     private float globalAlpha = 1.0f;
     private float globalScale = 1.0f;
+    private int scissorDepth = 0;
     private GuiGraphicsExtractor graphics;
 
     public void setGraphics(GuiGraphicsExtractor graphics) {
@@ -42,6 +44,8 @@ public class MobileRenderer2D implements IRenderer2D {
         this.globalScale = scale;
         this.currentModel = new Matrix4f().scale(scale, scale, 1.0f);
         this.matrixStack.clear();
+        this.scissorSaveStack.clear();
+        this.scissorDepth = 0;
 
         Matrix4f proj = new Matrix4f().ortho(0, screenW, screenH, 0, -1000, 1000);
         draw2D.beginFrame(proj);
@@ -55,6 +59,7 @@ public class MobileRenderer2D implements IRenderer2D {
     @Override
     public void save() {
         matrixStack.push(new Matrix4f(currentModel));
+        scissorSaveStack.push(scissorDepth);
     }
 
     @Override
@@ -62,15 +67,26 @@ public class MobileRenderer2D implements IRenderer2D {
         if (!matrixStack.isEmpty()) {
             currentModel = matrixStack.pop();
         }
+        if (!scissorSaveStack.isEmpty()) {
+            int targetDepth = scissorSaveStack.pop();
+            while (scissorDepth > targetDepth) {
+                draw2D.popScissor();
+                scissorDepth--;
+            }
+        }
     }
 
     @Override
     public void pushScissor(float x, float y, float w, float h) {
+        if (w <= 0f || h <= 0f) return;
         draw2D.pushScissor(x * globalScale, y * globalScale, w * globalScale, h * globalScale);
+        scissorDepth++;
     }
 
     @Override
     public void popScissor() {
+        if (scissorDepth <= 0) return;
+        scissorDepth--;
         draw2D.popScissor();
     }
 

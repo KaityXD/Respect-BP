@@ -57,8 +57,15 @@ public abstract class MobileInstancedShader extends MobileShader {
     }
 
     protected int flushBuffer() {
+        if (count == 0) {
+            buffer.clear();
+            return 0;
+        }
         buffer.flip();
         glBindBuffer(GL_ARRAY_BUFFER, vbo);
+        // Orphan the previous storage so the driver never has to stall waiting for the
+        // draw that still references it.
+        glBufferData(GL_ARRAY_BUFFER, (long) buffer.remaining(), GL_STREAM_DRAW);
         glBufferSubData(GL_ARRAY_BUFFER, 0, buffer);
         buffer.clear();
         int c = count;

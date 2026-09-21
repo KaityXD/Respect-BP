@@ -38,9 +38,14 @@ public class WindowMixin {
         if (EventBus.INSTANCE.hasListeners(Render2DEvent.class)) {
             boolean isMobile = Renderer2D.isMobileActive();
             if (isMobile && !(mc.screen instanceof ClickGuiScreen)) {
-                try {
-                    kat.respect.b2.render.mobile.MobileDraw2D.getInstance().computeBlur();
-                } catch (Throwable ignored) {}
+                kat.respect.b2.render.mobile.MobileDraw2D draw2D =
+                        kat.respect.b2.render.mobile.MobileDraw2D.getInstance();
+                // Only run the Kawase blur pyramid when a glass element asked for it last frame.
+                if (draw2D.needsBlur()) {
+                    try {
+                        draw2D.computeBlur();
+                    } catch (Throwable ignored) {}
+                }
             }
             Renderer2D.getMobile().begin(screenW, screenH, 1.0f, 1.0f);
             EventBus.INSTANCE.post(new Render2DEvent(null, mc.getDeltaTracker()));

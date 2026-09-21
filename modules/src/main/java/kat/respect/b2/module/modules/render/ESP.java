@@ -1,6 +1,7 @@
 package kat.respect.b2.module.modules.render;
 
 import kat.respect.b2.event.EventHandler;
+import kat.respect.b2.event.events.PacketEvent;
 import kat.respect.b2.event.events.Render2DEvent;
 import kat.respect.b2.gui.NvgUtil;
 import kat.respect.b2.module.Category;
@@ -11,16 +12,22 @@ import kat.respect.b2.module.setting.EnumSetting;
 import kat.respect.b2.module.setting.NumberSetting;
 import kat.respect.b2.render.Renderer2D;
 import kat.respect.b2.util.ProjectionUtil;
+import kat.respect.b2.util.TextUtil;
 import net.minecraft.client.Minecraft;
+import net.minecraft.network.protocol.game.ClientboundAddEntityPacket;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.animal.Animal;
 import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownEnderpearl;
 
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class ESP extends Module {
 
@@ -31,6 +38,8 @@ public class ESP extends Module {
     private final BooleanSetting showAnimals = new BooleanSetting("Animals", "Highlight passive mobs", false);
     private final BooleanSetting showItems = new BooleanSetting("Item Drops", "Highlight dropped items", false);
     private final BooleanSetting showCrystals = new BooleanSetting("Crystals", "Highlight end crystals", true);
+    private final BooleanSetting showPearls = new BooleanSetting("Ender Pearls", "Highlight thrown ender pearls", true);
+    private final BooleanSetting showPearlOwner = new BooleanSetting("Pearl Owner", "Show owner of thrown ender pearls", true);
     private final BooleanSetting showInvisible = new BooleanSetting("Invisibles", "Highlight invisible entities", true);
     private final BooleanSetting ignoreSelf = new BooleanSetting("Ignore Self", "Don't highlight the local player in freecam", true);
 
@@ -53,16 +62,48 @@ public class ESP extends Module {
     private final ColorSetting animalColor = new ColorSetting("Animal Color", "", 0xFF57E389);
     private final ColorSetting itemColor = new ColorSetting("Item Color", "", 0xFFFFC85C);
     private final ColorSetting crystalColor = new ColorSetting("Crystal Color", "", 0xFFE45CFF);
+    private final ColorSetting pearlColor = new ColorSetting("Pearl Color", "", 0xFF2DD4BF);
     private final ColorSetting invisibleColor = new ColorSetting("Invisible Color", "", 0xFFB9B9C9);
+
+    private final Map<Integer, Integer> pearlOwners = new ConcurrentHashMap<>();
+    private final Map<Integer, String> pearlOwnerNames = new ConcurrentHashMap<>();
 
     private static final Minecraft mc = Minecraft.getInstance();
 
     public ESP() {
         super("ESP", "Shows players and mobs through walls", Category.RENDER);
-        addSettings(showPlayers, showHostiles, showAnimals, showItems, showCrystals, showInvisible, ignoreSelf,
+        showPearlOwner.setVisibility(showPearls::getValue);
+        pearlColor.setVisibility(showPearls::getValue);
+        addSettings(showPlayers, showHostiles, showAnimals, showItems, showCrystals, showPearls, showPearlOwner, showInvisible, ignoreSelf,
                 style, filled, outline, corners, glow, healthBar, showName, showDistance, tracers,
                 range, fillOpacity, radius,
-                playerColor, hostileColor, animalColor, itemColor, crystalColor, invisibleColor);
+                playerColor, hostileColor, animalColor, itemColor, crystalColor, pearlColor, invisibleColor);
+    }
+
+    @Override
+    protected void onDisable() {
+        super.onDisable();
+        pearlOwners.clear();
+        pearlOwnerNames.clear();
+    }
+
+    @EventHandler
+    public void onPacket(PacketEvent event) {
+        if (event.isReceive() && event.getPacket() instanceof ClientboundAddEntityPacket packet) {
+            if (packet.getType() == EntityType.ENDER_PEARL) {
+                int ownerId = packet.getData();
+                if (ownerId != 0) {
+                    pearlOwners.put(packet.getId(), ownerId);
+                    if (mc.level != null) {
+                        Entity owner = mc.level.getEntity(ownerId);
+                        if (owner != null) {
+                            String name = (owner == mc.player) ? "You" : TextUtil.sanitize(owner.getName().getString());
+                            pearlOwnerNames.put(packet.getId(), name);
+                        }
+                    }
+                }
+            }
+        }
     }
 
     @EventHandler
@@ -73,6 +114,13 @@ public class ESP extends Module {
 
     private void render(float screenW, float screenH) {
         if (!isEnabled() || mc.player == null || mc.level == null || mc.screen != null) return;
+
+        if (!pearlOwners.isEmpty()) {
+            pearlOwners.keySet().removeIf(id -> mc.level.getEntity(id) == null);
+        }
+        if (!pearlOwnerNames.isEmpty()) {
+            pearlOwnerNames.keySet().removeIf(id -> mc.level.getEntity(id) == null);
+        }
 
         float partialTick = ProjectionUtil.partialTick();
         double maxRange = range.getValue();
@@ -85,7 +133,7 @@ public class ESP extends Module {
 
         for (Entity entity : entities) {
             if (entity == mc.player && ignoreSelf.getValue()) continue;
-            if (entity.isInvisible() && !showInvisible.getValue() && entity != mc.player) continue;
+            if (entity.isInvisible() && !showInvisible.getValue() && entity != mc.player && !(entity instanceof ThrownEnderpearl)) continue;
 
             double distance = mc.player.distanceTo(entity);
             if (distance > maxRange) continue;
@@ -97,6 +145,21 @@ public class ESP extends Module {
             float y = rect[1];
             float w = rect[2] - rect[0];
             float h = rect[3] - rect[1];
+
+            if (entity instanceof ThrownEnderpearl) {
+                float minSize = 6.0f;
+                if (w < minSize) {
+                    float cx = x + w * 0.5f;
+                    w = minSize;
+                    x = cx - minSize * 0.5f;
+                }
+                if (h < minSize) {
+                    float cy = y + h * 0.5f;
+                    h = minSize;
+                    y = cy - minSize * 0.5f;
+                }
+            }
+
             if (w < 1.0f || h < 1.0f) continue;
             if (x + w < 0 || y + h < 0 || x > screenW || y > screenH) continue;
 
@@ -201,11 +264,53 @@ public class ESP extends Module {
                 NvgUtil.withAlpha(0xFFF0F0FA, Math.round(255 * fade)), NvgUtil.ALIGN_LEFT_TOP);
     }
 
+    private String resolvePearlOwner(ThrownEnderpearl pearl) {
+        Entity owner = pearl.getOwner();
+        if (owner != null) {
+            if (owner == mc.player) return "You";
+            String name = TextUtil.sanitize(owner.getName().getString());
+            pearlOwnerNames.put(pearl.getId(), name);
+            return name;
+        }
+
+        String cachedName = pearlOwnerNames.get(pearl.getId());
+        if (cachedName != null && !cachedName.isEmpty()) {
+            return cachedName;
+        }
+
+        Integer ownerId = pearlOwners.get(pearl.getId());
+        if (ownerId != null && ownerId != 0) {
+            if (mc.player != null && ownerId == mc.player.getId()) {
+                pearlOwnerNames.put(pearl.getId(), "You");
+                return "You";
+            }
+            if (mc.level != null) {
+                Entity resolved = mc.level.getEntity(ownerId);
+                if (resolved != null) {
+                    String name = (resolved == mc.player) ? "You" : TextUtil.sanitize(resolved.getName().getString());
+                    pearlOwnerNames.put(pearl.getId(), name);
+                    return name;
+                }
+            }
+        }
+
+        return null;
+    }
+
     private String displayName(Entity entity) {
         if (entity instanceof ItemEntity item) {
-            return kat.respect.b2.util.TextUtil.sanitize(item.getItem().getHoverName().getString());
+            return TextUtil.sanitize(item.getItem().getHoverName().getString());
         }
-        return kat.respect.b2.util.TextUtil.sanitize(entity.getName().getString());
+        if (entity instanceof ThrownEnderpearl pearl) {
+            if (showPearlOwner.getValue()) {
+                String owner = resolvePearlOwner(pearl);
+                if (owner != null && !owner.isEmpty()) {
+                    return "Ender Pearl (" + owner + ")";
+                }
+            }
+            return "Ender Pearl";
+        }
+        return TextUtil.sanitize(entity.getName().getString());
     }
 
     private boolean isTarget(Entity entity) {
@@ -214,10 +319,12 @@ public class ESP extends Module {
         if (entity instanceof Animal) return showAnimals.getValue();
         if (entity instanceof ItemEntity) return showItems.getValue();
         if (entity instanceof EndCrystal) return showCrystals.getValue();
+        if (entity instanceof ThrownEnderpearl) return showPearls.getValue();
         return false;
     }
 
     private int colorFor(Entity entity) {
+        if (entity instanceof ThrownEnderpearl) return pearlColor.getValue();
         if (entity.isInvisible()) return invisibleColor.getValue();
         if (entity instanceof Player) return playerColor.getValue();
         if (entity instanceof Monster && !(entity instanceof Animal)) return hostileColor.getValue();

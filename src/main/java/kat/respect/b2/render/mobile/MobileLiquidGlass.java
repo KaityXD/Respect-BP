@@ -43,12 +43,18 @@ public class MobileLiquidGlass extends MobileInstancedShader {
     }
 
     public void flush(int blurTextureId) {
-        if (count == 0 || blurTextureId <= 0) {
-            count = 0;
+        if (count == 0) {
             buffer.clear();
             return;
         }
+        if (blurTextureId <= 0) {
+            count = 0;
+            buffer.clear();
+            MobileDraw2D.getInstance().requestBlur();
+            return;
+        }
 
+        MobileDraw2D.getInstance().requestBlur();
         glUseProgram(program);
         MobileGLUniforms.uniformTexture(program, "blurTex", blurTextureId);
         glBindVertexArray(vao);

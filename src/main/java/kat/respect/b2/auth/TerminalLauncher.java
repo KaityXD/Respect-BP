@@ -13,6 +13,9 @@ public final class TerminalLauncher {
     public static Process open(Path sessionFile, String javaCommand) {
         String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
         try {
+            if (sessionFile.getParent() != null) {
+                Files.createDirectories(sessionFile.getParent());
+            }
             if (os.contains("win")) {
                 Path script = sessionFile.getParent().resolve("auth-run.bat");
                 Files.write(script, ("@echo off\r\n" + javaCommand + "\r\necho.\r\necho press any key to close\r\npause >nul\r\n")
@@ -35,11 +38,11 @@ public final class TerminalLauncher {
     }
 
     private static Process launchWindows(Path script) {
-        String scriptPath = script.toString();
+        String scriptPath = script.toAbsolutePath().toString();
         List<String[]> candidates = new ArrayList<>();
-        candidates.add(new String[]{"cmd", "/c", "start", "Respect Auth", "wt.exe", "cmd", "/k", scriptPath});
-        candidates.add(new String[]{"cmd", "/c", "start", "Respect Auth", "cmd", "/k", scriptPath});
-        candidates.add(new String[]{"cmd", "/c", "start", "Respect Auth", "powershell", "-NoExit", "-Command", scriptPath});
+        candidates.add(new String[]{"cmd.exe", "/c", "start", "\"Respect Auth\"", "wt.exe", "cmd.exe", "/k", scriptPath});
+        candidates.add(new String[]{"cmd.exe", "/c", "start", "\"Respect Auth\"", "cmd.exe", "/k", scriptPath});
+        candidates.add(new String[]{"cmd.exe", "/c", "start", "\"Respect Auth\"", "powershell.exe", "-NoExit", "-Command", "& '" + scriptPath.replace("'", "''") + "'"});
         for (String[] cmd : candidates) {
             Process p = trySpawn(cmd);
             if (p != null) return p;

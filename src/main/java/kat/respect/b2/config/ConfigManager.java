@@ -41,7 +41,8 @@ public class ConfigManager {
 
     private void initDir() {
         try {
-            File gameDir = Minecraft.getInstance().gameDirectory;
+            Minecraft mc = Minecraft.getInstance();
+            File gameDir = (mc != null) ? mc.gameDirectory : null;
             if (gameDir != null) {
                 configDir = gameDir.toPath().resolve("respect").resolve("configs");
             } else {
@@ -49,17 +50,23 @@ public class ConfigManager {
             }
             Files.createDirectories(configDir);
         } catch (Exception ignored) {
+            configDir = Path.of("respect", "configs");
+            try {
+                Files.createDirectories(configDir);
+            } catch (Exception ignored2) {}
         }
     }
 
     public Path getConfigDir() {
         if (configDir == null) initDir();
+        if (configDir == null) configDir = Path.of("respect", "configs");
         return configDir;
     }
 
     public Path getGuiConfigFile() {
         try {
-            File gameDir = Minecraft.getInstance().gameDirectory;
+            Minecraft mc = Minecraft.getInstance();
+            File gameDir = (mc != null) ? mc.gameDirectory : null;
             Path base = gameDir != null ? gameDir.toPath().resolve("respect") : Path.of("respect");
             Files.createDirectories(base);
             return base.resolve("gui.json");
@@ -90,6 +97,11 @@ public class ConfigManager {
         if (name == null || name.isBlank()) name = "default";
         name = sanitizeName(name);
 
+        List<Module> allModules = ModuleManager.INSTANCE.getModules();
+        if (allModules.isEmpty()) {
+            return;
+        }
+
         try {
             Path dir = getConfigDir();
             Files.createDirectories(dir);
@@ -98,7 +110,7 @@ public class ConfigManager {
             JsonObject root = new JsonObject();
 
             JsonObject modulesObj = new JsonObject();
-            for (Module module : ModuleManager.INSTANCE.getModules()) {
+            for (Module module : allModules) {
                 if (isGuiModule(module)) continue;
 
                 JsonObject moduleObj = new JsonObject();
@@ -138,15 +150,14 @@ public class ConfigManager {
 
                     if (modulesObj.has(module.getName())) {
                         JsonObject moduleObj = modulesObj.getAsJsonObject(module.getName());
-                        if (moduleObj.has("enabled")) {
-                            module.setEnabled(moduleObj.get("enabled").getAsBoolean());
-                        }
                         if (moduleObj.has("key")) {
                             module.setKey(moduleObj.get("key").getAsInt());
                         }
-
                         if (moduleObj.has("settings") && moduleObj.get("settings").isJsonObject()) {
                             deserializeSettings(module, moduleObj.getAsJsonObject("settings"));
+                        }
+                        if (moduleObj.has("enabled")) {
+                            module.setEnabled(moduleObj.get("enabled").getAsBoolean());
                         }
                     }
                 }
@@ -183,31 +194,34 @@ public class ConfigManager {
             }
 
             JsonObject panelsObj = new JsonObject();
-            ClickGuiScreen screen = ClickGuiScreen.getInstance();
-            if (screen != null && screen.getPanels() != null) {
-                for (CategoryPanel panel : screen.getPanels()) {
-                    JsonObject panelObj = new JsonObject();
-                    panelObj.addProperty("x", panel.getX());
-                    panelObj.addProperty("y", panel.getY());
-                    panelObj.addProperty("collapsed", panel.isCollapsed());
-                    panelsObj.add(panel.getCategory().name(), panelObj);
+            try {
+                ClickGuiScreen screen = ClickGuiScreen.getInstance();
+                if (screen != null && screen.getPanels() != null) {
+                    for (CategoryPanel panel : screen.getPanels()) {
+                        JsonObject panelObj = new JsonObject();
+                        panelObj.addProperty("x", panel.getX());
+                        panelObj.addProperty("y", panel.getY());
+                        panelObj.addProperty("collapsed", panel.isCollapsed());
+                        panelsObj.add(panel.getCategory().name(), panelObj);
+                    }
                 }
-            }
-            root.add("panels", panelsObj);
+                root.add("panels", panelsObj);
 
-            if (screen != null && screen.getConfigPanel() != null) {
-                JsonObject configPanelObj = new JsonObject();
-                configPanelObj.addProperty("x", screen.getConfigPanel().getSavedX());
-                configPanelObj.addProperty("y", screen.getConfigPanel().getSavedY());
-                configPanelObj.addProperty("collapsed", screen.getConfigPanel().isCollapsed());
-                root.add("configPanel", configPanelObj);
-            }
+                if (screen != null && screen.getConfigPanel() != null) {
+                    JsonObject configPanelObj = new JsonObject();
+                    configPanelObj.addProperty("x", screen.getConfigPanel().getSavedX());
+                    configPanelObj.addProperty("y", screen.getConfigPanel().getSavedY());
+                    configPanelObj.addProperty("collapsed", screen.getConfigPanel().isCollapsed());
+                    root.add("configPanel", configPanelObj);
+                }
 
-            if (screen != null && screen.getPanelMode() != null) {
-                JsonObject panelModeObj = new JsonObject();
-                panelModeObj.addProperty("x", screen.getPanelMode().getX());
-                panelModeObj.addProperty("y", screen.getPanelMode().getY());
-                root.add("panelMode", panelModeObj);
+                if (screen != null && screen.getPanelMode() != null) {
+                    JsonObject panelModeObj = new JsonObject();
+                    panelModeObj.addProperty("x", screen.getPanelMode().getX());
+                    panelModeObj.addProperty("y", screen.getPanelMode().getY());
+                    root.add("panelMode", panelModeObj);
+                }
+            } catch (Throwable ignored) {
             }
 
             JsonArray friendsArr = new JsonArray();
@@ -219,7 +233,8 @@ public class ConfigManager {
             try (FileWriter writer = new FileWriter(file.toFile())) {
                 GSON.toJson(root, writer);
             }
-        } catch (Exception ignored) {
+        } catch (Exception e) {
+            System.err.println("[respect] Failed to save gui: " + e);
         }
     }
 
@@ -264,40 +279,43 @@ public class ConfigManager {
                     }
                 }
 
-                if (root.has("panels") && root.get("panels").isJsonObject()) {
-                    JsonObject panelsObj = root.getAsJsonObject("panels");
-                    ClickGuiScreen screen = ClickGuiScreen.getInstance();
-                    if (screen != null && screen.getPanels() != null) {
-                        for (CategoryPanel panel : screen.getPanels()) {
-                            String catName = panel.getCategory().name();
-                            if (panelsObj.has(catName)) {
-                                JsonObject pObj = panelsObj.getAsJsonObject(catName);
-                                if (pObj.has("x")) panel.setX(pObj.get("x").getAsInt());
-                                if (pObj.has("y")) panel.setY(pObj.get("y").getAsInt());
-                                if (pObj.has("collapsed")) panel.setCollapsed(pObj.get("collapsed").getAsBoolean());
+                try {
+                    if (root.has("panels") && root.get("panels").isJsonObject()) {
+                        JsonObject panelsObj = root.getAsJsonObject("panels");
+                        ClickGuiScreen screen = ClickGuiScreen.getInstance();
+                        if (screen != null && screen.getPanels() != null) {
+                            for (CategoryPanel panel : screen.getPanels()) {
+                                String catName = panel.getCategory().name();
+                                if (panelsObj.has(catName)) {
+                                    JsonObject pObj = panelsObj.getAsJsonObject(catName);
+                                    if (pObj.has("x")) panel.setX(pObj.get("x").getAsInt());
+                                    if (pObj.has("y")) panel.setY(pObj.get("y").getAsInt());
+                                    if (pObj.has("collapsed")) panel.setCollapsed(pObj.get("collapsed").getAsBoolean());
+                                }
                             }
                         }
                     }
-                }
 
-                if (root.has("configPanel") && root.get("configPanel").isJsonObject()) {
-                    JsonObject cpObj = root.getAsJsonObject("configPanel");
-                    ClickGuiScreen screen = ClickGuiScreen.getInstance();
-                    if (screen != null && screen.getConfigPanel() != null) {
-                        if (cpObj.has("x")) screen.getConfigPanel().setX(cpObj.get("x").getAsInt());
-                        if (cpObj.has("y")) screen.getConfigPanel().setY(cpObj.get("y").getAsInt());
-                        if (cpObj.has("collapsed")) screen.getConfigPanel().setCollapsed(cpObj.get("collapsed").getAsBoolean());
+                    if (root.has("configPanel") && root.get("configPanel").isJsonObject()) {
+                        JsonObject cpObj = root.getAsJsonObject("configPanel");
+                        ClickGuiScreen screen = ClickGuiScreen.getInstance();
+                        if (screen != null && screen.getConfigPanel() != null) {
+                            if (cpObj.has("x")) screen.getConfigPanel().setX(cpObj.get("x").getAsInt());
+                            if (cpObj.has("y")) screen.getConfigPanel().setY(cpObj.get("y").getAsInt());
+                            if (cpObj.has("collapsed")) screen.getConfigPanel().setCollapsed(cpObj.get("collapsed").getAsBoolean());
+                        }
                     }
-                }
 
-                if (root.has("panelMode") && root.get("panelMode").isJsonObject()) {
-                    JsonObject pmObj = root.getAsJsonObject("panelMode");
-                    ClickGuiScreen screen = ClickGuiScreen.getInstance();
-                    if (screen != null && screen.getPanelMode() != null) {
-                        int px = pmObj.has("x") ? pmObj.get("x").getAsInt() : screen.getPanelMode().getX();
-                        int py = pmObj.has("y") ? pmObj.get("y").getAsInt() : screen.getPanelMode().getY();
-                        screen.getPanelMode().setPosition(px, py);
+                    if (root.has("panelMode") && root.get("panelMode").isJsonObject()) {
+                        JsonObject pmObj = root.getAsJsonObject("panelMode");
+                        ClickGuiScreen screen = ClickGuiScreen.getInstance();
+                        if (screen != null && screen.getPanelMode() != null) {
+                            int px = pmObj.has("x") ? pmObj.get("x").getAsInt() : screen.getPanelMode().getX();
+                            int py = pmObj.has("y") ? pmObj.get("y").getAsInt() : screen.getPanelMode().getY();
+                            screen.getPanelMode().setPosition(px, py);
+                        }
                     }
+                } catch (Throwable ignored) {
                 }
 
                 if (root.has("friends") && root.get("friends").isJsonArray()) {
@@ -309,7 +327,8 @@ public class ConfigManager {
                     }
                 }
             }
-        } catch (Exception ignored) {
+        } catch (Exception e) {
+            System.err.println("[respect] Failed to load gui: " + e);
         }
     }
 

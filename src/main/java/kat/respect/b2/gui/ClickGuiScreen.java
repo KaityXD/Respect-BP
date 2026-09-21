@@ -200,9 +200,12 @@ public class ClickGuiScreen extends Screen {
             lastMouseY = (int) (mc.mouseHandler.ypos() * (double) screenH / (double) mc.getWindow().getScreenHeight());
         }
 
-        if (ClickGuiSettings.background.isMode("Blur") || ClickGuiSettings.background.isMode("Liquid Glass") || ClickGuiSettings.mode.isMode("Glass")) {
+        kat.respect.b2.render.mobile.MobileDraw2D draw2D =
+                kat.respect.b2.render.mobile.MobileDraw2D.getInstance();
+        if (ClickGuiSettings.background.isMode("Blur") || ClickGuiSettings.background.isMode("Liquid Glass")
+                || ClickGuiSettings.mode.isMode("Glass") || draw2D.needsBlur()) {
             try {
-                kat.respect.b2.render.mobile.MobileDraw2D.getInstance().computeBlur();
+                draw2D.computeBlur();
             } catch (Throwable ignored) {}
         }
 

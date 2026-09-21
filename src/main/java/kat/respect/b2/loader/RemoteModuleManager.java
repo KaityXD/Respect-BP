@@ -59,14 +59,44 @@ public final class RemoteModuleManager {
 
         loader = new ModuleClassLoader(RemoteModuleManager.class.getClassLoader());
 
-        for (JsonElement el : modules) {
-            JsonObject mod = el.getAsJsonObject();
-            byte[] jar = fetchAndDecrypt(session.token, mod, sessionKey);
-            defineJar(jar);
-            kat.respect.b2.auth.DrmProtection.wipe(jar);
+        int threadCount = Math.max(1, Math.min(8, modules.size()));
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(
+                threadCount,
+                r -> {
+                    Thread t = new Thread(r, "respect-module-downloader");
+                    t.setDaemon(true);
+                    return t;
+                });
+
+        try {
+            List<java.util.concurrent.CompletableFuture<byte[]>> futures = new ArrayList<>();
+            for (JsonElement el : modules) {
+                JsonObject mod = el.getAsJsonObject();
+                futures.add(java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+                    try {
+                        return fetchAndDecrypt(session.token, mod, sessionKey);
+                    } catch (Exception e) {
+                        throw new java.util.concurrent.CompletionException(e);
+                    }
+                }, pool));
+            }
+
+            for (int i = 0; i < modules.size(); i++) {
+                byte[] jar;
+                try {
+                    jar = futures.get(i).join();
+                } catch (java.util.concurrent.CompletionException ce) {
+                    if (ce.getCause() instanceof Exception ex) throw ex;
+                    throw ce;
+                }
+                defineJar(jar);
+                kat.respect.b2.auth.DrmProtection.wipe(jar);
+            }
+        } finally {
+            pool.shutdown();
+            kat.respect.b2.auth.DrmProtection.wipe(masterKey);
+            kat.respect.b2.auth.DrmProtection.wipe(sessionKey);
         }
-        kat.respect.b2.auth.DrmProtection.wipe(masterKey);
-        kat.respect.b2.auth.DrmProtection.wipe(sessionKey);
 
         for (JsonElement el : modules) {
             JsonObject mod = el.getAsJsonObject();

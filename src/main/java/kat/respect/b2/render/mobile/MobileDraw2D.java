@@ -37,6 +37,7 @@ public class MobileDraw2D {
 
     private MobileGlState state;
     private boolean inFrame = false;
+    private boolean blurRequested = false;
 
     private MobileDraw2D() {
         roundedRect = new MobileRoundedRect();
@@ -87,6 +88,15 @@ public class MobileDraw2D {
         if (target.width <= 0 || target.height <= 0) return;
         var src = MobileCrossTexture.from(target);
         this.blurResult.glId = mobileBlur.blur(src, target.width, target.height, 3, 1f);
+        this.blurRequested = false;
+    }
+
+    public void requestBlur() {
+        this.blurRequested = true;
+    }
+
+    public boolean needsBlur() {
+        return blurRequested;
     }
 
     public void beginFrame(Matrix4f proj) {
@@ -103,9 +113,9 @@ public class MobileDraw2D {
             glViewport(0, 0, mc.getWindow().getWidth(), mc.getWindow().getHeight());
         }
 
-        for (int i = 0; i < 16; i++) {
-            glBindSampler(i, 0);
-        }
+        glBindSampler(0, 0);
+        glBindSampler(8, 0);
+        glBindSampler(9, 0);
 
         updateProjection(proj);
         z = 0f;
@@ -115,6 +125,9 @@ public class MobileDraw2D {
         glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
         glDisable(GL_DEPTH_TEST);
         glDepthMask(false);
+        // The game can leave scissor/color-mask state behind that would clip or hide the GUI.
+        glDisable(GL_SCISSOR_TEST);
+        glColorMask(true, true, true, true);
     }
 
     public void updateProjection(Matrix4f proj) {

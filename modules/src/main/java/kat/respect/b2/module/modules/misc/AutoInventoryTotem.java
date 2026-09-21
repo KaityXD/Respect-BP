@@ -39,7 +39,7 @@ public final class AutoInventoryTotem extends Module {
     private boolean wasSilent = false;
 
     public AutoInventoryTotem() {
-        super("AutoInventoryTotem", "Moves totems into your offhand directly from your inventory", Category.MISC);
+        super("Inv Totem", "Moves totems into your offhand directly from your inventory", Category.MISC);
         silent.setVisibility(() -> autoOpen.getValue());
         addSettings(mode, delay, hotbar, totemSlot, autoSwitch, forceTotem, autoOpen, silent, stayOpenFor);
     }

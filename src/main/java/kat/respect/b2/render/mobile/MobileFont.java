@@ -189,19 +189,48 @@ public class MobileFont extends MobileInstancedShader {
             }
             buf.flip();
 
-            fontTexture = glGenTextures();
-            if (fontTexture == 0) {
-                System.err.println("[respect-mobile] glGenTextures returned 0 (OpenGL context not current?)");
-                return;
+            // The game leaves GL_UNPACK_* pixel store state and possibly a PBO bound after its own
+            // texture uploads, which corrupts a raw glTexImage2D upload. Reset/restore around ours.
+            try (MobileGlState state = new MobileGlState()) {
+                int prevPbo = glGetInteger(org.lwjgl.opengl.GL21.GL_PIXEL_UNPACK_BUFFER_BINDING);
+                int prevRowLength = glGetInteger(GL_UNPACK_ROW_LENGTH);
+                int prevSkipPixels = glGetInteger(GL_UNPACK_SKIP_PIXELS);
+                int prevSkipRows = glGetInteger(GL_UNPACK_SKIP_ROWS);
+                int prevSkipImages = glGetInteger(org.lwjgl.opengl.GL12.GL_UNPACK_SKIP_IMAGES);
+                int prevImageHeight = glGetInteger(org.lwjgl.opengl.GL12.GL_UNPACK_IMAGE_HEIGHT);
+                int prevAlignment = glGetInteger(GL_UNPACK_ALIGNMENT);
+
+                try {
+                    org.lwjgl.opengl.GL15.glBindBuffer(org.lwjgl.opengl.GL21.GL_PIXEL_UNPACK_BUFFER, 0);
+                    glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+                    glPixelStorei(GL_UNPACK_SKIP_PIXELS, 0);
+                    glPixelStorei(GL_UNPACK_SKIP_ROWS, 0);
+                    glPixelStorei(org.lwjgl.opengl.GL12.GL_UNPACK_SKIP_IMAGES, 0);
+                    glPixelStorei(org.lwjgl.opengl.GL12.GL_UNPACK_IMAGE_HEIGHT, 0);
+                    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+
+                    fontTexture = glGenTextures();
+                    if (fontTexture == 0) {
+                        System.err.println("[respect-mobile] glGenTextures returned 0 (OpenGL context not current?)");
+                    } else {
+                        glBindTexture(GL_TEXTURE_2D, fontTexture);
+                        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+                        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+                        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+                        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+                        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
+                        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, buf);
+                    }
+                } finally {
+                    org.lwjgl.opengl.GL15.glBindBuffer(org.lwjgl.opengl.GL21.GL_PIXEL_UNPACK_BUFFER, prevPbo);
+                    glPixelStorei(GL_UNPACK_ROW_LENGTH, prevRowLength);
+                    glPixelStorei(GL_UNPACK_SKIP_PIXELS, prevSkipPixels);
+                    glPixelStorei(GL_UNPACK_SKIP_ROWS, prevSkipRows);
+                    glPixelStorei(org.lwjgl.opengl.GL12.GL_UNPACK_SKIP_IMAGES, prevSkipImages);
+                    glPixelStorei(org.lwjgl.opengl.GL12.GL_UNPACK_IMAGE_HEIGHT, prevImageHeight);
+                    glPixelStorei(GL_UNPACK_ALIGNMENT, prevAlignment);
+                }
             }
-            glBindTexture(GL_TEXTURE_2D, fontTexture);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
-            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, buf);
-            glBindTexture(GL_TEXTURE_2D, 0);
             System.out.println("[respect-mobile] Font texture loaded: id=" + fontTexture + ", " + w + "x" + h);
         } catch (Exception e) {
             System.err.println("[respect-mobile] Failed to load font texture: " + e.getMessage());

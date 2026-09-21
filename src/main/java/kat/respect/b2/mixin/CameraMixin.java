@@ -1,6 +1,7 @@
 package kat.respect.b2.mixin;
 
 import kat.respect.b2.bridge.FreeLookBridge;
+import kat.respect.b2.bridge.ZoomBridge;
 import net.minecraft.client.Camera;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
@@ -8,6 +9,7 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
  * Lets FreeCam/FreeLook drive the vanilla camera.
@@ -87,6 +89,20 @@ public abstract class CameraMixin {
         Vec3 pos = position();
         if (pos != null) {
             FreeLookBridge.setEyeAnchor(pos.x, pos.y, pos.z);
+        }
+    }
+
+    @Inject(method = "calculateFov(F)F", at = @At("RETURN"), cancellable = true)
+    private void respectB2$zoomFov(float tickDelta, CallbackInfoReturnable<Float> cir) {
+        if (ZoomBridge.isActive()) {
+            cir.setReturnValue((float) ZoomBridge.getFov(cir.getReturnValue()));
+        }
+    }
+
+    @Inject(method = "getMaxZoom(F)F", at = @At("RETURN"), cancellable = true)
+    private void respectB2$zoomMaxDistance(float original, CallbackInfoReturnable<Float> cir) {
+        if (ZoomBridge.isThirdPersonActive()) {
+            cir.setReturnValue((float) ZoomBridge.getThirdPersonDistance(cir.getReturnValue()));
         }
     }
 }

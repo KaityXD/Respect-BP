@@ -139,10 +139,18 @@ tasks.register('generateAuthConstants') {
     def outDir = layout.buildDirectory.dir('generated/auth/kat/respect/b2/auth')
     def srcDir = layout.projectDirectory.dir('src/main/java/kat/respect/b2/auth')
 
-    def serverUrl = project.findProperty('respectServerUrl') ?: 'http://localhost:8443'
-    def spkiPin = project.findProperty('respectSpkiPin') ?: ''
-    def serverPubkey = project.findProperty('respectServerPubkey') ?: ''
-    def moduleMasterKey = project.findProperty('respectModuleMasterKey') ?: ''
+    def cfgFile = layout.projectDirectory.file('server/config.json').asFile
+    def cfg = [:]
+    if (cfgFile.exists()) {
+        try {
+            cfg = new groovy.json.JsonSlurper().parse(cfgFile) as Map
+        } catch (Exception ignored) {}
+    }
+
+    def serverUrl = project.findProperty('respectServerUrl') ?: cfg.get('publicUrl') ?: 'http://localhost:8443'
+    def spkiPin = project.findProperty('respectSpkiPin') ?: cfg.get('tlsPin') ?: ''
+    def serverPubkey = project.findProperty('respectServerPubkey') ?: (cfg.get('ed25519') instanceof Map ? cfg.ed25519.get('publicKey') : '') ?: ''
+    def moduleMasterKey = project.findProperty('respectModuleMasterKey') ?: cfg.get('moduleMasterKey') ?: ''
 
     inputs.property('serverUrl', serverUrl)
     inputs.property('spkiPin', spkiPin)
@@ -316,6 +324,9 @@ tasks.register('obfuscate') {
                 '--exclude', 'kat/respect/b2/render/',
                 '--exclude', 'kat/respect/b2/bridge/',
                 '--exclude', 'kat/respect/b2/keybind/',
+                '--exclude', 'kat/respect/b2/module/',
+                '--exclude', 'kat/respect/b2/config/',
+                '--exclude', 'kat/respect/b2/auth/',
                 '--cp', sourceSets.main.compileClasspath.asPath
             ]
             def proc = new ProcessBuilder(cmd).inheritIO().start()

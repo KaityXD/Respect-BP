@@ -43,6 +43,8 @@ public class ModuleButton {
                 settingComponents.add(new RangeComponent(rs, 0, 0, 0, rh));
             } else if (setting instanceof StringSetting ss) {
                 settingComponents.add(new StringComponent(ss, 0, 0, 0, rh));
+            } else if (setting instanceof KeySetting ks) {
+                settingComponents.add(new KeyComponent(ks, 0, 0, 0, rh));
             }
         }
 

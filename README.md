@@ -102,7 +102,7 @@ AutoInventoryTotem · DiscordPresence · Friends · HoverTotem · InvItems · No
 
 ### World
 
-FastPlace · SafeWalk
+FastPlace · SafeWalk · Scaffold
 
 ### Client
 

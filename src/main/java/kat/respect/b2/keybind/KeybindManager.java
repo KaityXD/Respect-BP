@@ -32,7 +32,8 @@ public final class KeybindManager {
 
     @EventHandler
     public void onKey(KeyEvent event) {
-        if (Minecraft.getInstance().screen != null) return;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc != null && mc.screen != null) return;
 
         if (bindingModule != null) {
             if (!event.isPress()) return;
@@ -58,7 +59,7 @@ public final class KeybindManager {
             }
         }
 
-        if (Minecraft.getInstance().screen != null) return;
+        if (mc != null && mc.screen != null) return;
 
         for (Module module : ModuleManager.INSTANCE.getModules()) {
             if (module.getKey() == event.getKey() && event.getKey() != GLFW.GLFW_KEY_UNKNOWN && event.getKey() != GLFW.GLFW_MOUSE_BUTTON_LEFT) {

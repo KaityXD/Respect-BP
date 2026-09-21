@@ -50,15 +50,7 @@ public final class AuthConfig {
             return false;
         }
         if (Boolean.getBoolean("respect.forceProd")) return false;
-        if (Boolean.getBoolean("respect.dev")) return true;
-        try {
-            URL loc = AuthConfig.class.getProtectionDomain().getCodeSource().getLocation();
-            if (loc == null) return true;
-            Path p = Paths.get(loc.toURI());
-            return java.nio.file.Files.isDirectory(p);
-        } catch (URISyntaxException | IllegalArgumentException e) {
-            return false;
-        }
+        return true;
     }
 
     public static boolean isDebuggerAttached() {

@@ -31,7 +31,9 @@
 		"HitboxMixin",
 		"ModelBlockRendererMixin",
 		"GuiMixin",
-		"WindowMixin"
+		"WindowMixin",
+		"GameRendererMixin",
+		"ItemInHandRendererMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

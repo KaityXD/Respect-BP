@@ -80,6 +80,10 @@ def moduleMains = [
         'misc.totemoffhand'         : 'kat.respect.b2.module.modules.misc.TotemOffhand',
         'misc.invitems'             : 'kat.respect.b2.module.modules.misc.InvItems',
         'misc.nameprotect'          : 'kat.respect.b2.module.modules.misc.NameProtect',
+        'misc.disabler'             : 'kat.respect.b2.module.modules.misc.Disabler',
+        'misc.autogg'               : 'kat.respect.b2.module.modules.misc.AutoGG',
+        'misc.gamblerigger'         : 'kat.respect.b2.module.modules.misc.GambleRigger',
+        'misc.fakestats'            : 'kat.respect.b2.module.modules.misc.FakeStats',
         'render.nametags'           : 'kat.respect.b2.module.modules.render.NameTags',
         'render.freelook'           : 'kat.respect.b2.module.modules.render.FreeLook',
         'render.freecam'            : 'kat.respect.b2.module.modules.render.FreeCam',
@@ -90,8 +94,12 @@ def moduleMains = [
         'render.blockesp'           : 'kat.respect.b2.module.modules.render.BlockESP',
         'render.stashfinder'        : 'kat.respect.b2.module.modules.render.StashFinder',
         'render.xray'               : 'kat.respect.b2.module.modules.render.XRay',
+        'render.zoom'               : 'kat.respect.b2.module.modules.render.Zoom',
+        'render.nohurtcam'          : 'kat.respect.b2.module.modules.render.NoHurtCam',
+        'render.animations'         : 'kat.respect.b2.module.modules.render.Animations',
         'world.fastplace'           : 'kat.respect.b2.module.modules.world.FastPlace',
         'world.safewalk'            : 'kat.respect.b2.module.modules.world.SafeWalk',
+        'world.scaffold'            : 'kat.respect.b2.module.modules.world.Scaffold',
 ]
 
 task packageModules(dependsOn: classes) {

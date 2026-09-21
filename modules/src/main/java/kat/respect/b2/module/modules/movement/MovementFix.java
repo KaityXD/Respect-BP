@@ -44,7 +44,7 @@ public class MovementFix extends Module implements kat.respect.b2.bridge.Movemen
             "Keeps sprint alive when SILENT rewrites forward into a strafe.", true);
 
     public MovementFix() {
-        super("MovementFix", "Fixes your walk direction when looking around silently", Category.MOVEMENT);
+        super("StrafeFix", "Fixes your walk direction when looking around silently", Category.MOVEMENT);
         sprintFix.setVisibility(() -> moveCorrection.getValue() == Mode.SILENT);
         addSettings(moveCorrection, sprintFix);
         instance = this;

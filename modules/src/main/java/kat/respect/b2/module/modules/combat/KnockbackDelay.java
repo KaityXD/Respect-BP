@@ -39,7 +39,7 @@ public class KnockbackDelay extends Module {
     private float activeDelayMs = 0f;
 
     public KnockbackDelay() {
-        super("KnockbackDelay", "Delays knockback so you do not get pushed back immediately", Category.COMBAT);
+        super("KB Delay", "Delays knockback so you do not get pushed back immediately", Category.COMBAT);
         addSettings(chance, airDelay, groundDelay);
     }
 
