@@ -14,7 +14,7 @@ public final class UISettingFactory {
         List<UIEntity> list = new ArrayList<>();
         if (module == null) return list;
 
-        UIKeybind keybind = new UIKeybind("Keybind", module.getKey());
+        UIKeybind keybind = new UIKeybind("Keybind", module::getKey);
         keybind.onBind(module::setKey);
         keybind.fillWidth(true);
         keybind.margin(3f);
@@ -81,7 +81,7 @@ public final class UISettingFactory {
             cp.fillWidth(true);
             return cp;
         } else if (setting instanceof KeySetting ks) {
-            UIKeybind kb = new UIKeybind(ks.getName(), ks.getValue());
+            UIKeybind kb = new UIKeybind(ks.getName(), ks::getValue);
             kb.onBind(ks::setValue);
             kb.fillWidth(true);
             return kb;

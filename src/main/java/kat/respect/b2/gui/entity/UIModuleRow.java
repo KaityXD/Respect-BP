@@ -72,7 +72,7 @@ public class UIModuleRow extends UIEntity {
         if (built) return;
         built = true;
 
-        UIKeybind keybind = new UIKeybind("Keybind", module.getKey());
+        UIKeybind keybind = new UIKeybind("Keybind", module::getKey);
         keybind.onBind(module::setKey);
         keybind.fillWidth(true);
         addSettingEntity(null, keybind);

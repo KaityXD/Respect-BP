@@ -16,12 +16,20 @@ public class UIKeybind extends UIEntity {
 
     private String label = "Keybind";
     private int keyCode = GLFW.GLFW_KEY_UNKNOWN;
+    private java.util.function.IntSupplier keySupplier = null;
     private boolean listening = false;
     private Consumer<Integer> bindListener;
 
     public UIKeybind(String label, int initialKey) {
         this.label = label != null ? label : "Keybind";
         this.keyCode = initialKey;
+        this.height = 20f;
+    }
+
+    public UIKeybind(String label, java.util.function.IntSupplier keySupplier) {
+        this.label = label != null ? label : "Keybind";
+        this.keySupplier = keySupplier;
+        this.keyCode = keySupplier != null ? keySupplier.getAsInt() : GLFW.GLFW_KEY_UNKNOWN;
         this.height = 20f;
     }
 
@@ -35,11 +43,11 @@ public class UIKeybind extends UIEntity {
     }
 
     public int getKey() {
-        return keyCode;
+        return keySupplier != null ? keySupplier.getAsInt() : keyCode;
     }
 
     public String getKeyName() {
-        return getKeyName(this.keyCode);
+        return getKeyName(getKey());
     }
 
     public static String getKeyName(int keyCode) {

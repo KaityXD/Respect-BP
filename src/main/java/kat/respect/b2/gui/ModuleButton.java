@@ -48,7 +48,18 @@ public class ModuleButton {
             }
         }
 
-        this.moduleKeySetting = new KeySetting("Keybind", module.getKey());
+        this.moduleKeySetting = new KeySetting("Keybind", module.getKey()) {
+            @Override
+            public Integer getValue() {
+                return module.getKey();
+            }
+
+            @Override
+            public void setValue(Integer value) {
+                super.setValue(value);
+                module.setKey(value != null ? value : -1);
+            }
+        };
         this.moduleKeySetting.onChange(k -> module.setKey(this.moduleKeySetting.getValue()));
         this.moduleKeybindComponent = new KeyComponent(this.moduleKeySetting, 0, 0, 0, rh);
     }
