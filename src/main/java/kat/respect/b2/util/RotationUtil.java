@@ -44,32 +44,35 @@ public class RotationUtil {
     public static void setSilentRotation(float yaw, float pitch) {
         if (mc.player == null) return;
 
-        if (!usingSilentRotation) {
-            previousYaw = mc.player.getYRot();
-            previousPitch = mc.player.getXRot();
-            usingSilentRotation = true;
-        }
-
         silentYaw = normalizeYaw(yaw);
         silentPitch = Mth.clamp(pitch, -90.0f, 90.0f);
+        usingSilentRotation = true;
 
         RotationHandler.setSilent(silentYaw, silentPitch, 10.0f);
+        ServerRotationHandler.setServerRotationsWithDelta(silentYaw, silentPitch);
     }
 
     public static void resetSilentRotation() {
-        if (mc.player == null || !usingSilentRotation) return;
-
-        mc.player.setYRot(previousYaw);
-        mc.player.setXRot(previousPitch);
-
         usingSilentRotation = false;
         silentYaw = 0.0f;
         silentPitch = 0.0f;
 
         RotationHandler.clearSilent();
+        ServerRotationHandler.reset();
     }
 
     public static float getSilentYaw() {
+        if (ServerRotationHandler.isHasSilentRotation()) {
+            return ServerRotationHandler.getServerYaw();
+        }
+        if (RotationHandler.isSilentActive()) {
+            return RotationHandler.getSilentYaw();
+        }
+        try {
+            if (kat.respect.b2.rotation.RotationManager.INSTANCE.isControllerUpdating()) {
+                return kat.respect.b2.rotation.RotationManager.INSTANCE.getManagedYaw();
+            }
+        } catch (Throwable ignored) {}
         if (usingSilentRotation) {
             return silentYaw;
         }
@@ -77,6 +80,17 @@ public class RotationUtil {
     }
 
     public static float getSilentPitch() {
+        if (ServerRotationHandler.isHasSilentRotation()) {
+            return ServerRotationHandler.getServerPitch();
+        }
+        if (RotationHandler.isSilentActive()) {
+            return RotationHandler.getSilentPitch();
+        }
+        try {
+            if (kat.respect.b2.rotation.RotationManager.INSTANCE.isControllerUpdating()) {
+                return kat.respect.b2.rotation.RotationManager.INSTANCE.getManagedPitch();
+            }
+        } catch (Throwable ignored) {}
         if (usingSilentRotation) {
             return silentPitch;
         }
@@ -84,7 +98,14 @@ public class RotationUtil {
     }
 
     public static boolean isUsingSilentRotation() {
-        return usingSilentRotation;
+        if (usingSilentRotation || RotationHandler.isSilentActive() || ServerRotationHandler.isHasSilentRotation()) {
+            return true;
+        }
+        try {
+            return kat.respect.b2.rotation.RotationManager.INSTANCE.isControllerUpdating();
+        } catch (Throwable ignored) {
+            return false;
+        }
     }
 
     public static float normalizeYaw(float yaw) {

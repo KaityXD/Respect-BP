@@ -1,91 +1,107 @@
 package kat.respect.b2.module;
 
-import java.util.ArrayList;
-import java.util.List;
+import kat.respect.b2.event.EventBus;
+import kat.respect.b2.event.events.ModuleStateChangeEvent;
+import kat.respect.b2.util.NotificationManager;
+
+import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 public final class ModuleManager {
     public static final ModuleManager INSTANCE = new ModuleManager();
 
-    private final List<Module> modules = new ArrayList<>();
-    private List<Module> enabledModules = new ArrayList<>();
+    private final List<Module> modules = new CopyOnWriteArrayList<>();
+    private final List<Module> enabledModules = new CopyOnWriteArrayList<>();
+
+    private final Map<Class<? extends Module>, Module> classMap = new ConcurrentHashMap<>();
+    private final Map<String, Module> nameMap = new ConcurrentHashMap<>();
+    private final Map<Category, List<Module>> categoryMap = new ConcurrentHashMap<>();
 
     private ModuleManager() {
     }
 
-    public void register(Module mod) {
+    public synchronized void register(Module mod) {
         if (mod == null) return;
-        modules.add(mod);
-        rebuildSnapshots();
-    }
-
-    public void registerAll(Module... mods) {
-        for (Module mod : mods) {
+        if (!modules.contains(mod)) {
             modules.add(mod);
+            classMap.put(mod.getClass(), mod);
+            nameMap.put(mod.getName().toLowerCase(), mod);
+            categoryMap.computeIfAbsent(mod.getCategory(), k -> new CopyOnWriteArrayList<>()).add(mod);
+            if (mod.isEnabled()) {
+                enabledModules.add(mod);
+            }
         }
-        rebuildSnapshots();
     }
 
-    public void clear() {
+    public synchronized void registerAll(Module... mods) {
+        for (Module mod : mods) {
+            register(mod);
+        }
+    }
+
+    public synchronized void clear() {
         for (Module mod : modules) {
-            if (mod.isEnabled()) mod.setEnabled(false);
+            if (mod.isEnabled()) {
+                mod.setEnabled(false);
+            }
         }
         modules.clear();
-        rebuildSnapshots();
+        enabledModules.clear();
+        classMap.clear();
+        nameMap.clear();
+        categoryMap.clear();
     }
 
     public List<Module> getModules() {
-        return modules;
+        return Collections.unmodifiableList(modules);
     }
 
     public List<Module> getByCategory(Category category) {
-        List<Module> result = new ArrayList<>();
-        for (Module mod : modules) {
-            if (mod.getCategory() == category) result.add(mod);
-        }
-        return result;
+        List<Module> list = categoryMap.get(category);
+        return list == null ? Collections.emptyList() : Collections.unmodifiableList(list);
     }
 
     public List<Module> getEnabledModules() {
-        return enabledModules;
+        return Collections.unmodifiableList(enabledModules);
     }
 
     @SuppressWarnings("unchecked")
     public <T extends Module> T getModule(Class<T> clazz) {
-        for (Module mod : modules) {
-            if (mod.getClass() == clazz) return (T) mod;
-        }
-        return null;
+        return (T) classMap.get(clazz);
     }
 
     public Module getModuleByName(String name) {
-        for (Module mod : modules) {
-            if (mod.getName().equalsIgnoreCase(name)) return mod;
-        }
-        return null;
+        if (name == null) return null;
+        return nameMap.get(name.toLowerCase());
     }
 
     public void onStateChanged(Module module) {
-        rebuildSnapshots();
-        if (module != null && kat.respect.b2.bridge.NotificationSettings.moduleToggles.getValue()) {
-            if ("Notifications".equalsIgnoreCase(module.getName()) || "ClickGUI".equalsIgnoreCase(module.getName())) {
-                return;
-            }
-            long duration = (long) (kat.respect.b2.bridge.NotificationSettings.duration.getValue() * 1000L);
-            if (module.isEnabled()) {
-                kat.respect.b2.util.NotificationManager.push(module.getName(), "Module enabled",
-                        kat.respect.b2.util.NotificationManager.Type.SUCCESS, duration);
-            } else {
-                kat.respect.b2.util.NotificationManager.push(module.getName(), "Module disabled",
-                        kat.respect.b2.util.NotificationManager.Type.ERROR, duration);
-            }
-        }
-    }
+        if (module == null) return;
 
-    private void rebuildSnapshots() {
-        List<Module> enabled = new ArrayList<>();
-        for (Module mod : modules) {
-            if (mod.isEnabled()) enabled.add(mod);
+        if (module.isEnabled()) {
+            if (!enabledModules.contains(module)) {
+                enabledModules.add(module);
+            }
+        } else {
+            enabledModules.remove(module);
         }
-        this.enabledModules = enabled;
+
+        EventBus.INSTANCE.post(new ModuleStateChangeEvent(module, module.isEnabled()));
+
+        try {
+            if (kat.respect.b2.bridge.NotificationSettings.moduleToggles.getValue()) {
+                String modName = module.getName();
+                if ("Notifications".equalsIgnoreCase(modName) || "ClickGUI".equalsIgnoreCase(modName)) {
+                    return;
+                }
+                long duration = (long) (kat.respect.b2.bridge.NotificationSettings.duration.getValue() * 1000L);
+                if (module.isEnabled()) {
+                    NotificationManager.push(modName, "Module enabled", NotificationManager.Type.SUCCESS, duration);
+                } else {
+                    NotificationManager.push(modName, "Module disabled", NotificationManager.Type.ERROR, duration);
+                }
+            }
+        } catch (Throwable ignored) {}
     }
 }

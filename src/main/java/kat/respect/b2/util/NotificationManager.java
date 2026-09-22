@@ -1,8 +1,6 @@
 package kat.respect.b2.util;
 
-import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Deque;
 import java.util.List;
 
 public final class NotificationManager {
@@ -22,65 +20,68 @@ public final class NotificationManager {
         }
     }
 
-    private static final int MAX_QUEUE = 32;
-    private static final Deque<Notification> QUEUE = new ArrayDeque<>();
-
     private NotificationManager() {
     }
 
     public static long getDefaultDurationMs() {
-        try {
-            return (long) (kat.respect.b2.bridge.NotificationSettings.duration.getValue() * 1000.0);
-        } catch (Throwable t) {
-            return 3500L;
-        }
+        return kat.respect.b2.notification.NotificationManager.INSTANCE.getDefaultDurationMs();
     }
 
     public static void push(String title, String message) {
-        push(title, message, Type.INFO, getDefaultDurationMs());
+        kat.respect.b2.notification.NotificationManager.INSTANCE.push(title, message);
     }
 
     public static void push(String title, String message, Type type) {
-        push(title, message, type, getDefaultDurationMs());
+        kat.respect.b2.notification.NotificationManager.INSTANCE.push(
+                title, message, toModelType(type)
+        );
     }
 
     public static void push(String title, String message, long durationMs) {
-        push(title, message, Type.INFO, durationMs);
+        kat.respect.b2.notification.NotificationManager.INSTANCE.push(title, message, durationMs);
     }
 
     public static void push(String title, String message, Type type, long durationMs) {
-        prune();
-        QUEUE.addLast(new Notification(title, message, type, System.currentTimeMillis(), durationMs));
-        if (kat.respect.b2.bridge.NotificationSettings.sound.getValue()) {
-            try {
-                net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
-                if (mc != null && mc.getSoundManager() != null) {
-                    mc.getSoundManager().play(
-                            net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(
-                                    net.minecraft.sounds.SoundEvents.UI_BUTTON_CLICK.value(), 1.6f, 0.4f
-                            )
-                    );
-                }
-            } catch (Throwable ignored) {}
-        }
+        kat.respect.b2.notification.NotificationManager.INSTANCE.push(
+                title, message, toModelType(type), durationMs
+        );
     }
 
     public static List<Notification> snapshot() {
-        prune();
-        return new ArrayList<>(QUEUE);
+        List<kat.respect.b2.notification.NotificationManager.Notification> raw =
+                kat.respect.b2.notification.NotificationManager.INSTANCE.snapshot();
+        List<Notification> converted = new ArrayList<>(raw.size());
+        for (var n : raw) {
+            converted.add(new Notification(n.title(), n.message(), fromModelType(n.type()), n.createdAt(), n.durationMs()));
+        }
+        return converted;
     }
 
     public static void prune() {
-        long now = System.currentTimeMillis();
-        QUEUE.removeIf(n -> n.isExpired(now));
-        int max = kat.respect.b2.bridge.NotificationSettings.maxDisplay.getValueInt();
-        int cap = Math.min(MAX_QUEUE, Math.max(1, max));
-        while (QUEUE.size() > cap) {
-            QUEUE.removeFirst();
-        }
+        kat.respect.b2.notification.NotificationManager.INSTANCE.prune();
     }
 
     public static void clear() {
-        QUEUE.clear();
+        kat.respect.b2.notification.NotificationManager.INSTANCE.clear();
+    }
+
+    private static kat.respect.b2.notification.NotificationManager.Type toModelType(Type type) {
+        if (type == null) return kat.respect.b2.notification.NotificationManager.Type.INFO;
+        return switch (type) {
+            case SUCCESS -> kat.respect.b2.notification.NotificationManager.Type.SUCCESS;
+            case WARNING -> kat.respect.b2.notification.NotificationManager.Type.WARNING;
+            case ERROR -> kat.respect.b2.notification.NotificationManager.Type.ERROR;
+            default -> kat.respect.b2.notification.NotificationManager.Type.INFO;
+        };
+    }
+
+    private static Type fromModelType(kat.respect.b2.notification.NotificationManager.Type type) {
+        if (type == null) return Type.INFO;
+        return switch (type) {
+            case SUCCESS -> Type.SUCCESS;
+            case WARNING -> Type.WARNING;
+            case ERROR -> Type.ERROR;
+            default -> Type.INFO;
+        };
     }
 }

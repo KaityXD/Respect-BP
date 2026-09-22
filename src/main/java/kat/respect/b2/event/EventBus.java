@@ -2,103 +2,133 @@ package kat.respect.b2.event;
 
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
 import java.lang.reflect.Method;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.CopyOnWriteArrayList;
 
 public final class EventBus {
     public static final EventBus INSTANCE = new EventBus();
 
-    private final Map<Class<? extends Event>, List<ListenerWrapper>> listeners = new ConcurrentHashMap<>();
+    private final Map<Class<? extends Event>, ListenerInvoker[]> listenerCache = new ConcurrentHashMap<>();
+    private final Map<Object, List<RegisteredListener>> subscribers = new ConcurrentHashMap<>();
+
+    private record RegisteredListener(Class<? extends Event> eventType, ListenerInvoker invoker) {}
+
+    private record ListenerInvoker(Object subscriber, MethodHandle handle, Method method, EventPriority priority)
+            implements Comparable<ListenerInvoker> {
+        @Override
+        public int compareTo(ListenerInvoker other) {
+            return Integer.compare(other.priority.value, this.priority.value);
+        }
+
+        public void invoke(Event event) {
+            try {
+                if (handle != null) {
+                    handle.invokeExact(subscriber, event);
+                } else {
+                    method.invoke(subscriber, event);
+                }
+            } catch (Throwable t) {
+                // In case of unexpected invocation exception, prevent breaking the pipeline
+            }
+        }
+    }
 
     private EventBus() {
     }
 
-    public void subscribe(Object subscriber) {
-        MethodHandles.Lookup lookup = MethodHandles.lookup();
-        for (Method method : subscriber.getClass().getDeclaredMethods()) {
-            if (!method.isAnnotationPresent(EventHandler.class)) continue;
-            if (method.getParameterCount() != 1) continue;
-            Class<?> paramType = method.getParameterTypes()[0];
-            if (!Event.class.isAssignableFrom(paramType)) continue;
+    public synchronized void subscribe(Object subscriber) {
+        if (subscriber == null || subscribers.containsKey(subscriber)) return;
 
-            @SuppressWarnings("unchecked")
-            Class<? extends Event> eventType = (Class<? extends Event>) paramType;
-            EventPriority priority = EventPriority.NORMAL;
-            try {
-                EventHandler handler = method.getAnnotation(EventHandler.class);
-                if (handler != null) {
-                    priority = handler.priority();
+        List<RegisteredListener> registered = new ArrayList<>();
+        MethodHandles.Lookup baseLookup = MethodHandles.lookup();
+
+        Class<?> current = subscriber.getClass();
+        while (current != null && current != Object.class) {
+            for (Method method : current.getDeclaredMethods()) {
+                if (!method.isAnnotationPresent(EventHandler.class)) continue;
+                if (method.getParameterCount() != 1) continue;
+
+                Class<?> paramType = method.getParameterTypes()[0];
+                if (!Event.class.isAssignableFrom(paramType)) continue;
+
+                @SuppressWarnings("unchecked")
+                Class<? extends Event> eventType = (Class<? extends Event>) paramType;
+
+                EventHandler annotation = method.getAnnotation(EventHandler.class);
+                EventPriority priority = (annotation != null && annotation.priority() != null)
+                        ? annotation.priority()
+                        : EventPriority.NORMAL;
+
+                method.setAccessible(true);
+                MethodHandle handle = null;
+                try {
+                    MethodHandles.Lookup lookup = MethodHandles.privateLookupIn(current, baseLookup);
+                    MethodHandle raw = lookup.unreflect(method);
+                    handle = raw.asType(MethodType.methodType(void.class, Object.class, Event.class));
+                } catch (Throwable ignored) {
+                    // Fallback to reflective method.invoke
                 }
-            } catch (Throwable ignored) {
-                priority = EventPriority.NORMAL;
-            }
-            if (priority == null) {
-                priority = EventPriority.NORMAL;
-            }
 
-            method.setAccessible(true);
-            try {
-                MethodHandle handle = lookup.unreflect(method);
-                ListenerWrapper wrapper = new ListenerWrapper(subscriber, handle, method.getName(), priority);
-                listeners.compute(eventType, (k, currentList) -> {
-                    List<ListenerWrapper> list = currentList == null ? new CopyOnWriteArrayList<>() : currentList;
-                    boolean exists = false;
-                    for (ListenerWrapper w : list) {
-                        if (w.subscriber == subscriber && w.methodName.equals(method.getName())) {
-                            exists = true;
-                            break;
-                        }
-                    }
-                    if (!exists) {
-                        List<ListenerWrapper> newList = new ArrayList<>(list);
-                        newList.add(wrapper);
-                        newList.sort(Comparator.comparingInt(w -> -w.priority.value));
-                        return new CopyOnWriteArrayList<>(newList);
-                    }
-                    return list;
-                });
-            } catch (IllegalAccessException ignored) {
+                ListenerInvoker invoker = new ListenerInvoker(subscriber, handle, method, priority);
+                registered.add(new RegisteredListener(eventType, invoker));
             }
+            current = current.getSuperclass();
+        }
+
+        if (!registered.isEmpty()) {
+            subscribers.put(subscriber, registered);
+            rebuildCache();
         }
     }
 
-    public void unsubscribe(Object subscriber) {
-        for (Map.Entry<Class<? extends Event>, List<ListenerWrapper>> entry : listeners.entrySet()) {
-            List<ListenerWrapper> list = entry.getValue();
-            if (list != null) {
-                list.removeIf(w -> w.subscriber == subscriber);
-            }
+    public synchronized void unsubscribe(Object subscriber) {
+        if (subscriber == null) return;
+        if (subscribers.remove(subscriber) != null) {
+            rebuildCache();
         }
     }
 
-    public void clear() {
-        listeners.clear();
+    public synchronized void clear() {
+        subscribers.clear();
+        listenerCache.clear();
     }
 
     public boolean hasListeners(Class<? extends Event> eventType) {
-        List<ListenerWrapper> list = listeners.get(eventType);
-        return list != null && !list.isEmpty();
+        ListenerInvoker[] invokers = listenerCache.get(eventType);
+        return invokers != null && invokers.length > 0;
     }
 
     public <T extends Event> T post(T event) {
-        List<ListenerWrapper> wrappers = listeners.get(event.getClass());
-        if (wrappers == null || wrappers.isEmpty()) return event;
-        for (int i = 0; i < wrappers.size(); i++) {
-            ListenerWrapper wrapper = wrappers.get(i);
-            if (event.isCancellable() && event.isCancelled()) break;
-            try {
-                wrapper.handle.invoke(wrapper.subscriber, event);
-            } catch (Throwable ignored) {
+        if (event == null) return null;
+        ListenerInvoker[] invokers = listenerCache.get(event.getClass());
+        if (invokers == null || invokers.length == 0) return event;
+
+        boolean cancellable = event.isCancellable();
+        for (ListenerInvoker invoker : invokers) {
+            if (cancellable && event.isCancelled()) {
+                break;
             }
+            invoker.invoke(event);
         }
         return event;
     }
 
-    private record ListenerWrapper(Object subscriber, MethodHandle handle, String methodName, EventPriority priority) {
+    private synchronized void rebuildCache() {
+        Map<Class<? extends Event>, List<ListenerInvoker>> map = new HashMap<>();
+
+        for (List<RegisteredListener> list : subscribers.values()) {
+            for (RegisteredListener entry : list) {
+                map.computeIfAbsent(entry.eventType(), k -> new ArrayList<>()).add(entry.invoker());
+            }
+        }
+
+        listenerCache.clear();
+        for (Map.Entry<Class<? extends Event>, List<ListenerInvoker>> entry : map.entrySet()) {
+            List<ListenerInvoker> list = entry.getValue();
+            list.sort(null);
+            listenerCache.put(entry.getKey(), list.toArray(new ListenerInvoker[0]));
+        }
     }
 }

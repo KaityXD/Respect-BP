@@ -14,8 +14,15 @@ public final class KeybindManager {
 
     private Module bindingModule = null;
 
+    private boolean initialized = false;
+
     private KeybindManager() {
+    }
+
+    public synchronized void init() {
+        if (initialized) return;
         EventBus.INSTANCE.subscribe(this);
+        initialized = true;
     }
 
     public void startBinding(Module module) {

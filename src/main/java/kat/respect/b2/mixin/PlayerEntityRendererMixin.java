@@ -28,8 +28,9 @@ public abstract class PlayerEntityRendererMixin {
             float silentYaw = RotationUtil.getSilentYaw();
             float silentPitch = RotationUtil.getSilentPitch();
 
-            state.yRot = 0f;
-            state.bodyRot = Mth.rotLerp(tickDelta, player.yBodyRotO, player.yBodyRot);
+            float bodyYaw = Mth.rotLerp(tickDelta, player.yBodyRotO, player.yBodyRot);
+            state.yRot = Mth.wrapDegrees(silentYaw - bodyYaw);
+            state.bodyRot = bodyYaw;
             state.xRot = silentPitch;
         }
     }

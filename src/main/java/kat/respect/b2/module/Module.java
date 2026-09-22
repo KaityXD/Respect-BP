@@ -41,11 +41,23 @@ public abstract class Module {
         }
         this.enabled = enabled;
         if (enabled) {
-            onEnable();
-            EventBus.INSTANCE.subscribe(this);
+            try {
+                onEnable();
+                EventBus.INSTANCE.subscribe(this);
+            } catch (Throwable t) {
+                this.enabled = false;
+                try {
+                    onDisable();
+                } catch (Throwable ignored) {}
+                EventBus.INSTANCE.unsubscribe(this);
+                return;
+            }
         } else {
-            onDisable();
-            EventBus.INSTANCE.unsubscribe(this);
+            try {
+                onDisable();
+            } finally {
+                EventBus.INSTANCE.unsubscribe(this);
+            }
         }
         if (ModuleManager.INSTANCE != null) {
             ModuleManager.INSTANCE.onStateChanged(this);

@@ -297,18 +297,38 @@ public class RotationManager {
         if (player == null || !(player.input instanceof ClientInput input)) {
             return;
         }
-        if (!movementCorrection || !hasAdaptiveController() || cameraMode
-                || RotationHandler.isSilentActive() || ServerRotationHandler.isHasSilentRotation()) {
+        if (!movementCorrection || cameraMode) {
             return;
         }
+
+        float aimYaw = 0f;
+        boolean hasAim = false;
+
+        float[] packetRot = getPacketRotation();
+        if (packetRot != null) {
+            aimYaw = packetRot[0];
+            hasAim = true;
+        } else if (hasAdaptiveController()) {
+            aimYaw = managedYaw;
+            hasAim = true;
+        }
+
+        if (!hasAim) {
+            return;
+        }
+
         Input keys = input.keyPresses;
         if (keys == null || !(keys.forward() || keys.backward() || keys.left() || keys.right())) {
             return;
         }
-        AdaptiveRotationController controller = (AdaptiveRotationController) activeController;
-        float referenceYaw = controller.getReferenceYaw();
+
+        float referenceYaw = player.getYRot();
+        if (hasAdaptiveController()) {
+            referenceYaw = ((AdaptiveRotationController) activeController).getReferenceYaw();
+        }
+
         float movementYaw = adjustMovementYaw(referenceYaw, keys.forward(), keys.left(), keys.right(), keys.backward());
-        float relativeYaw = Mth.wrapDegrees(Mth.wrapDegrees(managedYaw) - movementYaw);
+        float relativeYaw = Mth.wrapDegrees(Mth.wrapDegrees(aimYaw) - movementYaw);
         float relativeRadians = relativeYaw * (float) (Math.PI / 180.0);
         float forwardProjection = (float) Math.cos(relativeRadians);
         float leftProjection = (float) Math.sin(relativeRadians);
