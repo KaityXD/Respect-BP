@@ -111,7 +111,15 @@ public class MLRotationEngine {
         return new float[]{targetYaw, targetPitch, lastSpeedOut};
     }
 
+    public float[] compute(float rawYaw, float rawPitch, float currentYaw, float currentPitch) {
+        return computeTick(rawYaw, rawPitch, currentYaw, currentPitch);
+    }
+
     public float getLastSpeed() {
+        return lastSpeedOut;
+    }
+
+    public float lastSpeed() {
         return lastSpeedOut;
     }
 

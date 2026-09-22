@@ -1,278 +1,141 @@
 package kat.respect.b2.util;
 
-import it.unimi.dsi.fastutil.ints.Int2ObjectArrayMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.HashedStack;
 import net.minecraft.network.protocol.Packet;
-import net.minecraft.network.protocol.game.*;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerInput;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 
+@Deprecated
 public final class PacketUtils {
-
-    private static final Minecraft mc = Minecraft.getInstance();
 
     private PacketUtils() {}
 
     public static void send(Packet<?> packet) {
-        ClientPacketListener conn = getConnection();
-        if (conn == null) return;
-        conn.send(packet);
+        PacketUtil.send(packet);
     }
 
     public static ClientPacketListener getConnection() {
-        if (mc.player == null) return null;
-        return mc.player.connection;
+        return PacketUtil.connection();
     }
 
     public static boolean isConnected() {
-        return getConnection() != null;
+        return PacketUtil.isConnected();
     }
 
     public static void sendPositionAndRotation(double x, double y, double z, float yaw, float pitch, boolean onGround) {
-        send(new ServerboundMovePlayerPacket.PosRot(x, y, z, yaw, pitch, onGround, false));
+        PacketUtil.sendPosRot(x, y, z, yaw, pitch, onGround);
     }
 
     public static void sendPosition(double x, double y, double z, boolean onGround) {
-        send(new ServerboundMovePlayerPacket.Pos(x, y, z, onGround, false));
+        PacketUtil.sendPos(x, y, z, onGround);
     }
 
     public static void sendRotation(float yaw, float pitch, boolean onGround) {
-        send(new ServerboundMovePlayerPacket.Rot(yaw, pitch, onGround, false));
+        PacketUtil.sendRot(yaw, pitch, onGround);
     }
 
     public static void sendGround(boolean onGround) {
-        send(new ServerboundMovePlayerPacket.StatusOnly(onGround, false));
+        PacketUtil.sendGround(onGround);
     }
 
     public static void sendCurrentPositionAndRotation() {
-        if (mc.player == null) return;
-        sendPositionAndRotation(
-                mc.player.getX(), mc.player.getY(), mc.player.getZ(),
-                mc.player.getYRot(), mc.player.getXRot(),
-                mc.player.onGround()
-        );
+        PacketUtil.sendCurrentPosRot();
     }
 
     public static void sendRelativePosition(double dx, double dy, double dz, boolean onGround) {
-        if (mc.player == null) return;
-        sendPosition(
-                mc.player.getX() + dx,
-                mc.player.getY() + dy,
-                mc.player.getZ() + dz,
-                onGround
-        );
+        PacketUtil.sendRelPos(dx, dy, dz, onGround);
     }
 
     public static void sendAttack(Entity entity) {
-        if (mc.player == null || entity == null) return;
-        mc.player.attack(entity);
+        PacketUtil.sendAttack(entity);
     }
 
     public static void sendInteract(Entity entity, InteractionHand hand) {
-        if (entity == null || mc.player == null) return;
-        send(new ServerboundInteractPacket(entity.getId(), hand, Vec3.ZERO, mc.player.isShiftKeyDown()));
+        PacketUtil.sendInteract(entity, hand);
     }
 
     public static void sendInteractAt(Entity entity, InteractionHand hand, Vec3 hitVec) {
-        if (entity == null || mc.player == null) return;
-        send(new ServerboundInteractPacket(entity.getId(), hand, hitVec, mc.player.isShiftKeyDown()));
+        PacketUtil.sendInteractAt(entity, hand, hitVec);
     }
 
     public static void sendSwing(InteractionHand hand) {
-        send(new ServerboundSwingPacket(hand));
+        PacketUtil.sendSwing(hand);
     }
 
     public static void sendSwing() {
-        sendSwing(InteractionHand.MAIN_HAND);
+        PacketUtil.sendSwing();
     }
 
     public static boolean isKeyPressed(int key) {
-        if (key == org.lwjgl.glfw.GLFW.GLFW_KEY_UNKNOWN) return false;
-        if (mc.getWindow() == null) return false;
-
-        long window = mc.getWindow().handle();
-        if (window == 0L) return false;
-
-        if (key < 8) {
-            return org.lwjgl.glfw.GLFW.glfwGetMouseButton(window, key) == org.lwjgl.glfw.GLFW.GLFW_PRESS;
-        } else {
-            return org.lwjgl.glfw.GLFW.glfwGetKey(window, key) == org.lwjgl.glfw.GLFW.GLFW_PRESS;
-        }
+        return PacketUtil.isKeyPressed(key);
     }
 
     public static BlockHitResult findNeighborPlacement(BlockHitResult hit) {
-        if (mc.level == null || hit == null) return hit;
-        BlockPos pos = hit.getBlockPos();
-
-        net.minecraft.world.level.block.state.BlockState state = mc.level.getBlockState(pos);
-        if (!state.isAir() && state.canBeReplaced()) {
-            return hit;
-        }
-
-        if (!state.isAir()) {
-            return hit;
-        }
-
-        for (Direction dir : Direction.values()) {
-            BlockPos neighbor = pos.relative(dir);
-            net.minecraft.world.level.block.state.BlockState neighborState = mc.level.getBlockState(neighbor);
-            if (!neighborState.isAir() && !neighborState.canBeReplaced()) {
-                Direction face = dir.getOpposite();
-                Vec3 hitVec = Vec3.atCenterOf(neighbor).add(
-                        face.getStepX() * 0.5,
-                        face.getStepY() * 0.5,
-                        face.getStepZ() * 0.5
-                );
-                return new BlockHitResult(
-                        hitVec,
-                        face,
-                        neighbor,
-                        false
-                );
-            }
-        }
-        return hit;
+        return PacketUtil.findNeighborPlacement(hit);
     }
 
     public static boolean placeBlock(BlockHitResult hit) {
-        return placeBlock(hit, InteractionHand.MAIN_HAND);
+        return PacketUtil.placeBlock(hit);
     }
 
     public static boolean placeBlock(BlockHitResult hit, InteractionHand hand) {
-        if (mc.gameMode == null || mc.player == null || hit == null) return false;
-        BlockHitResult placementHit = findNeighborPlacement(hit);
-        if (mc.gameMode.useItemOn(mc.player, hand, placementHit).consumesAction()) {
-            mc.player.swing(hand);
-            return true;
-        }
-        return false;
+        return PacketUtil.placeBlock(hit, hand);
     }
 
     public static void attackEntity(Entity entity) {
-        if (mc.gameMode == null || mc.player == null || entity == null) return;
-        mc.gameMode.attack(mc.player, entity);
-        mc.player.swing(InteractionHand.MAIN_HAND);
+        PacketUtil.attackEntity(entity);
     }
 
     public static void sendUseItemOn(BlockHitResult hitResult, InteractionHand hand) {
-        if (hitResult == null) return;
-        send(new ServerboundUseItemOnPacket(hand, hitResult, 0));
+        PacketUtil.sendUseItemOn(hitResult, hand);
     }
 
     public static void sendStartDigging(BlockPos pos, Direction face) {
-        if (pos == null) return;
-        send(new ServerboundPlayerActionPacket(
-                ServerboundPlayerActionPacket.Action.START_DESTROY_BLOCK, pos, face));
+        PacketUtil.sendStartDigging(pos, face);
     }
 
     public static void sendAbortDigging(BlockPos pos, Direction face) {
-        if (pos == null) return;
-        send(new ServerboundPlayerActionPacket(
-                ServerboundPlayerActionPacket.Action.ABORT_DESTROY_BLOCK, pos, face));
+        PacketUtil.sendAbortDigging(pos, face);
     }
 
     public static void sendFinishDigging(BlockPos pos, Direction face) {
-        if (pos == null) return;
-        send(new ServerboundPlayerActionPacket(
-                ServerboundPlayerActionPacket.Action.STOP_DESTROY_BLOCK, pos, face));
+        PacketUtil.sendFinishDigging(pos, face);
     }
 
     public static void sendDropItem(boolean fullStack) {
-        ServerboundPlayerActionPacket.Action action = fullStack
-                ? ServerboundPlayerActionPacket.Action.DROP_ALL_ITEMS
-                : ServerboundPlayerActionPacket.Action.DROP_ITEM;
-        send(new ServerboundPlayerActionPacket(action, BlockPos.ZERO, Direction.DOWN));
+        PacketUtil.sendDropItem(fullStack);
     }
 
     public static void sendHotbarSlot(int slot) {
-        setSelectedSlot(slot);
-    }
-
-    private static java.lang.reflect.Field cachedSlotField = null;
-    private static boolean slotFieldResolved = false;
-
-    private static java.lang.reflect.Field resolveSlotField() {
-        if (slotFieldResolved) return cachedSlotField;
-        slotFieldResolved = true;
-        try {
-            java.lang.reflect.Field f = net.minecraft.world.entity.player.Inventory.class.getDeclaredField("selected");
-            f.setAccessible(true);
-            cachedSlotField = f;
-        } catch (Exception e) {
-            try {
-                java.lang.reflect.Field f = net.minecraft.world.entity.player.Inventory.class.getDeclaredField("selectedSlot");
-                f.setAccessible(true);
-                cachedSlotField = f;
-            } catch (Exception ex) {
-                cachedSlotField = null;
-            }
-        }
-        return cachedSlotField;
+        PacketUtil.sendHotbarSlot(slot);
     }
 
     public static int getSelectedSlot() {
-        if (mc.player == null) return 0;
-        try {
-            return ((kat.respect.b2.mixin.IInventoryAccessor) mc.player.getInventory()).getSelected();
-        } catch (Throwable t) {
-            java.lang.reflect.Field f = resolveSlotField();
-            if (f != null) {
-                try {
-                    return f.getInt(mc.player.getInventory());
-                } catch (Exception ignored) {}
-            }
-            return 0;
-        }
+        return PacketUtil.getSelectedSlot();
     }
 
     public static void setSelectedSlot(int slot) {
-        if (mc.player == null) return;
-        if (slot < 0 || slot > 8) return;
-
-        if (getSelectedSlot() != slot) {
-            try {
-                ((kat.respect.b2.mixin.IInventoryAccessor) mc.player.getInventory()).setSelected(slot);
-            } catch (Throwable t) {
-                java.lang.reflect.Field f = resolveSlotField();
-                if (f != null) {
-                    try {
-                        f.setInt(mc.player.getInventory(), slot);
-                    } catch (Exception ignored) {}
-                }
-            }
-        }
-
-        if (mc.gameMode != null) {
-            try {
-                ((kat.respect.b2.mixin.IMultiPlayerGameModeAccessor) mc.gameMode).invokeEnsureHasSentCarriedItem();
-                return;
-            } catch (Throwable ignored) {}
-        }
-        send(new ServerboundSetCarriedItemPacket(slot));
+        PacketUtil.setSelectedSlot(slot);
     }
 
     public static void sendUseItem(InteractionHand hand) {
-        if (mc.player == null) return;
-        send(new ServerboundUseItemPacket(hand, 0, mc.player.getYRot(), mc.player.getXRot()));
+        PacketUtil.sendUseItem(hand);
     }
 
     public static void sendUseItem(InteractionHand hand, float yaw, float pitch) {
-        if (mc.player == null) return;
-        send(new ServerboundUseItemPacket(hand, 0, yaw, pitch));
+        PacketUtil.sendUseItem(hand, yaw, pitch);
     }
 
     public static void sendUseItem() {
-        sendUseItem(InteractionHand.MAIN_HAND);
+        PacketUtil.sendUseItem();
     }
 
     public static void sendContainerClick(
@@ -284,59 +147,42 @@ public final class PacketUtils {
             Int2ObjectMap<HashedStack> changedSlots,
             HashedStack carriedItem
     ) {
-        send(new ServerboundContainerClickPacket(
-                containerId, stateId, slot, button, containerInput, changedSlots, carriedItem));
+        PacketUtil.sendContainerClick(containerId, stateId, slot, button, containerInput, changedSlots, carriedItem);
     }
 
     public static void sendContainerClick(int containerId, int stateId, short slot, byte button, ContainerInput input) {
-        sendContainerClick(containerId, stateId, slot, button, input, new Int2ObjectArrayMap<>(), HashedStack.EMPTY);
+        PacketUtil.sendContainerClick(containerId, stateId, slot, button, input);
     }
 
     public static void handleSlotClick(AbstractContainerMenu menu, int slotId, int button, ContainerInput input) {
-        if (mc.player == null || menu == null) return;
-        sendContainerClick(menu.containerId, menu.getStateId(), (short) slotId, (byte) button, input, new Int2ObjectArrayMap<>(), HashedStack.EMPTY);
-        try {
-            menu.clicked(slotId, button, input, mc.player);
-        } catch (Exception ignored) {}
+        PacketUtil.handleSlotClick(menu, slotId, button, input);
     }
 
     public static void sendCloseContainer() {
-        if (mc.player == null) return;
-        send(new ServerboundContainerClosePacket(mc.player.containerMenu.containerId));
+        PacketUtil.sendCloseContainer();
     }
 
     public static void sendChat(String message) {
-        if (mc.player == null || message == null || message.isEmpty()) return;
-        mc.player.connection.sendChat(message);
+        PacketUtil.sendChat(message);
     }
 
     public static void sendCommand(String command) {
-        if (mc.player == null || command == null || command.isEmpty()) return;
-        mc.player.connection.sendCommand(command.startsWith("/") ? command.substring(1) : command);
+        PacketUtil.sendCommand(command);
     }
 
     public static void sendAbilities() {
-        if (mc.player == null) return;
-        send(new ServerboundPlayerAbilitiesPacket(mc.player.getAbilities()));
+        PacketUtil.sendAbilities();
     }
 
     public static void sendSprint(boolean sprinting) {
-        if (mc.player == null) return;
-        ServerboundPlayerCommandPacket.Action action = sprinting
-                ? ServerboundPlayerCommandPacket.Action.START_SPRINTING
-                : ServerboundPlayerCommandPacket.Action.STOP_SPRINTING;
-        send(new ServerboundPlayerCommandPacket(mc.player, action));
+        PacketUtil.sendSprint(sprinting);
     }
 
     public static void sendFallFlying() {
-        if (mc.player == null) return;
-        send(new ServerboundPlayerCommandPacket(mc.player,
-                ServerboundPlayerCommandPacket.Action.START_FALL_FLYING));
+        PacketUtil.sendFallFlying();
     }
 
     public static void sendOpenInventory() {
-        if (mc.player == null) return;
-        send(new ServerboundPlayerCommandPacket(mc.player,
-                ServerboundPlayerCommandPacket.Action.OPEN_INVENTORY));
+        PacketUtil.sendOpenInventory();
     }
 }

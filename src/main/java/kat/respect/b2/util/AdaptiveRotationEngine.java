@@ -80,17 +80,24 @@ public class AdaptiveRotationEngine {
     }
 
     public AdaptiveRotationEngine setSpeed(float speed) { this.speed = speed; return this; }
+    public AdaptiveRotationEngine speed(float speed) { return setSpeed(speed); }
     public AdaptiveRotationEngine setTolerance(float tolerance) { this.tolerance = tolerance; return this; }
+    public AdaptiveRotationEngine tol(float tolerance) { return setTolerance(tolerance); }
     public AdaptiveRotationEngine setClampStepToRemaining(boolean v) { this.clampStepToRemaining = v; return this; }
     public AdaptiveRotationEngine setScaleAxesProportionally(boolean v) { this.scaleAxesProportionally = v; return this; }
     public AdaptiveRotationEngine setAccelerationMode(AccelerationMode mode) { this.accelerationMode = mode; return this; }
     public AdaptiveRotationEngine setJitterEnabled(boolean v) { this.jitterEnabled = v; return this; }
     public AdaptiveRotationEngine setCurrentYaw(float yaw) { this.currentYaw = yaw; return this; }
+    public AdaptiveRotationEngine yaw(float yaw) { return setCurrentYaw(yaw); }
     public AdaptiveRotationEngine setCurrentPitch(float pitch) { this.currentPitch = pitch; return this; }
+    public AdaptiveRotationEngine pitch(float pitch) { return setCurrentPitch(pitch); }
 
     public boolean isComplete() { return complete; }
+    public boolean complete() { return complete; }
     public float getCurrentYaw() { return currentYaw; }
+    public float yaw() { return currentYaw; }
     public float getCurrentPitch() { return currentPitch; }
+    public float pitch() { return currentPitch; }
     public float getPreviousYaw() { return previousYaw; }
     public float getPreviousPitch() { return previousPitch; }
     public float getTargetYaw() { return targetYaw; }

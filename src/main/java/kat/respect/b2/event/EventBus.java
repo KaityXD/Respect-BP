@@ -1,47 +1,29 @@
 package kat.respect.b2.event;
 
-import java.lang.invoke.MethodHandle;
-import java.lang.invoke.MethodHandles;
-import java.lang.invoke.MethodType;
+import java.lang.invoke.*;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
 public final class EventBus {
     public static final EventBus INSTANCE = new EventBus();
 
-    private final Map<Class<? extends Event>, ListenerInvoker[]> listenerCache = new ConcurrentHashMap<>();
-    private final Map<Object, List<RegisteredListener>> subscribers = new ConcurrentHashMap<>();
+    // The fast-path dispatch table: maps event class directly to a pre-sorted, flat array of consumers
+    private volatile Map<Class<? extends Event>, EventConsumer[]> dispatchTable = Collections.emptyMap();
 
-    private record RegisteredListener(Class<? extends Event> eventType, ListenerInvoker invoker) {}
+    // Registry of all registered listeners
+    private final Map<Object, List<ListenerRecord>> subscriberRegistry = new ConcurrentHashMap<>();
 
-    private record ListenerInvoker(Object subscriber, MethodHandle handle, Method method, EventPriority priority)
-            implements Comparable<ListenerInvoker> {
-        @Override
-        public int compareTo(ListenerInvoker other) {
-            return Integer.compare(other.priority.value, this.priority.value);
-        }
-
-        public void invoke(Event event) {
-            try {
-                if (handle != null) {
-                    handle.invokeExact(subscriber, event);
-                } else {
-                    method.invoke(subscriber, event);
-                }
-            } catch (Throwable t) {
-                // In case of unexpected invocation exception, prevent breaking the pipeline
-            }
-        }
-    }
+    private record ListenerRecord(Class<? extends Event> eventType, EventPriority priority, EventConsumer consumer) {}
 
     private EventBus() {
     }
 
     public synchronized void subscribe(Object subscriber) {
-        if (subscriber == null || subscribers.containsKey(subscriber)) return;
+        if (subscriber == null || subscriberRegistry.containsKey(subscriber)) return;
 
-        List<RegisteredListener> registered = new ArrayList<>();
+        List<ListenerRecord> records = new ArrayList<>();
         MethodHandles.Lookup baseLookup = MethodHandles.lookup();
 
         Class<?> current = subscriber.getClass();
@@ -49,6 +31,7 @@ public final class EventBus {
             for (Method method : current.getDeclaredMethods()) {
                 if (!method.isAnnotationPresent(EventHandler.class)) continue;
                 if (method.getParameterCount() != 1) continue;
+                if (Modifier.isStatic(method.getModifiers())) continue;
 
                 Class<?> paramType = method.getParameterTypes()[0];
                 if (!Event.class.isAssignableFrom(paramType)) continue;
@@ -62,73 +45,135 @@ public final class EventBus {
                         : EventPriority.NORMAL;
 
                 method.setAccessible(true);
-                MethodHandle handle = null;
-                try {
-                    MethodHandles.Lookup lookup = MethodHandles.privateLookupIn(current, baseLookup);
-                    MethodHandle raw = lookup.unreflect(method);
-                    handle = raw.asType(MethodType.methodType(void.class, Object.class, Event.class));
-                } catch (Throwable ignored) {
-                    // Fallback to reflective method.invoke
+                EventConsumer consumer = createConsumer(baseLookup, subscriber, current, method, eventType);
+                if (consumer != null) {
+                    records.add(new ListenerRecord(eventType, priority, consumer));
                 }
-
-                ListenerInvoker invoker = new ListenerInvoker(subscriber, handle, method, priority);
-                registered.add(new RegisteredListener(eventType, invoker));
             }
             current = current.getSuperclass();
         }
 
-        if (!registered.isEmpty()) {
-            subscribers.put(subscriber, registered);
-            rebuildCache();
+        if (!records.isEmpty()) {
+            subscriberRegistry.put(subscriber, records);
+            rebuildDispatchTable();
         }
     }
 
     public synchronized void unsubscribe(Object subscriber) {
         if (subscriber == null) return;
-        if (subscribers.remove(subscriber) != null) {
-            rebuildCache();
+        if (subscriberRegistry.remove(subscriber) != null) {
+            rebuildDispatchTable();
         }
     }
 
     public synchronized void clear() {
-        subscribers.clear();
-        listenerCache.clear();
+        subscriberRegistry.clear();
+        dispatchTable = Collections.emptyMap();
     }
 
     public boolean hasListeners(Class<? extends Event> eventType) {
-        ListenerInvoker[] invokers = listenerCache.get(eventType);
-        return invokers != null && invokers.length > 0;
+        EventConsumer[] consumers = dispatchTable.get(eventType);
+        return consumers != null && consumers.length > 0;
     }
 
+    /**
+     * Ultra-fast, zero-allocation lock-free dispatch loop.
+     */
     public <T extends Event> T post(T event) {
         if (event == null) return null;
-        ListenerInvoker[] invokers = listenerCache.get(event.getClass());
-        if (invokers == null || invokers.length == 0) return event;
+        EventConsumer[] consumers = dispatchTable.get(event.getClass());
+        if (consumers == null) return event;
 
         boolean cancellable = event.isCancellable();
-        for (ListenerInvoker invoker : invokers) {
+        for (int i = 0; i < consumers.length; i++) {
             if (cancellable && event.isCancelled()) {
                 break;
             }
-            invoker.invoke(event);
+            try {
+                consumers[i].accept(event);
+            } catch (Throwable ignored) {
+                // Safeguard against rouge listener exceptions
+            }
         }
         return event;
     }
 
-    private synchronized void rebuildCache() {
-        Map<Class<? extends Event>, List<ListenerInvoker>> map = new HashMap<>();
+    @SuppressWarnings("unchecked")
+    private EventConsumer createConsumer(MethodHandles.Lookup baseLookup, Object subscriber,
+                                         Class<?> targetClass, Method method,
+                                         Class<? extends Event> eventType) {
+        try {
+            MethodHandles.Lookup lookup = MethodHandles.privateLookupIn(targetClass, baseLookup);
+            MethodHandle targetHandle = lookup.unreflect(method);
 
-        for (List<RegisteredListener> list : subscribers.values()) {
-            for (RegisteredListener entry : list) {
-                map.computeIfAbsent(entry.eventType(), k -> new ArrayList<>()).add(entry.invoker());
+            // Tier 1: LambdaMetafactory for direct JIT-inlinable bytecode execution
+            try {
+                CallSite site = LambdaMetafactory.metafactory(
+                        lookup,
+                        "accept",
+                        MethodType.methodType(EventConsumer.class, targetClass),
+                        MethodType.methodType(void.class, Event.class),
+                        targetHandle,
+                        MethodType.methodType(void.class, eventType)
+                );
+                return (EventConsumer) site.getTarget().invoke(subscriber);
+            } catch (Throwable lmFailed) {
+                // Tier 2: Exact MethodHandle adaptation
+                MethodHandle adapted = targetHandle.asType(MethodType.methodType(void.class, Object.class, Event.class));
+                return event -> {
+                    try {
+                        adapted.invokeExact(subscriber, event);
+                    } catch (Throwable t) {
+                        throw new RuntimeException(t);
+                    }
+                };
+            }
+        } catch (Throwable fallback) {
+            // Tier 3: Standard Reflection Fallback
+            return event -> {
+                try {
+                    method.invoke(subscriber, event);
+                } catch (Throwable t) {
+                    throw new RuntimeException(t);
+                }
+            };
+        }
+    }
+
+    private synchronized void rebuildDispatchTable() {
+        // Collect all distinct event classes and registered records
+        Map<Class<? extends Event>, List<PrioritizedConsumer>> collector = new HashMap<>();
+
+        for (List<ListenerRecord> list : subscriberRegistry.values()) {
+            for (ListenerRecord rec : list) {
+                collector.computeIfAbsent(rec.eventType(), k -> new ArrayList<>())
+                        .add(new PrioritizedConsumer(rec.priority(), rec.consumer()));
             }
         }
 
-        listenerCache.clear();
-        for (Map.Entry<Class<? extends Event>, List<ListenerInvoker>> entry : map.entrySet()) {
-            List<ListenerInvoker> list = entry.getValue();
-            list.sort(null);
-            listenerCache.put(entry.getKey(), list.toArray(new ListenerInvoker[0]));
+        // Also build hierarchy mapping so child events trigger listeners registered on parent event classes
+        Set<Class<? extends Event>> allEventTypes = new HashSet<>(collector.keySet());
+        Map<Class<? extends Event>, EventConsumer[]> newTable = new ConcurrentHashMap<>();
+
+        for (Class<? extends Event> type : allEventTypes) {
+            List<PrioritizedConsumer> matched = new ArrayList<>();
+            for (Map.Entry<Class<? extends Event>, List<PrioritizedConsumer>> entry : collector.entrySet()) {
+                if (entry.getKey().isAssignableFrom(type)) {
+                    matched.addAll(entry.getValue());
+                }
+            }
+            // Sort by priority descending (HIGHEST first, LOWEST last)
+            matched.sort((a, b) -> Integer.compare(b.priority.value, a.priority.value));
+
+            EventConsumer[] array = new EventConsumer[matched.size()];
+            for (int i = 0; i < matched.size(); i++) {
+                array[i] = matched.get(i).consumer();
+            }
+            newTable.put(type, array);
         }
+
+        this.dispatchTable = newTable;
     }
+
+    private record PrioritizedConsumer(EventPriority priority, EventConsumer consumer) {}
 }

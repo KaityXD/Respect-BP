@@ -1,30 +1,22 @@
 package kat.respect.b2.util;
 
-import net.minecraft.client.Minecraft;
-import net.minecraft.network.chat.Component;
-
+@Deprecated
 public final class ChatUtils {
-    private static final String PREFIX = "§7[§dRespect§7] §f";
-
-    private ChatUtils() {
-    }
+    private ChatUtils() {}
 
     public static void info(String message) {
-        send(PREFIX + message);
+        ChatUtil.info(message);
     }
 
     public static void warn(String message) {
-        send(PREFIX + "§e" + message);
+        ChatUtil.warn(message);
     }
 
     public static void error(String message) {
-        send(PREFIX + "§c" + message);
+        ChatUtil.error(message);
     }
 
-    private static void send(String message) {
-        Minecraft mc = Minecraft.getInstance();
-        if (mc.player != null) {
-            mc.player.sendSystemMessage(Component.literal(message));
-        }
+    public static void send(String message) {
+        ChatUtil.send(message);
     }
 }
