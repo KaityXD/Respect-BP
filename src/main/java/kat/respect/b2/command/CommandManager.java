@@ -1,11 +1,7 @@
 package kat.respect.b2.command;
 
 import kat.respect.b2.command.impl.*;
-import kat.respect.b2.event.EventBus;
-import kat.respect.b2.event.EventHandler;
-import kat.respect.b2.event.events.PacketEvent;
 import kat.respect.b2.util.ChatUtils;
-import net.minecraft.network.protocol.game.ServerboundChatPacket;
 
 import java.util.*;
 
@@ -19,7 +15,6 @@ public final class CommandManager {
     private boolean initialized = false;
 
     private CommandManager() {
-        EventBus.INSTANCE.subscribe(this);
     }
 
     public synchronized void init() {
@@ -69,22 +64,21 @@ public final class CommandManager {
         this.suppressCommands = suppressCommands;
     }
 
-    @EventHandler
-    public void onPacketSend(PacketEvent event) {
-        if (event.getDirection() != PacketEvent.Direction.SEND) return;
-        if (suppressCommands) return;
-        if (!(event.getPacket() instanceof ServerboundChatPacket chatPacket)) return;
-
-        String message = chatPacket.message();
-        if (prefix != null && !prefix.isEmpty() && message.startsWith(prefix)) {
-            event.cancel();
-            handleCommand(message.substring(prefix.length()).trim());
-        }
+    public boolean isCommand(String message) {
+        if (message == null || suppressCommands) return false;
+        String trimmed = message.trim();
+        return prefix != null && !prefix.isEmpty() && trimmed.startsWith(prefix);
     }
 
     public void handleCommand(String input) {
         if (input == null || input.isEmpty()) return;
-        String[] parts = input.split("\\s+");
+        String clean = input.trim();
+        if (prefix != null && !prefix.isEmpty() && clean.startsWith(prefix)) {
+            clean = clean.substring(prefix.length()).trim();
+        }
+        if (clean.isEmpty()) return;
+
+        String[] parts = clean.split("\\s+");
         String label = parts[0].toLowerCase();
 
         Command command = commandMap.get(label);
