@@ -220,7 +220,7 @@ public class HitFlick extends Module {
         RotationHandler.setSilent(aim[0], aim[1], FLICK_SPEED, RotationHandler.PRIORITY_HIGHEST);
     }
 
-    private float[] calculateAim(LocalPlayer player, LivingEntity target) {
+    public static float[] calculateAim(LocalPlayer player, LivingEntity target) {
         Vec3 eyes = player.getEyePosition();
         AABB box = target.getBoundingBox();
 

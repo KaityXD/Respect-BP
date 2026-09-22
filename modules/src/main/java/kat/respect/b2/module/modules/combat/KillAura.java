@@ -157,23 +157,22 @@ public class KillAura extends Module {
             if (currentTarget != null && targetFinder.isValidTarget(player, currentTarget, lookRange.getValue())) {
                 autoBlockHandler.handleAutoBlockPre(player);
 
-                float[] rawRotations = targetFinder.calculateAdvancedRotations(player, currentTarget);
-                float[] finalRotations;
+                float[] aim = HitFlick.calculateAim(player, currentTarget);
                 float silentSpeed;
 
                 if (aimMode.getValue() == AimMode.ML_BASED) {
                     float[] mlResult = mlEngine.computeTick(
-                            rawRotations[0], rawRotations[1],
+                            aim[0], aim[1],
                             player.getYRot(), player.getXRot()
                     );
-                    finalRotations = targetFinder.applyGCDMouseFix(player.getYRot(), player.getXRot(), mlResult[0], mlResult[1]);
+                    aim[0] = mlResult[0];
+                    aim[1] = mlResult[1];
                     silentSpeed = mlResult[2] * getAimSpeed();
                 } else {
-                    finalRotations = targetFinder.applyGCDMouseFix(player.getYRot(), player.getXRot(), rawRotations[0], rawRotations[1]);
                     silentSpeed = getAimSpeed();
                 }
 
-                RotationHandler.setSilent(finalRotations[0], finalRotations[1], silentSpeed);
+                RotationHandler.setSilent(aim[0], aim[1], silentSpeed, RotationHandler.PRIORITY_HIGHEST);
 
                 boolean attacked = false;
                 if (targetFinder.isAttackable(player, currentTarget, range.getValue()) && canAttack(player)) {
@@ -185,8 +184,8 @@ public class KillAura extends Module {
 
                     float silentYaw = RotationHandler.getSilentYaw();
                     float silentPitch = RotationHandler.getSilentPitch();
-                    float yawDeviation = Math.abs(RotationHandler.getAngleDifference(silentYaw, rawRotations[0]));
-                    float pitchDeviation = Math.abs(silentPitch - rawRotations[1]);
+                    float yawDeviation = Math.abs(RotationHandler.getAngleDifference(silentYaw, aim[0]));
+                    float pitchDeviation = Math.abs(silentPitch - aim[1]);
 
                     boolean aimed = (yawDeviation <= 55.0f && pitchDeviation <= 55.0f) || silentSpeed >= 9.9f;
 

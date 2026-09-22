@@ -222,29 +222,25 @@ public class AutoMace extends Module {
             target = targeting.findOptimalTarget();
             if (target != null) {
                 float[] rawRotations = targeting.calculateAdvancedRotations(mc.player, target);
-                float[] finalRotations;
                 float silentSpeed;
 
                 if (aimMode.getValue() == AimMode.ML_BASED) {
                     float[] mlResult = mlEngine.computeTick(rawRotations[0], rawRotations[1], mc.player.getYRot(), mc.player.getXRot());
-                    finalRotations = targeting.applyGCDMouseFix(mc.player.getYRot(), mc.player.getXRot(), mlResult[0], mlResult[1]);
+                    rawRotations[0] = mlResult[0];
+                    rawRotations[1] = mlResult[1];
                     silentSpeed = mlResult[2] * aimSpeed.getValue().floatValue();
                 } else {
-                    finalRotations = targeting.applyGCDMouseFix(mc.player.getYRot(), mc.player.getXRot(), rawRotations[0], rawRotations[1]);
                     silentSpeed = aimSpeed.getValue().floatValue();
                 }
 
-                if (mode.getValue() == Mode.SILENT) {
-                    silentSpeed = 10.0f;
-                }
-                RotationHandler.setSilent(finalRotations[0], finalRotations[1], silentSpeed);
+                RotationHandler.setSilent(rawRotations[0], rawRotations[1], silentSpeed, RotationHandler.PRIORITY_HIGHEST);
 
                 float silentYaw = RotationHandler.getSilentYaw();
                 float silentPitch = RotationHandler.getSilentPitch();
                 float yawDeviation = Math.abs(RotationHandler.getAngleDifference(silentYaw, rawRotations[0]));
                 float pitchDeviation = Math.abs(silentPitch - rawRotations[1]);
 
-                boolean aimed = (yawDeviation <= 55.0f && pitchDeviation <= 55.0f) || silentSpeed >= 9.9f || mode.getValue() == Mode.SILENT;
+                boolean aimed = (yawDeviation <= 55.0f && pitchDeviation <= 55.0f) || silentSpeed >= 9.9f;
                 if (!aimed) {
                     return;
                 }

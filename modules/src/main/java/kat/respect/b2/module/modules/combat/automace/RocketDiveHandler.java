@@ -163,11 +163,7 @@ public class RocketDiveHandler {
                 resetDive(true);
                 return;
             }
-            if (parent.getMode().getValue() == AutoMace.Mode.SILENT) {
-                RotationHandler.setSilent(mc.player.getYRot(), DIVE_RECOVERY_PITCH, 10.0f);
-            } else {
-                mc.player.setXRot(DIVE_RECOVERY_PITCH);
-            }
+            applyClimbPitch();
             if (mc.player.getY() >= climbHeight() || now - diveLastFireworkTime < parent.getRocketFireworkDelay().getValue().longValue()) {
                 if (mc.player.getY() >= climbHeight()) {
                     diveFallStartY = mc.player.getY();
@@ -313,16 +309,42 @@ public class RocketDiveHandler {
     }
 
     private boolean boostUp(long now) {
-        if (parent.getMode().getValue() == AutoMace.Mode.SILENT) {
-            RotationHandler.setSilent(mc.player.getYRot(), DIVE_RECOVERY_PITCH, 10.0f);
-        } else {
-            mc.player.setXRot(DIVE_RECOVERY_PITCH);
-        }
+        applyClimbPitch();
 
         if (parent.getRocketJuice().getValue() && now < rocketJuiceUntil) {
             return true;
         }
         return useFirework(now);
+    }
+
+    private void applyClimbPitch() {
+        if (mc.player == null) return;
+        if (parent.getMode().getValue() == AutoMace.Mode.SILENT) {
+            float currentYaw = RotationHandler.isSilentActive() ? RotationHandler.getSilentYaw() : mc.player.getYRot();
+            RotationHandler.setSilent(currentYaw, DIVE_RECOVERY_PITCH, 6.0f, RotationHandler.PRIORITY_HIGHEST);
+        } else {
+            float currentPitch = mc.player.getXRot();
+            float pitchDiff = DIVE_RECOVERY_PITCH - currentPitch;
+            float maxStep = 25.0f;
+            float step = Mth.clamp(pitchDiff, -maxStep, maxStep);
+            float targetPitch = currentPitch + step;
+            float[] gcdRot = applyGCD(mc.player.getYRot(), currentPitch, mc.player.getYRot(), targetPitch);
+            mc.player.setXRot(gcdRot[1]);
+            mc.player.xRotO = gcdRot[1];
+        }
+    }
+
+    private float[] applyGCD(float currentYaw, float currentPitch, float targetYaw, float targetPitch) {
+        float gcd = 0.05f;
+        if (mc.options != null && mc.options.sensitivity() != null) {
+            float sens = mc.options.sensitivity().get().floatValue() * 0.6F + 0.2F;
+            gcd = sens * sens * sens * 1.2F;
+            if (gcd < 0.001f) gcd = 0.001f;
+        }
+        float finalYaw = currentYaw + Math.round((targetYaw - currentYaw) / gcd) * gcd;
+        float finalPitch = currentPitch + Math.round((targetPitch - currentPitch) / gcd) * gcd;
+        finalPitch = Mth.clamp(finalPitch, -90.0F, 90.0F);
+        return new float[]{finalYaw, finalPitch};
     }
 
     private double climbHeight() {
@@ -386,6 +408,18 @@ public class RocketDiveHandler {
         long now = System.currentTimeMillis();
         if (now - diveLastAttackTime < parent.getRocketAttackDelay().getValue().longValue()) {
             return false;
+        }
+        if (entity instanceof LivingEntity living && mc.player != null) {
+            float[] aim = kat.respect.b2.module.modules.combat.HitFlick.calculateAim(mc.player, living);
+            if (parent.getMode().getValue() == AutoMace.Mode.SILENT) {
+                RotationHandler.setSilent(aim[0], aim[1], 10.0f, RotationHandler.PRIORITY_HIGHEST);
+            } else {
+                float[] gcd = applyGCD(mc.player.getYRot(), mc.player.getXRot(), aim[0], aim[1]);
+                mc.player.setYRot(gcd[0]);
+                mc.player.setXRot(gcd[1]);
+                mc.player.yRotO = gcd[0];
+                mc.player.xRotO = gcd[1];
+            }
         }
         parent.executeAttack(entity);
         diveLastAttackTime = now;
@@ -503,7 +537,12 @@ public class RocketDiveHandler {
     }
 
     private void snapTo(Entity entity) {
-        float[] rotation = rotationTo(diveAimPoint(entity));
+        float[] rotation;
+        if (entity instanceof LivingEntity living && parent.getRocketAimOffset().getValue() <= 0.0) {
+            rotation = kat.respect.b2.module.modules.combat.HitFlick.calculateAim(mc.player, living);
+        } else {
+            rotation = rotationTo(diveAimPoint(entity));
+        }
         if (parent.getRocketPathfind().getValue()) {
             rotation = steerAroundBlocks(rotation);
         }
@@ -515,12 +554,13 @@ public class RocketDiveHandler {
         float newYaw = mc.player.getYRot() + yawDiff * blend;
         float newPitch = Mth.clamp(mc.player.getXRot() + pitchDiff * blend, -90.0F, 90.0F);
         if (parent.getMode().getValue() == AutoMace.Mode.SILENT) {
-            RotationHandler.setSilent(newYaw, newPitch, 10.0f);
+            RotationHandler.setSilent(newYaw, newPitch, 10.0f, RotationHandler.PRIORITY_HIGHEST);
         } else {
-            mc.player.setYRot(newYaw);
-            mc.player.setXRot(newPitch);
-            mc.player.yRotO = newYaw;
-            mc.player.xRotO = newPitch;
+            float[] gcdRot = applyGCD(mc.player.getYRot(), mc.player.getXRot(), newYaw, newPitch);
+            mc.player.setYRot(gcdRot[0]);
+            mc.player.setXRot(gcdRot[1]);
+            mc.player.yRotO = gcdRot[0];
+            mc.player.xRotO = gcdRot[1];
         }
         diveLastAimTime = now;
     }

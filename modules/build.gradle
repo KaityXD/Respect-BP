@@ -32,6 +32,7 @@ def moduleMains = [
         'client.clickgui'           : 'kat.respect.b2.module.modules.client.ClickGUI',
         'client.arraylists'         : 'kat.respect.b2.module.modules.client.ArrayLists',
         'combat.killaura'           : 'kat.respect.b2.module.modules.combat.KillAura',
+        'combat.silentaura'         : 'kat.respect.b2.module.modules.combat.SilentAura',
         'combat.aimassist'          : 'kat.respect.b2.module.modules.combat.AimAssist',
         'combat.antibot'            : 'kat.respect.b2.module.modules.combat.AntiBot',
         'combat.triggerbot'         : 'kat.respect.b2.module.modules.combat.TriggerBot',

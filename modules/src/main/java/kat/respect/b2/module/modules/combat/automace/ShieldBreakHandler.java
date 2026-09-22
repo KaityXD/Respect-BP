@@ -35,6 +35,29 @@ public class ShieldBreakHandler {
         this.slamTimer = 0L;
     }
 
+    private void alignRotation(Entity target) {
+        if (target instanceof LivingEntity living && mc.player != null) {
+            float[] aim = kat.respect.b2.module.modules.combat.HitFlick.calculateAim(mc.player, living);
+            if (parent.getMode().getValue() == AutoMace.Mode.SILENT) {
+                kat.respect.b2.util.RotationHandler.setSilent(aim[0], aim[1], 10.0f, kat.respect.b2.util.RotationHandler.PRIORITY_HIGHEST);
+            } else {
+                float gcd = 0.05f;
+                if (mc.options != null && mc.options.sensitivity() != null) {
+                    float sens = mc.options.sensitivity().get().floatValue() * 0.6F + 0.2F;
+                    gcd = sens * sens * sens * 1.2F;
+                    if (gcd < 0.001f) gcd = 0.001f;
+                }
+                float finalYaw = mc.player.getYRot() + Math.round((aim[0] - mc.player.getYRot()) / gcd) * gcd;
+                float finalPitch = mc.player.getXRot() + Math.round((aim[1] - mc.player.getXRot()) / gcd) * gcd;
+                finalPitch = net.minecraft.util.Mth.clamp(finalPitch, -90.0F, 90.0F);
+                mc.player.setYRot(finalYaw);
+                mc.player.setXRot(finalPitch);
+                mc.player.yRotO = finalYaw;
+                mc.player.xRotO = finalPitch;
+            }
+        }
+    }
+
     public boolean handleShieldBreak(Entity target, double fallDist) {
         if (mc.gameMode == null || mc.player == null) return false;
 
@@ -46,6 +69,7 @@ public class ShieldBreakHandler {
                 if (slamState == 0) {
                     if (parent.getSavedSlot() == -1) parent.setSavedSlot(PacketUtils.getSelectedSlot());
                     PacketUtils.setSelectedSlot(axeSlot);
+                    alignRotation(target);
                     parent.executeAttack(target);
 
                     slamState = 1;
@@ -53,6 +77,7 @@ public class ShieldBreakHandler {
 
                     if (parent.getFastStunSlam().getValue()) {
                         switchToAppropriateMace(fallDist);
+                        alignRotation(target);
                         parent.executeAttack(target);
                         slamState = 2;
                         parent.registerMaceHit();
@@ -61,6 +86,7 @@ public class ShieldBreakHandler {
                 } else if (slamState == 1) {
                     if (System.currentTimeMillis() - slamTimer >= parent.getStunSlamDelay().getValue().longValue()) {
                         switchToAppropriateMace(fallDist);
+                        alignRotation(target);
                         parent.executeAttack(target);
                         slamState = 2;
                         parent.registerMaceHit();
@@ -76,10 +102,10 @@ public class ShieldBreakHandler {
             if (parent.getSavedSlot() == -1) parent.setSavedSlot(PacketUtils.getSelectedSlot());
             if (parent.getAutoSwitch().getValue()) switchToAppropriateMace(fallDist);
 
+            alignRotation(target);
             int clicks = (int) (parent.getDrainClicks().getMinValue() + Math.random() * (parent.getDrainClicks().getMaxValue() - parent.getDrainClicks().getMinValue()));
             for (int i = 0; i < clicks; i++) {
-                mc.gameMode.attack(mc.player, target);
-                mc.player.swing(InteractionHand.MAIN_HAND);
+                parent.executeAttack(target);
             }
             parent.registerMaceHit();
             return true;

@@ -53,6 +53,8 @@ public final class CrystalAura extends Module {
             "Coordinate target selection and attacks with KillAura", true);
     public final BooleanSetting knockbackNetherite = new BooleanSetting("KB Netherite",
             "Attack full netherite targets with knockback sword before placing obsidian", true);
+    public final BooleanSetting meleeAttack = new BooleanSetting("Melee Attack",
+            "Attack target with weapon when in reach between crystal actions", true);
 
     private final CrystalAuraPlacementSubModule autoSubModule = new CrystalAuraPlacementSubModule(this);
     private final CrystalAuraTargetSubModule manualSubModule = new CrystalAuraTargetSubModule(this);
@@ -83,6 +85,7 @@ public final class CrystalAura extends Module {
         autoSubModule.attackColorSetting.setVisibility(() -> mode.isMode("Auto") && autoSubModule.showTarget.getValue());
         killauraSync.setVisibility(() -> mode.isMode("Auto"));
         knockbackNetherite.setVisibility(() -> mode.isMode("Auto"));
+        meleeAttack.setVisibility(() -> mode.isMode("Auto"));
 
         manualSubModule.aimSpeed.setVisibility(() -> mode.isMode("Manual"));
         manualSubModule.antiSuicide.setVisibility(() -> mode.isMode("Manual"));
@@ -100,7 +103,7 @@ public final class CrystalAura extends Module {
                 autoSubModule.activationDelay, autoSubModule.antiSuicide, autoSubModule.maxSelfDamage, autoSubModule.autoObsidian,
                 autoSubModule.optimizationMode, autoSubModule.rapidMinEfficiency, autoSubModule.predictAttackVelocity,
                 autoSubModule.centerScreen, autoSubModule.showTarget, autoSubModule.targetColor, autoSubModule.attackColorSetting,
-                killauraSync, knockbackNetherite,
+                killauraSync, knockbackNetherite, meleeAttack,
                 // Manual mode settings
                 manualSubModule.aimSpeed, manualSubModule.antiSuicide, manualSubModule.maxSelfDamage,
                 manualSubModule.delay, manualSubModule.optimizationMode, manualSubModule.placeObsidian, manualSubModule.showTargetBlock
@@ -431,6 +434,17 @@ public final class CrystalAura extends Module {
                 if (EnchantmentHelper.getItemEnchantmentLevel(holder, stack) > 0) {
                     return slot;
                 }
+            }
+        }
+        return -1;
+    }
+
+    public static int findWeaponSlot(LivingEntity player) {
+        if (player == null) return -1;
+        for (int slot = 0; slot < 9; slot++) {
+            ItemStack stack = ((net.minecraft.world.entity.player.Player) player).getInventory().getItem(slot);
+            if (!stack.isEmpty() && (stack.is(net.minecraft.tags.ItemTags.SWORDS) || stack.is(net.minecraft.tags.ItemTags.AXES) || stack.is(Items.MACE))) {
+                return slot;
             }
         }
         return -1;

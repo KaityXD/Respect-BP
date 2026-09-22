@@ -9,8 +9,10 @@ import kat.respect.b2.event.events.PacketEvent;
 import kat.respect.b2.event.events.Render3DEvent;
 import kat.respect.b2.event.events.TickEvent;
 import kat.respect.b2.friend.FriendManager;
+import kat.respect.b2.module.ModuleManager;
 import kat.respect.b2.module.modules.combat.CrystalAura;
 import kat.respect.b2.module.modules.combat.KillAura;
+import kat.respect.b2.module.modules.combat.SilentAura;
 import kat.respect.b2.module.setting.BooleanSetting;
 import kat.respect.b2.module.setting.ColorSetting;
 import kat.respect.b2.module.setting.ModeSetting;
@@ -270,11 +272,19 @@ public class CrystalAuraPlacementSubModule {
         if (this.parent.shouldPause()) {
             return;
         }
-        if (this.parent.killauraSync.getValue() && KillAura.target != null && this.isValidTarget(KillAura.target, player)) {
-            this.target = KillAura.target;
-            this.rememberTarget(this.target);
-            TargetSync.set(this.target);
-            return;
+        if (this.parent.killauraSync.getValue()) {
+            if (KillAura.target != null && this.isValidTarget(KillAura.target, player)) {
+                this.target = KillAura.target;
+                this.rememberTarget(this.target);
+                TargetSync.set(this.target);
+                return;
+            }
+            if (SilentAura.target != null && this.isValidTarget(SilentAura.target, player)) {
+                this.target = SilentAura.target;
+                this.rememberTarget(this.target);
+                TargetSync.set(this.target);
+                return;
+            }
         }
 
         List<LivingEntity> candidates = new ArrayList<>();
@@ -358,6 +368,34 @@ public class CrystalAuraPlacementSubModule {
                     player.swing(InteractionHand.MAIN_HAND);
                     this.lastKnockbackAttackTime = now;
                     return;
+                }
+            }
+        }
+
+        // Melee attack target with weapon if KillAura / SilentAura is not active
+        if (this.parent.meleeAttack.getValue() && this.target != null) {
+            double dist = player.distanceTo(this.target);
+            if (dist <= 3.8) {
+                KillAura ka = (KillAura) ModuleManager.INSTANCE.getModule(KillAura.class);
+                SilentAura sa = (SilentAura) ModuleManager.INSTANCE.getModule(SilentAura.class);
+                boolean auraActive = (ka != null && ka.isEnabled()) || (sa != null && sa.isEnabled());
+                if (!auraActive && player.getAttackStrengthScale(0.5f) >= 0.95f) {
+                    int weaponSlot = CrystalAura.findWeaponSlot(player);
+                    if (weaponSlot != -1) {
+                        Vec3 targetCenter = this.target.getEyePosition();
+                        RotationAngles rots = RotationVectorMath.calculateRotation(player.getEyePosition(), targetCenter, player.getYRot(), false);
+                        RotationHandler.setSilent(rots.getYaw(), rots.getPitch(), this.aimSpeed.getValue().floatValue(), RotationHandler.PRIORITY_HIGH);
+                        if (player.getInventory().getSelectedSlot() != weaponSlot) {
+                            if (this.previousSlot == -1) {
+                                this.previousSlot = player.getInventory().getSelectedSlot();
+                            }
+                            player.getInventory().setSelectedSlot(weaponSlot);
+                        }
+                        if (mc.gameMode != null) {
+                            mc.gameMode.attack(player, this.target);
+                            player.swing(InteractionHand.MAIN_HAND);
+                        }
+                    }
                 }
             }
         }

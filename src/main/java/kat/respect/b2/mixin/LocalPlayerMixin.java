@@ -138,6 +138,10 @@ public class LocalPlayerMixin {
             RotationHandler.setSilent(event.getYaw(), event.getPitch(), 10.0F);
         }
 
+        if (!RotationHandler.isRotationSetThisTick()) {
+            RotationHandler.updateDecayReturn(player);
+        }
+
         if (RotationHandler.isSilentActive() && player.input != null) {
             float forward = (player.input.keyPresses.forward() ? 1.0f : 0.0f) - (player.input.keyPresses.backward() ? 1.0f : 0.0f);
             float strafe = (player.input.keyPresses.left() ? 1.0f : 0.0f) - (player.input.keyPresses.right() ? 1.0f : 0.0f);

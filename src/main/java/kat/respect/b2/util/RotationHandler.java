@@ -60,6 +60,12 @@ public class RotationHandler {
         }
     }
 
+    public static boolean isRotationSetThisTick() {
+        synchronized (silentActive) {
+            return rotationSetThisTick;
+        }
+    }
+
     public static float getSilentYaw() {
         synchronized (silentActive) {
             return silentYaw;
@@ -178,52 +184,117 @@ public class RotationHandler {
         }
     }
 
+    private static boolean isReturning = false;
+    private static int returningTicks = 0;
+
+    public static boolean isReturning() {
+        synchronized (silentActive) {
+            return isReturning;
+        }
+    }
+
     public static void startTick() {
         synchronized (silentActive) {
-            if (silentActive.get() && !setThisGameTick) {
-
-                silentActive.set(false);
-                silentHeld = false;
-                hasLast = false;
-                hasCorrectionDelta = false;
-                setThisGameTick = false;
-                correctionDeltaYaw = 0f;
-                rotationSetThisTick = false;
-                yawVelocity = 0.0F;
-                pitchVelocity = 0.0F;
-            }
             setThisGameTick = false;
             rotationSetThisTick = false;
             activePriority = 0;
         }
     }
 
-    public static void endTick() {
+    public static void updateDecayReturn(LocalPlayer player) {
         synchronized (silentActive) {
-            if (!rotationSetThisTick) {
-                if (silentActive.get()) {
-                    Minecraft mc = Minecraft.getInstance();
-                    if (mc.player != null) {
-                        float currentVisual = mc.player.getYRot();
-                        float continuousVisual = silentYaw + getAngleDifference(currentVisual, silentYaw);
-                        PlayerMouseRotationApplier.setLocalPlayerRotation(mc.player, continuousVisual, mc.player.getXRot());
-                    }
-                }
+            if (player == null) return;
+
+            if (rotationSetThisTick) {
+                isReturning = false;
+                returningTicks = 0;
+                return;
+            }
+
+            if (!silentActive.get() && !isReturning && !hasLast) {
+                return;
+            }
+
+            float targetYaw = player.getYRot();
+            float targetPitch = player.getXRot();
+
+            float yawDiff = getAngleDifference(targetYaw, silentYaw);
+            float pitchDiff = targetPitch - silentPitch;
+            float totalDelta = (float) Math.sqrt(yawDiff * yawDiff + pitchDiff * pitchDiff);
+
+            if (totalDelta < 1.5f || returningTicks > 12) {
+                isReturning = false;
+                returningTicks = 0;
                 silentActive.set(false);
                 silentHeld = false;
                 hasLast = false;
                 hasCorrectionDelta = false;
                 correctionDeltaYaw = 0f;
-                rotationSetThisTick = false;
-                activePriority = 0;
-                yawVelocity = 0.0F;
-                pitchVelocity = 0.0F;
+                yawVelocity = 0.0f;
+                pitchVelocity = 0.0f;
                 renderInitialized = false;
-            } else {
-                silentActive.set(false);
-                hasCorrectionDelta = false;
-                correctionDeltaYaw = 0f;
+                return;
             }
+
+            isReturning = true;
+            returningTicks++;
+
+            float maxStep = Math.max(8.0f, Math.min(24.0f, totalDelta * 0.35f));
+            float stepYaw = Mth.clamp(yawDiff, -maxStep, maxStep);
+            float stepPitch = Mth.clamp(pitchDiff, -maxStep, maxStep);
+
+            Minecraft mc = Minecraft.getInstance();
+            float gcd = 0.05f;
+            if (mc.options != null && mc.options.sensitivity() != null) {
+                float sens = mc.options.sensitivity().get().floatValue() * 0.6f + 0.2f;
+                gcd = sens * sens * sens * 1.2f;
+                if (gcd < 0.001f) gcd = 0.001f;
+            }
+
+            float yawGridDiff = Math.round(stepYaw / gcd) * gcd;
+            float pitchGridDiff = Math.round(stepPitch / gcd) * gcd;
+
+            float previousYaw = silentYaw;
+            float previousPitch = silentPitch;
+
+            silentYaw = previousYaw + yawGridDiff;
+            silentPitch = Mth.clamp(previousPitch + pitchGridDiff, -90.0f, 90.0f);
+            lastYaw = silentYaw;
+            lastPitch = silentPitch;
+
+            correctionDeltaYaw = getAngleDifference(silentYaw, player.getYRot());
+            hasCorrectionDelta = true;
+            silentActive.set(true);
+
+            if (renderInitialized) {
+                prevRenderYaw = renderYaw;
+                prevRenderPitch = renderPitch;
+                float renderYawDiff = getAngleDifference(silentYaw, renderYaw);
+                float renderPitchDiff = silentPitch - renderPitch;
+                renderYaw += renderYawDiff * 0.4f;
+                renderPitch += renderPitchDiff * 0.4f;
+            }
+        }
+    }
+
+    public static void endTick() {
+        synchronized (silentActive) {
+            if (!rotationSetThisTick) {
+                if (!isReturning) {
+                    silentActive.set(false);
+                    silentHeld = false;
+                    hasLast = false;
+                    hasCorrectionDelta = false;
+                    correctionDeltaYaw = 0f;
+                    activePriority = 0;
+                    yawVelocity = 0.0F;
+                    pitchVelocity = 0.0F;
+                    renderInitialized = false;
+                }
+            } else {
+                activePriority = 0;
+            }
+            rotationSetThisTick = false;
         }
     }
 
@@ -364,14 +435,8 @@ public class RotationHandler {
 
     public static void clearSilent() {
         synchronized (silentActive) {
-            if (silentActive.get()) {
-                Minecraft mc = Minecraft.getInstance();
-                if (mc.player != null) {
-                    float currentVisual = mc.player.getYRot();
-                    float continuousVisual = silentYaw + getAngleDifference(currentVisual, silentYaw);
-                    PlayerMouseRotationApplier.setLocalPlayerRotation(mc.player, continuousVisual, mc.player.getXRot());
-                }
-            }
+            isReturning = false;
+            returningTicks = 0;
             silentActive.set(false);
             silentHeld = false;
             hasLast = false;
