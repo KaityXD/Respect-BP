@@ -1,438 +1,497 @@
 package kat.respect.b2.module.modules.combat;
 
 import kat.respect.b2.event.EventHandler;
-import kat.respect.b2.event.events.PacketEvent;
-import kat.respect.b2.event.events.Render3DEvent;
 import kat.respect.b2.event.events.TickEvent;
+import kat.respect.b2.friend.FriendManager;
+import kat.respect.b2.mixin.IMinecraftAccessor;
 import kat.respect.b2.module.Category;
 import kat.respect.b2.module.Module;
 import kat.respect.b2.module.ModuleManager;
-import kat.respect.b2.module.modules.combat.crystalaura.*;
-import kat.respect.b2.module.modules.render.FreeCam;
-import kat.respect.b2.module.setting.ModeSetting;
-import kat.respect.b2.rotation.RotationControlClaim;
-import kat.respect.b2.rotation.RotationManager;
-import net.minecraft.core.component.DataComponents;
-import net.minecraft.core.registries.Registries;
+import kat.respect.b2.module.modules.misc.Teams;
+import kat.respect.b2.module.setting.BooleanSetting;
+import kat.respect.b2.module.setting.NumberSetting;
+import kat.respect.b2.util.PacketUtil;
+import kat.respect.b2.util.RotationHandler;
+import kat.respect.b2.util.RotationUtil;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.util.Mth;
-import net.minecraft.world.effect.MobEffectInstance;
-import net.minecraft.world.effect.MobEffects;
-import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EquipmentSlot;
-import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.ProjectileUtil;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.item.enchantment.Enchantment;
-import net.minecraft.world.item.enchantment.Enchantments;
-import net.minecraft.world.item.enchantment.ItemEnchantments;
 import net.minecraft.world.level.ClipContext;
-import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
-import kat.respect.b2.event.events.MotionEvent;
-import kat.respect.b2.module.setting.BooleanSetting;
-import kat.respect.b2.util.RotationHandler;
-import net.minecraft.core.BlockPos;
-import net.minecraft.core.Holder;
-import net.minecraft.world.item.enchantment.EnchantmentHelper;
-import java.util.Optional;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
-public final class CrystalAura extends Module {
+/**
+ * Ported from marlowwwclient (com.eclipseware.imnotcheatingyouare.client.module.impl.CrystalAura).
+ * Advanced crystal aura with anti-suicide calculation, auto-obsidian support,
+ * silent rotations, and silent slot swapping.
+ */
+public class CrystalAura extends Module {
 
-    private final ModeSetting mode = new ModeSetting("Mode",
-            "Auto - Automatically finds targets and places/breaks crystals\nManual - Hold right-click on obsidian with crystal to place and break crystals",
-            "Auto", "Auto", "Manual");
+    private final NumberSetting range = new NumberSetting("Range", "Maximum attack and place range", 1.0, 4.5, 6.0, 0.1);
+    private final NumberSetting placeDelay = new NumberSetting("Place Delay", "Ticks between placing crystals or obsidian", 0.0, 1.0, 10.0, 1.0);
+    private final NumberSetting breakDelay = new NumberSetting("Break Delay", "Ticks between attacking end crystals", 0.0, 1.0, 10.0, 1.0);
+    private final BooleanSetting silentAim = new BooleanSetting("Silent Aim", "Silently rotate towards targets and crystals", true);
+    private final BooleanSetting smoothAim = new BooleanSetting("Smooth Aim", "Interpolate angles towards targets instead of instant snapping", true);
+    private final NumberSetting aimSpeed = new NumberSetting("Aim Speed", "Rotation speed degrees per tick", 1.0, 45.0, 180.0, 1.0);
+    private final BooleanSetting antiSuicide = new BooleanSetting("Anti-Suicide", "Prevent attacks and placements that would deal lethal damage", true);
+    private final BooleanSetting requireHeld = new BooleanSetting("Require Held", "Only operate when holding end crystals", false);
+    private final NumberSetting facePlace = new NumberSetting("Face Place Threshold", "Target health threshold below which self damage safety checks are bypassed", 1.0, 10.0, 20.0, 0.5);
+    private final BooleanSetting silentSwap = new BooleanSetting("Silent Swap", "Swap to crystals/obsidian and immediately switch back next tick", true);
+    private final BooleanSetting excludeBedrock = new BooleanSetting("Exclude Bedrock", "Do not consider bedrock blocks valid for crystal placement", false);
 
-    public final BooleanSetting killauraSync = new BooleanSetting("KillAura Sync",
-            "Coordinate target selection and attacks with KillAura", true);
-    public final BooleanSetting knockbackNetherite = new BooleanSetting("KB Netherite",
-            "Attack full netherite targets with knockback sword before placing obsidian", true);
+    private int placeTicks = 0;
+    private int breakTicks = 0;
+    private int deferredRevertSlot = -1;
+    private Player currentTarget = null;
 
-    private final CrystalAuraPlacementSubModule autoSubModule = new CrystalAuraPlacementSubModule(this);
-    private final CrystalAuraTargetSubModule manualSubModule = new CrystalAuraTargetSubModule(this);
-    private final RotationControlClaim rotationClaim = RotationManager.INSTANCE.rotationControlClaim;
+    private final Map<BlockPos, Long> recentObby = new HashMap<>();
 
     public CrystalAura() {
-        super("CrystalAura", "Automatically places crystals on obsidian and breaks them for you.", Category.COMBAT);
+        super("CrystalAura", "Advanced Crystal Aura with Anti-Suicide and Auto-Obsidian.", Category.COMBAT);
 
-        // Visibility bindings based on Mode
-        autoSubModule.targetMode.setVisibility(() -> mode.isMode("Auto"));
-        autoSubModule.targetPlayers.setVisibility(() -> mode.isMode("Auto"));
-        autoSubModule.targetMobs.setVisibility(() -> mode.isMode("Auto"));
-        autoSubModule.targetPassives.setVisibility(() -> mode.isMode("Auto"));
-        autoSubModule.range.setVisibility(() -> mode.isMode("Auto"));
-        autoSubModule.maxAngle.setVisibility(() -> mode.isMode("Auto"));
-        autoSubModule.aimSpeed.setVisibility(() -> mode.isMode("Auto"));
-        autoSubModule.minEfficiency.setVisibility(() -> mode.isMode("Auto"));
-        autoSubModule.activationDelay.setVisibility(() -> mode.isMode("Auto"));
-        autoSubModule.antiSuicide.setVisibility(() -> mode.isMode("Auto"));
-        autoSubModule.maxSelfDamage.setVisibility(() -> mode.isMode("Auto"));
-        autoSubModule.autoObsidian.setVisibility(() -> mode.isMode("Auto"));
-        autoSubModule.optimizationMode.setVisibility(() -> mode.isMode("Auto"));
-        autoSubModule.rapidMinEfficiency.setVisibility(() -> mode.isMode("Auto") && autoSubModule.optimizationMode.isMode("Rapid fire"));
-        autoSubModule.predictAttackVelocity.setVisibility(() -> mode.isMode("Auto"));
-        autoSubModule.centerScreen.setVisibility(() -> mode.isMode("Auto"));
-        autoSubModule.showTarget.setVisibility(() -> mode.isMode("Auto"));
-        autoSubModule.targetColor.setVisibility(() -> mode.isMode("Auto") && autoSubModule.showTarget.getValue());
-        autoSubModule.attackColorSetting.setVisibility(() -> mode.isMode("Auto") && autoSubModule.showTarget.getValue());
-        killauraSync.setVisibility(() -> mode.isMode("Auto"));
-        knockbackNetherite.setVisibility(() -> mode.isMode("Auto"));
-
-        manualSubModule.aimSpeed.setVisibility(() -> mode.isMode("Manual"));
-        manualSubModule.antiSuicide.setVisibility(() -> mode.isMode("Manual"));
-        manualSubModule.maxSelfDamage.setVisibility(() -> mode.isMode("Manual"));
-        manualSubModule.delay.setVisibility(() -> mode.isMode("Manual"));
-        manualSubModule.optimizationMode.setVisibility(() -> mode.isMode("Manual"));
-        manualSubModule.placeObsidian.setVisibility(() -> mode.isMode("Manual"));
-        manualSubModule.showTargetBlock.setVisibility(() -> mode.isMode("Manual"));
+        aimSpeed.setVisibility(smoothAim::getValue);
+        facePlace.setVisibility(antiSuicide::getValue);
 
         addSettings(
-                mode,
-                // Auto mode settings
-                autoSubModule.targetMode, autoSubModule.targetPlayers, autoSubModule.targetMobs, autoSubModule.targetPassives,
-                autoSubModule.range, autoSubModule.maxAngle, autoSubModule.aimSpeed, autoSubModule.minEfficiency,
-                autoSubModule.activationDelay, autoSubModule.antiSuicide, autoSubModule.maxSelfDamage, autoSubModule.autoObsidian,
-                autoSubModule.optimizationMode, autoSubModule.rapidMinEfficiency, autoSubModule.predictAttackVelocity,
-                autoSubModule.centerScreen, autoSubModule.showTarget, autoSubModule.targetColor, autoSubModule.attackColorSetting,
-                killauraSync, knockbackNetherite,
-                // Manual mode settings
-                manualSubModule.aimSpeed, manualSubModule.antiSuicide, manualSubModule.maxSelfDamage,
-                manualSubModule.delay, manualSubModule.optimizationMode, manualSubModule.placeObsidian, manualSubModule.showTargetBlock
+                range, placeDelay, breakDelay, silentAim, smoothAim, aimSpeed,
+                antiSuicide, requireHeld, facePlace, silentSwap, excludeBedrock
         );
-
-        this.rotationClaim.setPriority(this, 6);
     }
 
     @Override
     protected void onEnable() {
         super.onEnable();
-        this.rotationClaim.setPriority(this, 6);
-        if (mode.isMode("Auto")) {
-            autoSubModule.onEnable();
-        } else {
-            manualSubModule.onEnable();
-        }
+        placeTicks = 0;
+        breakTicks = 0;
+        deferredRevertSlot = -1;
+        currentTarget = null;
+        recentObby.clear();
     }
 
     @Override
     protected void onDisable() {
         super.onDisable();
-        autoSubModule.onDisable();
-        manualSubModule.onDisable();
-        this.rotationClaim.release(this);
+        recentObby.clear();
+        currentTarget = null;
+        if (deferredRevertSlot != -1) {
+            PacketUtil.setSelectedSlot(deferredRevertSlot);
+            deferredRevertSlot = -1;
+        }
         RotationHandler.clearSilent();
     }
 
-    public boolean isAutoMode() {
-        return mode.isMode("Auto");
+    public boolean isActivelyWorking() {
+        return isEnabled() && currentTarget != null;
     }
 
-    public boolean shouldPause() {
-        FreeCam freecam = ModuleManager.INSTANCE.getModule(FreeCam.class);
-        return (freecam != null && freecam.isEnabled())
-                || (this.rotationClaim.isBlockedFor(this) && !this.rotationClaim.acquire(this, true));
-    }
-
-    public boolean isObsidian(ItemStack itemStack) {
-        return !itemStack.isEmpty() && itemStack.is(Items.OBSIDIAN);
-    }
-
-    public boolean isEndCrystal(ItemStack itemStack) {
-        return !itemStack.isEmpty() && itemStack.is(Items.END_CRYSTAL);
-    }
-
-    public boolean isCrystalBaseBlock(BlockState blockState) {
-        if (blockState == null) return false;
-        return blockState.is(Blocks.OBSIDIAN) || blockState.is(Blocks.BEDROCK) || blockState.is(Blocks.CRYING_OBSIDIAN);
-    }
-
-    public int findObsidianSlot(LivingEntity player) {
-        if (player == null) return -1;
-        for (int slot = 0; slot < 9; slot++) {
-            ItemStack stack = ((net.minecraft.world.entity.player.Player) player).getInventory().getItem(slot);
-            if (this.isObsidian(stack)) {
-                return slot;
-            }
-        }
-        return -1;
-    }
-
-    public int findCrystalSlot(LivingEntity player) {
-        if (player == null) return -1;
-        for (int slot = 0; slot < 9; slot++) {
-            ItemStack stack = ((net.minecraft.world.entity.player.Player) player).getInventory().getItem(slot);
-            if (this.isEndCrystal(stack)) {
-                return slot;
-            }
-        }
-        return -1;
-    }
-
-    public int countCrystalsInHotbar(LivingEntity player) {
-        if (player == null) return 0;
-        int count = 0;
-        for (int slot = 0; slot < 9; slot++) {
-            ItemStack stack = ((net.minecraft.world.entity.player.Player) player).getInventory().getItem(slot);
-            if (this.isEndCrystal(stack)) {
-                count += stack.getCount();
-            }
-        }
-        return count;
-    }
-
-    public static float reduceDamageByArmor(float damage, float armor, float armorToughness) {
-        float toughnessScale = 2.0f + armorToughness / 4.0f;
-        float effectiveArmor = Mth.clamp(armor - damage / toughnessScale, armor * 0.2f, 20.0f);
-        return damage * (1.0f - effectiveArmor / 25.0f);
-    }
-
-    public static float reduceDamageByBlastProtection(float damage, float protectionLevel) {
-        float clampedProtection = Mth.clamp(protectionLevel, 0.0f, 20.0f);
-        return damage * (1.0f - clampedProtection / 25.0f);
-    }
-
-    public static float getBlastProtectionLevel(LivingEntity entity) {
-        int protectionLevel = 0;
-        EquipmentSlot[] armorSlots = new EquipmentSlot[]{EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
-        for (EquipmentSlot slot : armorSlots) {
-            ItemStack armor = entity.getItemBySlot(slot);
-            if (armor.isEmpty()) continue;
-            ItemEnchantments ench = armor.get(DataComponents.ENCHANTMENTS);
-            if (ench == null) continue;
-            for (var entry : ench.entrySet()) {
-                if (entry.getKey().is(Enchantments.PROTECTION)) {
-                    protectionLevel += entry.getIntValue();
-                } else if (entry.getKey().is(Enchantments.BLAST_PROTECTION)) {
-                    protectionLevel += 2 * entry.getIntValue();
-                }
-            }
-        }
-        return protectionLevel;
-    }
-
-    protected float applyArmorReduction(LivingEntity player, float damage) {
-        float armor = (float) player.getAttributeValue(Attributes.ARMOR);
-        float toughness = (float) player.getAttributeValue(Attributes.ARMOR_TOUGHNESS);
-        return reduceDamageByArmor(damage, armor, toughness);
-    }
-
-    protected float applyPotionAndEnchantmentReductions(LivingEntity player, float damage) {
-        MobEffectInstance resistance = player.getEffect(MobEffects.RESISTANCE);
-        if (resistance != null) {
-            int resistanceReduction = (resistance.getAmplifier() + 1) * 5;
-            int remainingPercent = 25 - resistanceReduction;
-            damage = Math.max(damage * (float) remainingPercent / 25.0f, 0.0f);
-        }
-        if (damage <= 0.0f) {
-            return 0.0f;
-        }
-        float blastProtection = getBlastProtectionLevel(player);
-        if (blastProtection > 0.0f) {
-            damage = reduceDamageByBlastProtection(damage, blastProtection);
-        }
-        return damage;
-    }
-
-    public float applyDamageReductions(LivingEntity player, float damage) {
-        damage = this.applyArmorReduction(player, damage);
-        damage = this.applyPotionAndEnchantmentReductions(player, damage);
-        return Math.max(damage, 0.0f);
-    }
-
-    public float calculateRawExplosionDamage(float explosionDiameter, double normalizedDistance, float blockDensity) {
-        double impact = (1.0 - normalizedDistance) * (double) blockDensity;
-        double damageScale = 8.0;
-        return (float) ((impact * impact + impact) / 2.0 * damageScale * (double) explosionDiameter + 1.0);
-    }
-
-    public static float calculateBlockDensity(Vec3 explosionPosition, Entity entity, Level level) {
-        AABB bounds = entity.getBoundingBox();
-        double minimumX = bounds.minX;
-        double minimumY = bounds.minY;
-        double minimumZ = bounds.minZ;
-        double maximumX = bounds.maxX;
-        double maximumY = bounds.maxY;
-        double maximumZ = bounds.maxZ;
-        double xStep = 1.0 / ((maximumX - minimumX) * 2.0 + 1.0);
-        double yStep = 1.0 / ((maximumY - minimumY) * 2.0 + 1.0);
-        double zStep = 1.0 / ((maximumZ - minimumZ) * 2.0 + 1.0);
-        double xOffset = (1.0 - Math.floor(1.0 / xStep) * xStep) / 2.0;
-        double zOffset = (1.0 - Math.floor(1.0 / zStep) * zStep) / 2.0;
-        if (!(xStep < 0.0 || yStep < 0.0 || zStep < 0.0)) {
-            int unobstructedSamples = 0;
-            int totalSamples = 0;
-            for (double xFraction = 0.0; xFraction <= 1.0; xFraction += xStep) {
-                for (double yFraction = 0.0; yFraction <= 1.0; yFraction += yStep) {
-                    for (double zFraction = 0.0; zFraction <= 1.0; zFraction += zStep) {
-                        double sampleX = minimumX + xFraction * (maximumX - minimumX);
-                        double sampleY = minimumY + yFraction * (maximumY - minimumY);
-                        double sampleZ = minimumZ + zFraction * (maximumZ - minimumZ);
-                        Vec3 samplePoint = new Vec3(sampleX + xOffset, sampleY, sampleZ + zOffset);
-                        BlockHitResult hit = level.clip(new ClipContext(samplePoint, explosionPosition,
-                                ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, entity));
-                        if (hit.getType() == HitResult.Type.MISS) {
-                            ++unobstructedSamples;
-                        }
-                        ++totalSamples;
-                    }
-                }
-            }
-            return totalSamples == 0 ? 0.0f : (float) unobstructedSamples / (float) totalSamples;
-        }
-        return 0.0f;
-    }
-
-    public float calculateExplosionDamage(LivingEntity player, ExplosionType explosionType, Vec3 explosionPosition, Level level) {
-        float explosionDiameter = explosionType.getExplosionPower() * 2.0f;
-        double explosionX = explosionPosition.x;
-        double explosionY = explosionPosition.y;
-        double explosionZ = explosionPosition.z;
-        int minimumX = Mth.floor(explosionX - (double) explosionDiameter - 1.0);
-        int maximumX = Mth.floor(explosionX + (double) explosionDiameter + 1.0);
-        int minimumY = Mth.floor(explosionY - (double) explosionDiameter - 1.0);
-        int maximumY = Mth.floor(explosionY + (double) explosionDiameter + 1.0);
-        int minimumZ = Mth.floor(explosionZ - (double) explosionDiameter - 1.0);
-        int maximumZ = Mth.floor(explosionZ + (double) explosionDiameter + 1.0);
-        boolean insideExplosionBounds = player.getX() >= minimumX && player.getX() <= maximumX
-                && player.getY() >= minimumY && player.getY() <= maximumY
-                && player.getZ() >= minimumZ && player.getZ() <= maximumZ;
-        if (insideExplosionBounds) {
-            double normalizedDistance = Math.sqrt(player.distanceToSqr(explosionPosition)) / (double) explosionDiameter;
-            if (normalizedDistance <= 1.0) {
-                float blockDensity = calculateBlockDensity(explosionPosition, player, level);
-                float rawDamage = this.calculateRawExplosionDamage(explosionDiameter, normalizedDistance, blockDensity);
-                return this.applyDamageReductions(player, rawDamage);
-            }
-        }
-        return -1.0f;
-    }
-
-    public boolean isSelfDamageSafe(Vec3 explosionPosition, ExplosionType explosionType, LivingEntity player, Level level, boolean preventSuicide, double maximumDamage) {
-        float explosionDamage = this.calculateExplosionDamage(player, explosionType, explosionPosition, level);
-        if (explosionDamage <= 0.0f) {
-            return true;
-        }
-        float effectiveHealth = player.getHealth() + player.getAbsorptionAmount();
-        if (preventSuicide && effectiveHealth <= explosionDamage) {
-            return false;
-        }
-        return (double) explosionDamage <= maximumDamage;
-    }
-
-    public Vec3 getInteractionPoint(DirectionalPosition directionalPosition) {
-        return switch (directionalPosition.getFacingIndex()) {
-            case 1 -> // UP
-                    new Vec3((double) directionalPosition.getX() + 0.5, directionalPosition.getY() + 1.0, (double) directionalPosition.getZ() + 0.5);
-            case 0 -> // DOWN
-                    new Vec3((double) directionalPosition.getX() + 0.5, directionalPosition.getY(), (double) directionalPosition.getZ() + 0.5);
-            case 2 -> // NORTH
-                    new Vec3((double) directionalPosition.getX() + 0.5, (double) directionalPosition.getY() + 0.75, directionalPosition.getZ());
-            case 3 -> // SOUTH
-                    new Vec3((double) directionalPosition.getX() + 0.5, (double) directionalPosition.getY() + 0.75, (double) directionalPosition.getZ() + 1.0);
-            case 4 -> // WEST
-                    new Vec3(directionalPosition.getX(), (double) directionalPosition.getY() + 0.75, (double) directionalPosition.getZ() + 0.5);
-            case 5 -> // EAST
-                    new Vec3(directionalPosition.getX() + 1.0, (double) directionalPosition.getY() + 0.75, (double) directionalPosition.getZ() + 0.5);
-            default ->
-                    new Vec3((double) directionalPosition.getX() + 0.5, directionalPosition.getY() + 1.0, (double) directionalPosition.getZ() + 0.5);
-        };
+    public net.minecraft.world.entity.LivingEntity getCurrentTarget() {
+        return isEnabled() ? currentTarget : null;
     }
 
     @EventHandler
     public void onTick(TickEvent event) {
-        if (!isEnabled()) return;
-        if (event.isPre()) {
-            if (mode.isMode("Auto")) {
-                autoSubModule.onTick(event);
-            } else {
-                manualSubModule.onTick(event);
-            }
-        } else if (event.isPost()) {
-            if (mode.isMode("Auto")) {
-                autoSubModule.onPostTick(event);
-            } else {
-                manualSubModule.onPostTick(event);
-            }
+        if (!event.isPre()) return;
+        if (!isEnabled() || mc.player == null || mc.level == null || mc.gameMode == null) return;
+        if (mc.screen != null) return;
+
+        if (deferredRevertSlot != -1) {
+            PacketUtil.setSelectedSlot(deferredRevertSlot);
+            deferredRevertSlot = -1;
         }
-    }
 
-    @EventHandler
-    public void onMotion(MotionEvent event) {
-        if (!isEnabled()) return;
-        if (mode.isMode("Auto")) {
-            autoSubModule.onMotion(event);
-        } else {
-            manualSubModule.onMotion(event);
-        }
-    }
+        long now = System.currentTimeMillis();
+        recentObby.entrySet().removeIf(entry -> now > entry.getValue());
 
-    @EventHandler
-    public void onPacketSend(PacketEvent event) {
-        if (!isEnabled()) return;
-        if (mode.isMode("Auto")) {
-            autoSubModule.onPacketSend(event);
-        } else {
-            manualSubModule.onPacketSend(event);
-        }
-    }
+        if (placeTicks > 0)
+            placeTicks--;
+        if (breakTicks > 0)
+            breakTicks--;
 
-    @EventHandler
-    public void onRender3D(Render3DEvent event) {
-        if (!isEnabled()) return;
-        if (mode.isMode("Auto")) {
-            autoSubModule.onRender3D(event);
-        } else {
-            manualSubModule.onRender3D(event);
-        }
-    }
+        double r = range.getValue();
+        this.currentTarget = getOptimalTarget(r);
 
-    public boolean isActivelyWorking() {
-        if (!isEnabled()) return false;
-        return isAutoMode() ? autoSubModule.isActivelyWorking() : manualSubModule.isActivelyWorking();
-    }
+        if (breakTicks == 0) {
+            List<EndCrystal> crystals = mc.level.getEntitiesOfClass(EndCrystal.class,
+                    mc.player.getBoundingBox().inflate(r));
+            for (EndCrystal crystal : crystals) {
+                if (mc.player.distanceTo(crystal) <= r && crystal.isAlive()) {
+                    if (isLethalToSelf(crystal.blockPosition()))
+                        continue;
 
-    public LivingEntity getCurrentTarget() {
-        return isAutoMode() ? autoSubModule.getTarget() : null;
-    }
+                    Vec3 crystalCenter = crystal.position().add(0, 0.5, 0);
+                    if (!hasLineOfSight(mc.player.getEyePosition(), crystalCenter))
+                        continue;
 
-    public BlockPos getActiveObsidianPos() {
-        return isAutoMode() ? autoSubModule.getTargetObsidianPos() : manualSubModule.getTargetObsidian();
-    }
+                    if (!isFacingTarget(crystalCenter)) {
+                        if (silentAim.getValue())
+                            aimAt(crystalCenter);
+                        continue;
+                    }
 
-    public static boolean isFullNetherite(LivingEntity entity) {
-        if (entity == null) return false;
-        EquipmentSlot[] slots = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
-        for (EquipmentSlot slot : slots) {
-            ItemStack stack = entity.getItemBySlot(slot);
-            if (stack.isEmpty()) return false;
-            if (!stack.is(Items.NETHERITE_HELMET) && !stack.is(Items.NETHERITE_CHESTPLATE)
-                    && !stack.is(Items.NETHERITE_LEGGINGS) && !stack.is(Items.NETHERITE_BOOTS)) {
-                return false;
-            }
-        }
-        return true;
-    }
+                    if (silentAim.getValue()) {
+                        aimAt(crystalCenter);
+                        Vec3 eyePos = mc.player.getEyePosition();
+                        Vec3 looking = Vec3.directionFromRotation(RotationUtil.getSilentPitch(),
+                                RotationUtil.getSilentYaw());
+                        Vec3 to = eyePos.add(looking.scale(r + 0.5));
+                        AABB aabb = mc.player.getBoundingBox()
+                                .expandTowards(looking.scale(r + 0.5)).inflate(1.0D);
+                        EntityHitResult hitResult = ProjectileUtil.getEntityHitResult(
+                                mc.player, eyePos, to, aabb, (e) -> e == crystal, (r + 2) * (r + 2));
+                        if (hitResult == null || hitResult.getEntity() != crystal)
+                            continue;
+                    }
 
-    public static int findKnockbackSwordSlot(LivingEntity player) {
-        net.minecraft.client.Minecraft client = net.minecraft.client.Minecraft.getInstance();
-        if (player == null || client.level == null) return -1;
-        var reg = client.level.registryAccess().get(Enchantments.KNOCKBACK);
-        if (reg.isEmpty()) return -1;
-        var holder = reg.get();
-        for (int slot = 0; slot < 9; slot++) {
-            ItemStack stack = ((net.minecraft.world.entity.player.Player) player).getInventory().getItem(slot);
-            if (!stack.isEmpty() && stack.is(net.minecraft.tags.ItemTags.SWORDS)) {
-                if (EnchantmentHelper.getItemEnchantmentLevel(holder, stack) > 0) {
-                    return slot;
+                    ((IMinecraftAccessor) mc).setMissTime(0);
+                    mc.hitResult = new EntityHitResult(crystal);
+                    mc.crosshairPickEntity = crystal;
+                    ((IMinecraftAccessor) mc).invokeStartAttack();
+                    mc.player.swing(InteractionHand.MAIN_HAND);
+                    breakTicks = Math.max(1, breakDelay.getValueInt());
+                    return;
                 }
             }
         }
+
+        if (placeTicks == 0) {
+            if (requireHeld.getValue() && !isHoldingCrystal()) {
+                return;
+            }
+
+            int crystalSlot = findItemInHotbar(Items.END_CRYSTAL);
+            boolean holdingCrystal = isHoldingCrystal();
+            if (crystalSlot == -1 && !holdingCrystal)
+                return;
+
+            BlockPos targetPos = findBestPlacement();
+            if (targetPos != null) {
+                Vec3 placeTarget = Vec3.atCenterOf(targetPos);
+                if (!isFacingTarget(placeTarget)) {
+                    if (silentAim.getValue())
+                        aimAt(placeTarget);
+                    return;
+                }
+                if (silentAim.getValue())
+                    aimAt(placeTarget);
+
+                int origSlot = PacketUtil.getSelectedSlot();
+                if (!mc.player.getMainHandItem().is(Items.END_CRYSTAL) && crystalSlot != -1) {
+                    if (origSlot != crystalSlot) {
+                        PacketUtil.setSelectedSlot(crystalSlot);
+                        if (silentSwap.getValue()) {
+                            deferredRevertSlot = origSlot;
+                        }
+                    }
+                }
+                ((IMinecraftAccessor) mc).setRightClickDelay(0);
+                mc.hitResult = new BlockHitResult(placeTarget, Direction.UP, targetPos, false);
+                ((IMinecraftAccessor) mc).invokeStartUseItem();
+                placeTicks = Math.max(1, placeDelay.getValueInt());
+            } else {
+                int obbySlot = findItemInHotbar(Items.OBSIDIAN);
+                if (obbySlot != -1) {
+                    BlockPos obbyPos = findBestObbyPlacement();
+                    if (obbyPos != null) {
+                        Vec3 obbyTarget = Vec3.atCenterOf(obbyPos.below());
+                        if (!isFacingTarget(obbyTarget)) {
+                            if (silentAim.getValue())
+                                aimAt(obbyTarget);
+                            return;
+                        }
+                        if (silentAim.getValue())
+                            aimAt(obbyTarget);
+
+                        int origSlot = PacketUtil.getSelectedSlot();
+                        if (origSlot != obbySlot) {
+                            PacketUtil.setSelectedSlot(obbySlot);
+                            if (silentSwap.getValue()) {
+                                deferredRevertSlot = origSlot;
+                            }
+                        }
+                        ((IMinecraftAccessor) mc).setRightClickDelay(0);
+                        mc.hitResult = new BlockHitResult(obbyTarget, Direction.UP, obbyPos.below(), false);
+                        ((IMinecraftAccessor) mc).invokeStartUseItem();
+                        recentObby.put(obbyPos, now + 1500);
+                        recentObby.put(obbyPos.below(), now + 1500);
+                        placeTicks = Math.max(1, placeDelay.getValueInt());
+                    }
+                }
+            }
+        }
+    }
+
+    private boolean isHoldingCrystal() {
+        if (mc.player == null) return false;
+        return mc.player.getMainHandItem().is(Items.END_CRYSTAL) || mc.player.getOffhandItem().is(Items.END_CRYSTAL);
+    }
+
+    private void aimAt(Vec3 pos) {
+        if (mc.player == null) return;
+        float speed = smoothAim.getValue() ? (float) aimSpeed.getValue().doubleValue() : 180f;
+        float[] rots = RotationUtil.getRotationsTo(mc.player.getEyePosition(), pos);
+        if (silentAim.getValue()) {
+            RotationHandler.setSilent(rots[0], rots[1], speed, RotationHandler.PRIORITY_NORMAL);
+        } else {
+            mc.player.setYRot(rots[0]);
+            mc.player.setXRot(rots[1]);
+        }
+    }
+
+    private boolean isFacingTarget(Vec3 targetPos) {
+        if (mc.player == null) return false;
+        float[] desired = RotationUtil.getRotationsTo(mc.player.getEyePosition(), targetPos);
+        float currentYaw, currentPitch;
+
+        if (silentAim.getValue()) {
+            currentYaw = RotationUtil.getSilentYaw();
+            currentPitch = RotationUtil.getSilentPitch();
+        } else {
+            currentYaw = mc.player.getYRot();
+            currentPitch = mc.player.getXRot();
+        }
+
+        float yawDiff = Math.abs(Mth.wrapDegrees(desired[0] - currentYaw));
+        float pitchDiff = Math.abs(desired[1] - currentPitch);
+
+        return yawDiff <= 15.0f && pitchDiff <= 15.0f;
+    }
+
+    private Player getOptimalTarget(double r) {
+        if (mc.level == null || mc.player == null) return null;
+        Teams teams = ModuleManager.INSTANCE.getModule(Teams.class);
+        return mc.level.players().stream()
+                .filter(p -> p != mc.player && p.isAlive() && !p.isSpectator()
+                        && !FriendManager.INSTANCE.isFriend(p.getGameProfile().name())
+                        && !AntiBot.isBot(p)
+                        && (teams == null || !teams.isTeammate(p))
+                        && mc.player.distanceTo(p) <= r)
+                .min(Comparator.comparingDouble(p -> mc.player.distanceToSqr(p) + (p.getHealth() * 2.0)))
+                .orElse(null);
+    }
+
+    private int findItemInHotbar(Item item) {
+        if (mc.player == null) return -1;
+        for (int i = 0; i < 9; i++) {
+            ItemStack stack = mc.player.getInventory().getItem(i);
+            if (stack.is(item)) return i;
+        }
         return -1;
+    }
+
+    private int getBestWeaponSlot() {
+        if (mc.player == null) return -1;
+        int bestSlot = -1;
+        double bestDamage = 0;
+        for (int i = 0; i < 9; i++) {
+            ItemStack stack = mc.player.getInventory().getItem(i);
+            if (stack.isEmpty())
+                continue;
+            double damage = 1;
+            String name = stack.getItem().toString().toLowerCase();
+            if (name.contains("sword")) {
+                if (name.contains("netherite"))
+                    damage = 8;
+                else if (name.contains("diamond"))
+                    damage = 7;
+                else if (name.contains("iron"))
+                    damage = 6;
+                else
+                    damage = 5;
+            } else if (name.contains("axe")) {
+                if (name.contains("netherite") || name.contains("diamond"))
+                    damage = 9;
+                else
+                    damage = 7;
+            }
+            if (damage > bestDamage) {
+                bestDamage = damage;
+                bestSlot = i;
+            }
+        }
+        return bestSlot;
+    }
+
+    private BlockPos findBestPlacement() {
+        if (mc.player == null || mc.level == null) return null;
+        double r = range.getValue();
+        BlockPos playerPos = mc.player.blockPosition();
+        BlockPos bestPos = null;
+        double bestScore = 0;
+
+        for (int x = (int) -r; x <= r; x++) {
+            for (int y = (int) -r; y <= r; y++) {
+                for (int z = (int) -r; z <= r; z++) {
+                    BlockPos pos = playerPos.offset(x, y, z);
+                    if (mc.player.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5) > r * r)
+                        continue;
+                    BlockState state = mc.level.getBlockState(pos);
+
+                    boolean allowBedrock = !excludeBedrock.getValue();
+                    if (state.is(Blocks.OBSIDIAN) || (allowBedrock && state.is(Blocks.BEDROCK)) || recentObby.containsKey(pos)) {
+                        if (mc.level.isEmptyBlock(pos.above()) && mc.level.isEmptyBlock(pos.above(2))) {
+                            if (!hasLineOfSight(mc.player.getEyePosition(),
+                                    new Vec3(pos.getX() + 0.5, pos.getY() + 1.0, pos.getZ() + 0.5)))
+                                continue;
+                            if (isLethalToSelf(pos.above()))
+                                continue;
+
+                            double damage = calculateDamage(pos.above());
+                            if (damage <= 0)
+                                continue;
+
+                            double score = damage
+                                    + (state.is(Blocks.OBSIDIAN) || recentObby.containsKey(pos) ? 2.0 : 0.0);
+
+                            if (score > bestScore) {
+                                bestScore = score;
+                                bestPos = pos;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return bestPos;
+    }
+
+    private BlockPos findBestObbyPlacement() {
+        if (mc.player == null || mc.level == null) return null;
+        double r = range.getValue();
+        Player target = getOptimalTarget(r + 4);
+        if (target == null)
+            return null;
+
+        BlockPos bestObby = null;
+        double bestScore = 0;
+        BlockPos targetFeet = target.blockPosition();
+
+        for (int x = -2; x <= 2; x++) {
+            for (int z = -2; z <= 2; z++) {
+                for (int y = -1; y <= 1; y++) {
+                    BlockPos pos = targetFeet.offset(x, y, z);
+                    if (mc.player.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5) > r * r)
+                        continue;
+
+                    if ((!mc.level.getBlockState(pos.below()).getCollisionShape(mc.level, pos.below()).isEmpty() || recentObby.containsKey(pos.below()))
+                            && mc.level.getBlockState(pos).canBeReplaced()
+                            && mc.level.isEmptyBlock(pos.above()) && mc.level.isEmptyBlock(pos.above(2))) {
+
+                        if (!hasLineOfSight(mc.player.getEyePosition(),
+                                new Vec3(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5)))
+                            continue;
+                        if (isLethalToSelf(pos.above()))
+                            continue;
+
+                        double damage = calcDmgToPlayer(pos.above(), target);
+                        if (damage > bestScore) {
+                            bestScore = damage;
+                            bestObby = pos;
+                        }
+                    }
+                }
+            }
+        }
+        return bestObby;
+    }
+
+    private boolean isLethalToSelf(BlockPos crystalPos) {
+        if (!antiSuicide.getValue() || mc.player == null || mc.level == null)
+            return false;
+
+        Player target = getOptimalTarget(range.getValue() + 2);
+        double fpThresh = facePlace.getValue();
+        if (target != null && target.getHealth() <= fpThresh) {
+            if (mc.player.getHealth() > 8.0f)
+                return false;
+        }
+
+        double distSq = mc.player.distanceToSqr(crystalPos.getX() + 0.5, crystalPos.getY() + 1.0,
+                crystalPos.getZ() + 0.5);
+        if (distSq > 16.0)
+            return false;
+
+        Vec3 crystalVec = new Vec3(crystalPos.getX() + 0.5, crystalPos.getY() + 1.0, crystalPos.getZ() + 0.5);
+        Vec3 playerLegs = mc.player.position().add(0, 0.2, 0);
+
+        HitResult result = mc.level.clip(new ClipContext(
+                crystalVec, playerLegs, ClipContext.Block.COLLIDER,
+                ClipContext.Fluid.NONE, mc.player));
+
+        if (result.getType() == HitResult.Type.MISS) {
+            double dmg = (20.0 / Math.max(1, distSq)) * (1.0 - (mc.player.getArmorValue() / 30.0));
+            if (dmg >= mc.player.getHealth())
+                return true;
+        }
+        return false;
+    }
+
+    private double calculateDamage(BlockPos crystalPos) {
+        if (mc.level == null || mc.player == null) return 0;
+        double best = 0;
+        Teams teams = ModuleManager.INSTANCE.getModule(Teams.class);
+        for (Player p : mc.level.players()) {
+            if (p == mc.player || !p.isAlive() || p.isSpectator()
+                    || FriendManager.INSTANCE.isFriend(p.getGameProfile().name())
+                    || AntiBot.isBot(p)
+                    || (teams != null && teams.isTeammate(p)))
+                continue;
+            best = Math.max(best, calcDmgToPlayer(crystalPos, p));
+        }
+        return best;
+    }
+
+    private double calcDmgToPlayer(BlockPos crystalPos, Player target) {
+        if (mc.level == null || target == null) return 0;
+        double distSq = target.distanceToSqr(crystalPos.getX() + 0.5, crystalPos.getY() + 1.0, crystalPos.getZ() + 0.5);
+        if (distSq > 100)
+            return 0;
+
+        Vec3 crystalVec = new Vec3(crystalPos.getX() + 0.5, crystalPos.getY() + 1.0, crystalPos.getZ() + 0.5);
+        Vec3 targetBody = target.position().add(0, 1.0, 0);
+        Vec3 targetFeet = target.position().add(0, 0.2, 0);
+
+        HitResult bodyHit = mc.level.clip(new ClipContext(
+                crystalVec, targetBody, ClipContext.Block.COLLIDER,
+                ClipContext.Fluid.NONE, target));
+        HitResult feetHit = mc.level.clip(new ClipContext(
+                crystalVec, targetFeet, ClipContext.Block.COLLIDER,
+                ClipContext.Fluid.NONE, target));
+
+        double exposure = 0.0;
+        if (bodyHit.getType() == HitResult.Type.MISS)
+            exposure += 0.5;
+        if (feetHit.getType() == HitResult.Type.MISS)
+            exposure += 0.5;
+
+        if (exposure == 0)
+            return 0;
+
+        double rawDamage = (20.0 / Math.max(1, distSq)) * exposure;
+        double armorMod = 1.0 - (target.getArmorValue() / 25.0);
+        return rawDamage * armorMod;
+    }
+
+    private boolean hasLineOfSight(Vec3 from, Vec3 to) {
+        if (mc.level == null || mc.player == null) return false;
+        ClipContext context = new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, mc.player);
+        BlockHitResult result = mc.level.clip(context);
+        return result.getType() == HitResult.Type.MISS;
     }
 }
