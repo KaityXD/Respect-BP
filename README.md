@@ -442,6 +442,8 @@ Modules extending `Module` are auto-subscribed to the event bus on enable. Setti
 
 ## License
 
-Released under **CC0-1.0** as declared in [`fabric.mod.json`](src/main/resources/fabric.mod.json).
+Copyright (c) 2025 KaityXD
+All rights reserved.
 
-Third-party code and assets remain the property of their respective authors.
+This software is not licensed for distribution, modification, or commercial use 
+without explicit written permission from the author.
